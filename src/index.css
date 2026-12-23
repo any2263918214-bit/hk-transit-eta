@@ -1,0 +1,129 @@
+@import 'tailwindcss';
+
+/*
+ * 极简通勤设计变量（浅色 / 深色自动切换）
+ * 原则：中性灰白底、低饱和语义色、小面积制式徽章；视觉重心留给「路线号 + 目的地 + 剩余分钟」。
+ */
+:root {
+  color-scheme: light dark;
+
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-muted: #eef0f3;
+  --line: #e2e6ec;
+  --ink: #0f172a;
+  --muted: #5b6678;
+  --accent: #0f6b5c;
+  --accent-soft: #e3f2ee;
+
+  --live: #15803d;
+  --arriving: #0f766e;
+  --warning: #9a5b08;
+  --warning-soft: #fbf1dc;
+  --danger: #b42318;
+
+  --mode-bus: #2f5d8a;
+  --mode-bus-soft: #e8f0f8;
+  --mode-minibus: #2f6b4f;
+  --mode-minibus-soft: #e6f3eb;
+  --mode-mtr: #7a3b52;
+  --mode-mtr-soft: #f7e9ee;
+  --mode-lrt: #7a5a1e;
+  --mode-lrt-soft: #f8f0dd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1017;
+    --surface: #121922;
+    --surface-muted: #1a2330;
+    --line: #243042;
+    --ink: #e6edf5;
+    --muted: #93a1b5;
+    --accent: #5cc8b2;
+    --accent-soft: #12312c;
+
+    --live: #4ade80;
+    --arriving: #5eead4;
+    --warning: #f4c469;
+    --warning-soft: #3a2c12;
+    --danger: #fca5a5;
+
+    --mode-bus: #8bb8e8;
+    --mode-bus-soft: #16283a;
+    --mode-minibus: #86cfae;
+    --mode-minibus-soft: #13301f;
+    --mode-mtr: #e3a3b8;
+    --mode-mtr-soft: #331a24;
+    --mode-lrt: #e0c07a;
+    --mode-lrt-soft: #33280f;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-live: var(--live);
+  --color-arriving: var(--arriving);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-mode-bus: var(--mode-bus);
+  --color-mode-bus-soft: var(--mode-bus-soft);
+  --color-mode-minibus: var(--mode-minibus);
+  --color-mode-minibus-soft: var(--mode-minibus-soft);
+  --color-mode-mtr: var(--mode-mtr);
+  --color-mode-mtr-soft: var(--mode-mtr-soft);
+  --color-mode-lrt: var(--mode-lrt);
+  --color-mode-lrt-soft: var(--mode-lrt-soft);
+  --font-sans:
+    system-ui, -apple-system, 'PingFang HK', 'PingFang TC', 'Noto Sans HK', 'Microsoft JhengHei',
+    sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  /* 移动端避免整页橡皮筋滚动，配合底部安全区 */
+  overscroll-behavior-y: contain;
+}
+
+button,
+a {
+  touch-action: manipulation;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 横向筛选胶囊隐藏滚动条 */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

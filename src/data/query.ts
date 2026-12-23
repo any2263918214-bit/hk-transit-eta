@@ -1,0 +1,428 @@
+/**
+ * 纯查询与辅助算法（Step 4）：
+ * - 距离计算与格式化
+ * - 站点 → 停靠路线反向索引（自然排序）
+ * - search-index 检索与排序优先级
+ * - 静态路线/站点/收藏 → EtaQuery 的安全构造（参数缺失返回 null）
+ * 本文件不包含任何虚假数据与网络请求。
+ */
+import type { EtaQuery } from '../adapters/registry';
+import type {
+  FavoriteRouteStop,
+  FavoriteStop,
+  LocalizedText,
+  NormalizedRoute,
+  OperatorCode,
+  TransportMode,
+} from '../types/transit';
+import type { SearchIndex, SearchIndexRoute, SearchIndexStop } from './loader';
+
+const EARTH_RADIUS_M = 6_371_000;
+/* -------------------------------------------------------------------------- */
+/* 距离                                                                        */
+/* -------------------------------------------------------------------------- */
+
+function toRadians(degrees: number): number {
+  return (degrees * Math.PI) / 180;
+}
+
+/** 两点间大圆距离（Haversine，单位：米） */
+export function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const dLat = toRadians(lat2 - lat1);
+  const dLng = toRadians(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLng / 2) ** 2;
+  const clamped = Math.min(1, Math.max(0, a));
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(clamped));
+}
+
+/** 距离展示：< 1 km 显示 `180 m`，≥ 1 km 显示 `1.2 km` */
+export function formatDistance(meters: number): string {
+  if (!Number.isFinite(meters) || meters < 0) return '--';
+  if (meters < 999.5) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(1)} km`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 路线号自然排序                                                              */
+/* -------------------------------------------------------------------------- */
+
+const TOKEN_RE = /\d+|\D+/g;
+
+function tokenize(value: string): string[] {
+  return value.match(TOKEN_RE) ?? [];
+}
+
+function isNumericToken(token: string): boolean {
+  return /^\d+$/.test(token);
+}
+
+/** 自然排序：1 < 2 < 10 < 10A < 101M */
+export function compareRouteNumbers(a: string, b: string): number {
+  const left = tokenize(a);
+  const right = tokenize(b);
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const x = left[index];
+    const y = right[index];
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    const xNum = isNumericToken(x);
+    const yNum = isNumericToken(y);
+    if (xNum && yNum) {
+      const diff = Number(x) - Number(y);
+      if (diff !== 0) return diff;
+      continue;
+    }
+    if (xNum !== yNum) return xNum ? -1 : 1;
+    const diff = x.toLowerCase().localeCompare(y.toLowerCase());
+    if (diff !== 0) return diff;
+  }
+  return a.localeCompare(b);
+}
+
+function boundRank(bound: string): number {
+  switch (bound) {
+    case 'O':
+      return 0;
+    case 'I':
+      return 1;
+    case 'UP':
+      return 0;
+    case 'DOWN':
+      return 1;
+    default:
+      return 2;
+  }
+}
+
+function compareRoutes(a: NormalizedRoute, b: NormalizedRoute): number {
+  return (
+    compareRouteNumbers(a.routeNumber, b.routeNumber) ||
+    boundRank(a.bound) - boundRank(b.bound) ||
+    (a.serviceType ?? '').localeCompare(b.serviceType ?? '') ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+/** 构建 stopId → 停靠路线[] 反向索引；同一站点内按路线号自然排序 */
+export function buildStopRoutesMap(routes: NormalizedRoute[]): Map<string, NormalizedRoute[]> {
+  const map = new Map<string, NormalizedRoute[]>();
+  for (const route of routes) {
+    for (const stopId of route.stopIds) {
+      let list = map.get(stopId);
+      if (!list) {
+        list = [];
+        map.set(stopId, list);
+      }
+      if (!list.includes(route)) list.push(route);
+    }
+  }
+  for (const list of map.values()) list.sort(compareRoutes);
+  return map;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 搜索                                                                        */
+/* -------------------------------------------------------------------------- */
+
+export interface SearchTransitResult {
+  routes: SearchIndexRoute[];
+  stops: SearchIndexStop[];
+  /** 截断前的总匹配数（路线 + 站点） */
+  totalMatches: number;
+}
+
+function normalizeQuery(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function compactQuery(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, '');
+}
+
+function localizedFields(text: LocalizedText): string[] {
+  return [text.zhHant, text.zhHans, text.en].map((item) => item.toLowerCase());
+}
+
+function rankRoute(route: SearchIndexRoute, compact: string, normalized: string): number | null {
+  const numberCompact = route.routeNumber.toLowerCase().replace(/\s+/g, '');
+  if (numberCompact.length > 0) {
+    if (numberCompact === compact) return 0;
+    if (numberCompact.startsWith(compact)) return 1;
+    if (numberCompact.includes(compact)) return 2;
+  }
+  const placeFields = [...localizedFields(route.origin), ...localizedFields(route.dest)];
+  if (normalized.length > 0 && placeFields.some((field) => field.includes(normalized))) return 4;
+  return null;
+}
+
+function rankStop(stop: SearchIndexStop, normalized: string): number | null {
+  if (normalized.length === 0) return null;
+  const fields = localizedFields(stop.name);
+  if (fields.some((field) => field === normalized)) return 0;
+  if (fields.some((field) => field.startsWith(normalized))) return 1;
+  if (fields.some((field) => field.includes(normalized))) return 2;
+  return null;
+}
+
+/**
+ * 在轻量 search-index 中检索。
+ * 排序优先级：路线号精确 > 路线号前缀 > 路线号子串 > 站名 > 起讫点；
+ * 每类结果按 limit 截断，totalMatches 为截断前总数。
+ */
+export function searchTransitIndex(
+  index: SearchIndex,
+  query: string,
+  modeFilter: 'all' | TransportMode = 'all',
+  limit = 30,
+): SearchTransitResult {
+  const normalized = normalizeQuery(query);
+  const compact = compactQuery(query);
+  if (!normalized) return { routes: [], stops: [], totalMatches: 0 };
+
+  const safeLimit = Math.max(0, Math.floor(limit));
+  const routeMatches: Array<{ route: SearchIndexRoute; rank: number }> = [];
+  for (const route of index.routes) {
+    if (modeFilter !== 'all' && route.mode !== modeFilter) continue;
+    const rank = rankRoute(route, compact, normalized);
+    if (rank !== null) routeMatches.push({ route, rank });
+  }
+  routeMatches.sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      compareRouteNumbers(a.route.routeNumber, b.route.routeNumber) ||
+      a.route.id.localeCompare(b.route.id),
+  );
+
+  const stopMatches: Array<{ stop: SearchIndexStop; rank: number }> = [];
+  for (const stop of index.stops) {
+    if (modeFilter !== 'all' && stop.mode !== modeFilter) continue;
+    const rank = rankStop(stop, normalized);
+    if (rank !== null) stopMatches.push({ stop, rank });
+  }
+  stopMatches.sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      a.stop.name.zhHant.localeCompare(b.stop.name.zhHant) ||
+      a.stop.id.localeCompare(b.stop.id),
+  );
+
+  return {
+    routes: routeMatches.slice(0, safeLimit).map((entry) => entry.route),
+    stops: stopMatches.slice(0, safeLimit).map((entry) => entry.stop),
+    totalMatches: routeMatches.length + stopMatches.length,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* ETA 查询构造                                                                */
+/* -------------------------------------------------------------------------- */
+
+/** 详情抽屉/收藏页所需的最小站点信息（不含坐标，避免为展示而编造经纬度） */
+export interface StopRef {
+  id: string;
+  operator: OperatorCode;
+  mode: TransportMode;
+  rawStopId: string;
+  name: LocalizedText;
+  stationCode?: string;
+}
+
+/** routeToEtaQuery 只需要站点标识字段 */
+export type RouteStopRef = Pick<StopRef, 'id' | 'operator' | 'rawStopId' | 'stationCode'>;
+
+/** 从全局站 ID（`${operator}:${rawStopId}`）还原原始站码 */
+export function rawStopIdFromGlobalId(globalId: string, operator: OperatorCode): string {
+  const prefix = `${operator}:`;
+  return globalId.startsWith(prefix) ? globalId.slice(prefix.length) : globalId;
+}
+
+/** 由搜索索引站点构造最小 StopRef（不涉及坐标） */
+export function stopRefFromSearchStop(stop: SearchIndexStop): StopRef {
+  return {
+    id: stop.id,
+    operator: stop.operator,
+    mode: stop.mode,
+    rawStopId: rawStopIdFromGlobalId(stop.id, stop.operator),
+    name: stop.name,
+  };
+}
+
+/** 由收藏项构造最小 StopRef */
+export function stopRefFromFavorite(favorite: FavoriteStop | FavoriteRouteStop): StopRef {
+  return {
+    id: favorite.stopId,
+    operator: favorite.operator,
+    mode: favorite.mode,
+    rawStopId: rawStopIdFromGlobalId(favorite.stopId, favorite.operator),
+    name: favorite.stopName,
+  };
+}
+
+/**
+ * 根据静态路线与站点构造统一 EtaQuery。
+ * 任何运营商必填参数缺失、方向无法判定或站点不属于该路线时返回 null（不发非法请求）。
+ */
+export function routeToEtaQuery(route: NormalizedRoute, stop: RouteStopRef): EtaQuery | null {
+  if (route.operator !== stop.operator) return null;
+  if (!route.stopIds.includes(stop.id)) return null;
+  const rawStopId = stop.rawStopId.trim();
+  const routeNumber = route.routeNumber.trim();
+  if (!rawStopId || !routeNumber) return null;
+
+  switch (route.operator) {
+    case 'KMB':
+    case 'LWB': {
+      const serviceType = route.serviceType?.trim();
+      if (!serviceType) return null;
+      if (route.bound !== 'O' && route.bound !== 'I') return null;
+      return {
+        operator: route.operator,
+        stopId: rawStopId,
+        route: routeNumber,
+        serviceType,
+        direction: route.bound,
+      };
+    }
+    case 'CTB': {
+      if (route.bound !== 'O' && route.bound !== 'I') return null;
+      return { operator: 'CTB', stopId: rawStopId, route: routeNumber, direction: route.bound };
+    }
+    case 'NLB': {
+      const routeId = route.serviceType?.trim();
+      if (!routeId) return null;
+      return { operator: 'NLB', routeId, stopId: rawStopId };
+    }
+    case 'MTR': {
+      const line = routeNumber;
+      const sta = (stop.stationCode ?? rawStopId).trim();
+      if (!line || !sta) return null;
+      if (route.bound !== 'UP' && route.bound !== 'DOWN') return null;
+      return { operator: 'MTR', line, sta, direction: route.bound };
+    }
+    case 'LRT':
+      return { operator: 'LRT', stationId: rawStopId, routeNo: routeNumber };
+    case 'MTR_BUS':
+      return { operator: 'MTR_BUS', routeName: routeNumber, stopId: rawStopId };
+    case 'GMB': {
+      const routeId = route.serviceType?.trim();
+      if (!routeId) return null;
+      const routeSeq = route.bound === 'O' ? '1' : route.bound === 'I' ? '2' : null;
+      const stopIndex = route.stopIds.indexOf(stop.id);
+      if (!routeSeq || stopIndex < 0) return null;
+      return {
+        operator: 'GMB',
+        routeId,
+        routeSeq,
+        stopSeq: String(stopIndex + 1),
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * 收藏的 route_stop → EtaQuery。
+ * GMB 需要路线站序才能推导 stopSeq，因此可传入该运营商的路线列表（仅 GMB 使用）。
+ */
+export function favoriteToEtaQuery(
+  favorite: FavoriteRouteStop,
+  routes?: NormalizedRoute[],
+): EtaQuery | null {
+  const rawStopId = rawStopIdFromGlobalId(favorite.stopId, favorite.operator);
+  const routeNumber = favorite.routeNumber.trim();
+  if (!rawStopId || !routeNumber) return null;
+
+  switch (favorite.operator) {
+    case 'KMB':
+    case 'LWB': {
+      const serviceType = favorite.serviceType?.trim();
+      if (!serviceType) return null;
+      if (favorite.bound !== 'O' && favorite.bound !== 'I') return null;
+      return {
+        operator: favorite.operator,
+        stopId: rawStopId,
+        route: routeNumber,
+        serviceType,
+        direction: favorite.bound,
+      };
+    }
+    case 'CTB': {
+      if (favorite.bound !== 'O' && favorite.bound !== 'I') return null;
+      return { operator: 'CTB', stopId: rawStopId, route: routeNumber, direction: favorite.bound };
+    }
+    case 'NLB': {
+      const routeId = favorite.serviceType?.trim();
+      if (!routeId) return null;
+      return { operator: 'NLB', routeId, stopId: rawStopId };
+    }
+    case 'MTR': {
+      if (favorite.bound !== 'UP' && favorite.bound !== 'DOWN') return null;
+      return { operator: 'MTR', line: routeNumber, sta: rawStopId, direction: favorite.bound };
+    }
+    case 'LRT':
+      return { operator: 'LRT', stationId: rawStopId, routeNo: routeNumber };
+    case 'MTR_BUS':
+      return { operator: 'MTR_BUS', routeName: routeNumber, stopId: rawStopId };
+    case 'GMB': {
+      const routeId = favorite.serviceType?.trim();
+      const routeSeq = favorite.bound === 'O' ? '1' : favorite.bound === 'I' ? '2' : null;
+      if (!routeId || !routeSeq) return null;
+      const route = routes?.find((item) => item.id === favorite.routeId);
+      if (!route) return null;
+      const stopIndex = route.stopIds.indexOf(favorite.stopId);
+      if (stopIndex < 0) return null;
+      return { operator: 'GMB', routeId, routeSeq, stopSeq: String(stopIndex + 1) };
+    }
+    default:
+      return null;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 收藏项构造                                                                  */
+/* -------------------------------------------------------------------------- */
+
+export function stopFavoriteId(stopId: string): string {
+  return `stop:${stopId}`;
+}
+
+export function routeStopFavoriteId(routeId: string, stopId: string): string {
+  return `route_stop:${routeId}@${stopId}`;
+}
+
+export function createStopFavorite(stop: StopRef, now: number = Date.now()): FavoriteStop {
+  return {
+    id: stopFavoriteId(stop.id),
+    kind: 'stop',
+    createdAt: now,
+    operator: stop.operator,
+    mode: stop.mode,
+    stopId: stop.id,
+    stopName: stop.name,
+  };
+}
+
+export function createRouteStopFavorite(
+  route: NormalizedRoute,
+  stop: StopRef,
+  now: number = Date.now(),
+): FavoriteRouteStop {
+  return {
+    id: routeStopFavoriteId(route.id, stop.id),
+    kind: 'route_stop',
+    createdAt: now,
+    operator: route.operator,
+    mode: route.mode,
+    routeId: route.id,
+    routeNumber: route.routeNumber,
+    stopId: stop.id,
+    ...(route.serviceType !== undefined ? { serviceType: route.serviceType } : {}),
+    bound: route.bound,
+    dest: route.dest,
+    stopName: stop.name,
+  };
+}

@@ -1,0 +1,267 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { dictionaries, translate, LOCALES } from '../i18n';
+import type { EtaFetchResult, EtaPrediction } from '../types/transit';
+import { formatHkClock, formatHkClockFromMs, isDelayedRemark, pickLocalized } from '../utils/timeFormat';
+import { BottomSheet } from './BottomSheet';
+import { BottomTabBar } from './BottomTabBar';
+import { EtaDisplay } from './EtaDisplay';
+import { ModeBadge } from './ModeBadge';
+import { ModeFilterPills } from './ModeFilterPills';
+import {
+  EmptyState,
+  ErrorState,
+  LoadingSkeleton,
+  LocationDeniedView,
+  OfflineBanner,
+  StaleBanner,
+  SuccessState,
+} from './StatusViews';
+import { TopBar } from './TopBar';
+
+const NOW = Date.parse('2026-12-23T22:00:00+08:00');
+
+const prediction = (overrides: Partial<EtaPrediction> = {}): EtaPrediction => ({
+  seq: 1,
+  etaTimestamp: '2026-12-23T22:05:00+08:00',
+  minutesLeft: 5,
+  isScheduled: false,
+  dataClass: 'A_REALTIME',
+  routeNumber: '1',
+  direction: '尖沙咀碼頭',
+  ...overrides,
+});
+
+const result = (overrides: Partial<EtaFetchResult> = {}): EtaFetchResult => ({
+  status: 'ok',
+  items: [prediction()],
+  fetchedAt: NOW,
+  source: 'test',
+  ...overrides,
+});
+
+describe('i18n 三语字典完整性', () => {
+  it('三种语言键集合 100% 一致且必填文案准确', () => {
+    const baseKeys = Object.keys(dictionaries['zh-HK']).sort();
+    for (const locale of LOCALES) {
+      expect(Object.keys(dictionaries[locale]).sort()).toEqual(baseKeys);
+    }
+    expect(translate('zh-HK', 'eta.unavailable')).toBe('暫時無法取得實時到站資料');
+    expect(translate('zh-CN', 'eta.unavailable')).toBe('暂时无法取得实时到站资料');
+    expect(translate('en', 'eta.unavailable')).toBe('Real-time arrival temporarily unavailable');
+    expect(translate('zh-HK', 'eta.ended')).toBe('今日服務已結束');
+    expect(translate('en', 'eta.minutes', { n: 7 })).toBe('7 min');
+    expect(translate('zh-HK', 'eta.platform', { p: '2' })).toBe('月台 2');
+  });
+});
+
+describe('香港时间格式化（无设备时区偏差）', () => {
+  it('formatHkClock 按 UTC+8 输出 HH:MM', () => {
+    expect(formatHkClock('2026-12-23T22:05:00+08:00')).toBe('22:05');
+    expect(formatHkClock('2026-12-23T16:30:00Z')).toBe('00:30');
+    expect(formatHkClock('2026-12-23 07:05:00')).toBe('07:05');
+    expect(formatHkClock('2026-12-23T00:00:00+08:00')).toBe('00:00');
+  });
+
+  it('空值/非法值返回占位 --:--', () => {
+    expect(formatHkClock(null)).toBe('--:--');
+    expect(formatHkClock('not-a-time')).toBe('--:--');
+    expect(formatHkClockFromMs(null)).toBe('--:--');
+    expect(formatHkClockFromMs(NOW)).toBe('22:00');
+  });
+
+  it('pickLocalized 与延误备注识别', () => {
+    const text = { zhHant: '香港', zhHans: '香港', en: 'Hong Kong' };
+    expect(pickLocalized(text, 'zh-HK')).toBe('香港');
+    expect(pickLocalized(text, 'en')).toBe('Hong Kong');
+    expect(pickLocalized(undefined, 'en')).toBe('');
+    expect(isDelayedRemark({ zhHant: '服務延誤', zhHans: '服务延误', en: 'Delay' })).toBe(true);
+    expect(isDelayedRemark({ zhHant: '原定班次', zhHans: '原定班次', en: 'Scheduled' })).toBe(false);
+  });
+});
+
+describe('EtaDisplay', () => {
+  it('ok 状态：tabular-nums 分钟 + HH:MM + 路線號/目的地 + 計劃标签', () => {
+    const html = renderToStaticMarkup(
+      <EtaDisplay
+        result={result({
+          items: [
+            prediction(),
+            prediction({
+              seq: 2,
+              minutesLeft: 20,
+              etaTimestamp: '2026-12-23T22:20:00+08:00',
+              isScheduled: true,
+            }),
+          ],
+        })}
+        locale="zh-HK"
+      />,
+    );
+    expect(html).toContain('tabular-nums');
+    expect(html).toContain('5 分鐘');
+    expect(html).toContain('20 分鐘');
+    expect(html).toContain('22:05');
+    expect(html).toContain('計劃');
+    expect(html).toContain('尖沙咀碼頭');
+    expect(html).toContain('>1<');
+  });
+
+  it('即将到站 / 已离开 / 延误标签', () => {
+    const html = renderToStaticMarkup(
+      <EtaDisplay
+        result={result({
+          items: [
+            prediction({ minutesLeft: 0, etaTimestamp: '2026-12-23T22:00:00+08:00' }),
+            prediction({
+              seq: 2,
+              minutesLeft: 0,
+              isDeparted: true,
+              remark: { zhHant: '服務延誤', zhHans: '服务延误', en: 'Delay' },
+            }),
+          ],
+        })}
+        locale="zh-HK"
+      />,
+    );
+    expect(html).toContain('即將到站');
+    expect(html).toContain('已離開');
+    expect(html).toContain('延誤');
+    expect(html).toContain('text-warning');
+  });
+
+  it('empty / ended / timeout 状态分别显示对应文案，错误态带重试', () => {
+    const empty = renderToStaticMarkup(<EtaDisplay result={result({ status: 'empty', items: [] })} locale="zh-HK" />);
+    expect(empty).toContain('暫無班次');
+    const ended = renderToStaticMarkup(<EtaDisplay result={result({ status: 'ended', items: [] })} locale="zh-CN" />);
+    expect(ended).toContain('今日服务已结束');
+    const timeout = renderToStaticMarkup(
+      <EtaDisplay
+        result={result({ status: 'timeout', items: [], errorMessage: '请求超时' })}
+        locale="zh-HK"
+        onRetry={() => undefined}
+      />,
+    );
+    expect(timeout).toContain('暫時無法取得實時到站資料');
+    expect(timeout).toContain('请求超时');
+    expect(timeout).toContain('重試');
+    expect(timeout).toContain('role="alert"');
+  });
+
+  it('stale 状态在保留班次的同时展示过期提示', () => {
+    const html = renderToStaticMarkup(<EtaDisplay result={result({ status: 'stale' })} locale="en" />);
+    expect(html).toContain('Data may be stale');
+    expect(html).toContain('5 min');
+  });
+});
+
+describe('TopBar / BottomTabBar', () => {
+  it('TopBar 显示当前页标题与繁/简/EN 三个切换按钮', () => {
+    const html = renderToStaticMarkup(
+      <TopBar title="搜索" locale="zh-HK" onLocaleChange={() => undefined} />,
+    );
+    expect(html).toContain('搜索');
+    expect((html.match(/aria-pressed=/g) ?? []).length).toBe(3);
+    expect(html).toContain('繁');
+    expect(html).toContain('简');
+    expect(html).toContain('EN');
+  });
+
+  it('BottomTabBar 严格只有 3 个 Tab，当前 Tab 高亮', () => {
+    const html = renderToStaticMarkup(<BottomTabBar activeTab="search" locale="zh-HK" />);
+    expect((html.match(/<a /g) ?? []).length).toBe(3);
+    expect((html.match(/href="#\//g) ?? []).length).toBe(3);
+    expect(html).toContain('href="#/nearby"');
+    expect(html).toContain('href="#/search"');
+    expect(html).toContain('href="#/favorites"');
+    expect((html.match(/aria-current="page"/g) ?? []).length).toBe(1);
+    expect(html).toContain('附近');
+    expect(html).toContain('收藏');
+    expect(html).toContain('safe-area-inset-bottom');
+  });
+});
+
+describe('ModeBadge / ModeFilterPills', () => {
+  it('ModeBadge 显示制式名称与低饱和语义色类', () => {
+    const html = renderToStaticMarkup(<ModeBadge mode="mtr" locale="zh-HK" />);
+    expect(html).toContain('港鐵');
+    expect(html).toContain('text-mode-mtr');
+    expect(html).toContain('bg-mode-mtr-soft');
+  });
+
+  it('ModeFilterPills 渲染全部/巴士/小巴/港鐵/輕鐵 5 个胶囊', () => {
+    const html = renderToStaticMarkup(
+      <ModeFilterPills value="bus" onChange={() => undefined} locale="zh-HK" />,
+    );
+    expect((html.match(/<button/g) ?? []).length).toBe(5);
+    expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
+    for (const label of ['全部', '巴士', '小巴', '港鐵', '輕鐵']) {
+      expect(html).toContain(label);
+    }
+    expect(html).toContain('min-h-11');
+  });
+});
+
+describe('StatusViews 7 种状态', () => {
+  it('Loading / Empty / Error / Offline / Stale / LocationDenied / Success 均可渲染', () => {
+    const loading = renderToStaticMarkup(<LoadingSkeleton locale="zh-HK" rows={2} />);
+    expect(loading).toContain('aria-busy="true"');
+    expect(loading).toContain('正在載入');
+
+    const empty = renderToStaticMarkup(<EmptyState locale="zh-HK" />);
+    expect(empty).toContain('暫時沒有資料');
+
+    const error = renderToStaticMarkup(
+      <ErrorState locale="zh-HK" message="网络错误" onRetry={() => undefined} />,
+    );
+    expect(error).toContain('載入失敗');
+    expect(error).toContain('网络错误');
+    expect(error).toContain('重試');
+
+    const offline = renderToStaticMarkup(<OfflineBanner locale="zh-CN" />);
+    expect(offline).toContain('当前离线');
+
+    const stale = renderToStaticMarkup(
+      <StaleBanner locale="zh-HK" fetchedAt={Date.parse('2026-12-23T22:05:00+08:00')} />,
+    );
+    expect(stale).toContain('資料可能已過時');
+    expect(stale).toContain('22:05');
+
+    const denied = renderToStaticMarkup(
+      <LocationDeniedView locale="zh-HK" onRetry={() => undefined} />,
+    );
+    expect(denied).toContain('無法取得定位');
+    expect(denied).toContain('重新定位');
+    expect(denied).toContain('min-h-11');
+
+    const success = renderToStaticMarkup(
+      <SuccessState label="已更新">
+        <p>內容</p>
+      </SuccessState>,
+    );
+    expect(success).toContain('role="status"');
+    expect(success).toContain('內容');
+  });
+});
+
+describe('BottomSheet', () => {
+  it('关闭时不渲染；打开时渲染对话框与标题', () => {
+    const closed = renderToStaticMarkup(
+      <BottomSheet open={false} onClose={() => undefined} title="路線站序" locale="zh-HK">
+        <p>內容</p>
+      </BottomSheet>,
+    );
+    expect(closed).toBe('');
+
+    const open = renderToStaticMarkup(
+      <BottomSheet open onClose={() => undefined} title="路線站序" locale="zh-HK">
+        <p>內容</p>
+      </BottomSheet>,
+    );
+    expect(open).toContain('role="dialog"');
+    expect(open).toContain('aria-modal="true"');
+    expect(open).toContain('路線站序');
+    expect(open).toContain('內容');
+    expect(open).toContain('aria-label="關閉"');
+  });
+});

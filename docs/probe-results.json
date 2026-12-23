@@ -1,0 +1,1048 @@
+{
+  "probeVersion": 1,
+  "startedAt": "2026-12-23T14:05:23.381Z",
+  "finishedAt": "2026-12-23T14:07:16.911Z",
+  "origin": "https://example.github.io",
+  "timeoutMs": 15000,
+  "summary": {
+    "KMB": {
+      "staticStatus": "DIRECT_OK",
+      "etaStatus": "DIRECT_OK",
+      "notes": "data.etabus.gov.hk 对 GET 返回 Access-Control-Allow-Origin: *；官方数据字典说明 co=KMB 的路线列表同时包含 LWB 路线。"
+    },
+    "LWB": {
+      "staticStatus": "HTTP_ERROR",
+      "etaStatus": "SKIPPED",
+      "notes": "/v1/transport/lwb/route/ 返回 422，LWB 与 KMB 共用 /v1/transport/kmb/* 命名空间，需按路线规则区分（见构建脚本）。"
+    },
+    "CTB": {
+      "staticStatus": "PARTIAL",
+      "etaStatus": "DIRECT_OK",
+      "notes": "GET /stop 返回 TIMEOUT（该路径不存在/参数缺失），全量站点只能按站码逐个 GET /stop/{stop_id} 获取。"
+    },
+    "NLB": {
+      "staticStatus": "DIRECT_OK",
+      "etaStatus": "DIRECT_OK",
+      "notes": "route.php 的 action=list 只返回路线 JSON 数组，无坐标；stop.php?action=list&routeId= 返回按站序排列的站点（含经纬度）。"
+    },
+    "MTR": {
+      "staticStatus": "CORS_BLOCKED",
+      "etaStatus": "DIRECT_OK",
+      "notes": "官方 CSV 提供 Line Code/Direction/Station Code/Station ID/中英文名/Sequence，不含经纬度；CSV 无 ACAO（仅适合构建期拉取）。"
+    },
+    "LRT": {
+      "staticStatus": "CORS_BLOCKED",
+      "etaStatus": "DIRECT_OK",
+      "notes": "官方 CSV 提供 Line Code/Direction/Stop Code/Stop ID/中英文名/Sequence，不含经纬度；实时响应含 platform_list[].route_list[]（route_no/time_ch/time_en/dest_ch 等）。"
+    },
+    "MTR_BUS": {
+      "staticStatus": "CORS_BLOCKED",
+      "etaStatus": "DIRECT_OK",
+      "notes": "静态 CSV 含站点经纬度；实时接口为 POST JSON，响应含 busStop[].bus[]（departureTimeInSecond/Text、isScheduled 等）。"
+    },
+    "GMB": {
+      "staticStatus": "PARTIAL",
+      "etaStatus": "DIRECT_OK",
+      "notes": "站点坐标需按 stop_id 逐个 GET /stop/{id}；route-stop 返回 stop_seq/stop_id/三语站名，但无坐标。"
+    }
+  },
+  "requests": [
+    {
+      "name": "kmb.routeList",
+      "method": "GET",
+      "url": "https://data.etabus.gov.hk/v1/transport/kmb/route/",
+      "status": 200,
+      "ok": true,
+      "ms": 558,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 345298,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "type",
+        "version",
+        "generated_timestamp",
+        "data"
+      ],
+      "sample": {
+        "type": "RouteList",
+        "version": "1.0",
+        "generated_timestamp": "2026-12-23T22:05:08+08:00",
+        "data": [
+          {
+            "route": "1",
+            "bound": "O",
+            "service_type": "1",
+            "orig_en": "CHUK YUEN ESTATE",
+            "orig_tc": "竹園邨",
+            "orig_sc": "竹园邨",
+            "dest_en": "STAR FERRY",
+            "dest_tc": "尖沙咀碼頭",
+            "dest_sc": "尖沙咀码头"
+          },
+          {
+            "route": "1",
+            "bound": "I",
+            "service_type": "1",
+            "orig_en": "STAR FERRY",
+            "orig_tc": "尖沙咀碼頭",
+            "orig_sc": "尖沙咀码头",
+            "dest_en": "CHUK YUEN ESTATE",
+            "dest_tc": "竹園邨",
+            "dest_sc": "竹园邨"
+          }
+        ]
+      }
+    },
+    {
+      "name": "kmb.stopList",
+      "method": "GET",
+      "url": "https://data.etabus.gov.hk/v1/transport/kmb/stop",
+      "status": 200,
+      "ok": true,
+      "ms": 1180,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 1051766,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "type",
+        "version",
+        "generated_timestamp",
+        "data"
+      ],
+      "sample": {
+        "type": "StopList",
+        "version": "1.0",
+        "generated_timestamp": "2026-12-23T22:05:24+08:00",
+        "data": [
+          {
+            "stop": "18492910339410B1",
+            "name_en": "CHUK YUEN ESTATE BUS TERMINUS",
+            "name_tc": "竹園邨總站",
+            "name_sc": "竹园邨总站",
+            "lat": "22.345415",
+            "long": "114.192640"
+          },
+          {
+            "stop": "9ED7E93749ABAE67",
+            "name_en": "WING YUEN HOUSE, CHUK YUEN SOUTH ESTATE",
+            "name_tc": "竹園南邨榮園樓",
+            "name_sc": "竹园南邨荣园楼",
+            "lat": "22.345076",
+            "long": "114.190023"
+          }
+        ]
+      }
+    },
+    {
+      "name": "kmb.routeStop",
+      "method": "GET",
+      "url": "https://data.etabus.gov.hk/v1/transport/kmb/route-stop/1/outbound/1",
+      "status": 200,
+      "ok": true,
+      "ms": 176,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 2136,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "type",
+        "version",
+        "generated_timestamp",
+        "data"
+      ],
+      "sample": {
+        "type": "RouteStop",
+        "version": "1.0",
+        "generated_timestamp": "2026-12-23T22:05:25+08:00",
+        "data": [
+          {
+            "route": "1",
+            "bound": "O",
+            "service_type": "1",
+            "seq": "1",
+            "stop": "18492910339410B1"
+          },
+          {
+            "route": "1",
+            "bound": "O",
+            "service_type": "1",
+            "seq": "2",
+            "stop": "9ED7E93749ABAE67"
+          }
+        ]
+      }
+    },
+    {
+      "name": "kmb.eta",
+      "method": "GET",
+      "url": "https://data.etabus.gov.hk/v1/transport/kmb/eta/18492910339410B1/1/1",
+      "status": 200,
+      "ok": true,
+      "ms": 772,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 1478,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "type",
+        "version",
+        "generated_timestamp",
+        "data"
+      ],
+      "sample": {
+        "type": "ETA",
+        "version": "1.0",
+        "generated_timestamp": "2026-12-23T22:05:10+08:00",
+        "data": [
+          {
+            "co": "KMB",
+            "route": "1",
+            "dir": "O",
+            "service_type": 1,
+            "seq": 1,
+            "dest_tc": "尖沙咀碼頭",
+            "dest_sc": "尖沙咀码头",
+            "dest_en": "STAR FERRY",
+            "eta_seq": 1,
+            "eta": "2026-12-23T22:25:00+08:00",
+            "rmk_tc": "原定班次",
+            "rmk_sc": "原定班次",
+            "rmk_en": "Scheduled Bus",
+            "data_timestamp": "2026-12-23T22:04:44+08:00"
+          },
+          {
+            "co": "KMB",
+            "route": "1",
+            "dir": "O",
+            "service_type": 1,
+            "seq": 1,
+            "dest_tc": "尖沙咀碼頭",
+            "dest_sc": "尖沙咀码头",
+            "dest_en": "STAR FERRY",
+            "eta_seq": 2,
+            "eta": "2026-12-23T22:50:00+08:00",
+            "rmk_tc": "原定班次",
+            "rmk_sc": "原定班次",
+            "rmk_en": "Scheduled Bus",
+            "data_timestamp": "2026-12-23T22:04:44+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "name": "lwb.routeList",
+      "method": "GET",
+      "url": "https://data.etabus.gov.hk/v1/transport/lwb/route/",
+      "status": 422,
+      "ok": false,
+      "ms": 202,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 54,
+      "verdict": "HTTP_ERROR",
+      "keys": [
+        "code",
+        "message"
+      ],
+      "sample": {
+        "code": 422,
+        "message": "Invalid/Missing parameter(s)."
+      }
+    },
+    {
+      "name": "ctb.routeList",
+      "method": "GET",
+      "url": "https://rt.data.gov.hk/v2/transport/citybus/route/CTB",
+      "status": null,
+      "ok": false,
+      "ms": 15001,
+      "acao": null,
+      "acam": null,
+      "acah": null,
+      "contentType": null,
+      "bytes": 0,
+      "verdict": "TIMEOUT",
+      "error": "timeout after 15000ms"
+    },
+    {
+      "name": "ctb.stopList",
+      "method": "GET",
+      "url": "https://rt.data.gov.hk/v2/transport/citybus/stop",
+      "status": null,
+      "ok": false,
+      "ms": 15002,
+      "acao": null,
+      "acam": null,
+      "acah": null,
+      "contentType": null,
+      "bytes": 0,
+      "verdict": "TIMEOUT",
+      "error": "timeout after 15000ms"
+    },
+    {
+      "name": "ctb.routeStop",
+      "method": "GET",
+      "url": "https://rt.data.gov.hk/v2/transport/citybus/route-stop/CTB/1/outbound",
+      "status": 200,
+      "ok": true,
+      "ms": 2416,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 2432,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "type",
+        "version",
+        "generated_timestamp",
+        "data"
+      ],
+      "sample": {
+        "type": "RouteStop",
+        "version": "2.0",
+        "generated_timestamp": "2026-12-23T22:03:36+08:00",
+        "data": [
+          {
+            "co": "CTB",
+            "route": "1",
+            "dir": "O",
+            "seq": 1,
+            "stop": "001027",
+            "data_timestamp": "2026-12-23T05:00:04+08:00"
+          },
+          {
+            "co": "CTB",
+            "route": "1",
+            "dir": "O",
+            "seq": 2,
+            "stop": "001044",
+            "data_timestamp": "2026-12-23T05:00:04+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ctb.stopDetail",
+      "method": "GET",
+      "url": "https://rt.data.gov.hk/v2/transport/citybus/stop/001027",
+      "status": 200,
+      "ok": true,
+      "ms": 1701,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 322,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "type",
+        "version",
+        "generated_timestamp",
+        "data"
+      ],
+      "sample": {
+        "type": "Stop",
+        "version": "2.0",
+        "generated_timestamp": "2026-12-23T22:06:01+08:00",
+        "data": {
+          "stop": "001027",
+          "name_tc": "中環 (港澳碼頭)",
+          "name_en": "Central (Macao Ferry)",
+          "lat": "22.288274152091",
+          "long": "114.15042248053",
+          "name_sc": "中环 (港澳码头)",
+          "data_timestamp": "2026-12-23T05:00:02+08:00"
+        }
+      }
+    },
+    {
+      "name": "ctb.eta",
+      "method": "GET",
+      "url": "https://rt.data.gov.hk/v2/transport/citybus/eta/CTB/001027/1",
+      "status": 200,
+      "ok": true,
+      "ms": 244,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 1327,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "type",
+        "version",
+        "generated_timestamp",
+        "data"
+      ],
+      "sample": {
+        "type": "ETA",
+        "version": "2.0",
+        "generated_timestamp": "2026-12-23T22:06:01+08:00",
+        "data": [
+          {
+            "co": "CTB",
+            "route": "1",
+            "dir": "I",
+            "seq": 18,
+            "stop": "001027",
+            "dest_tc": "中環(港澳碼頭)",
+            "dest_en": "Central (Macao Ferry)",
+            "eta": "2026-12-23T22:27:43+08:00",
+            "rmk_tc": "",
+            "eta_seq": 1,
+            "dest_sc": "中环(港澳码头)",
+            "rmk_en": "",
+            "rmk_sc": "",
+            "data_timestamp": "2026-12-23T22:05:03+08:00"
+          },
+          {
+            "co": "CTB",
+            "route": "1",
+            "dir": "I",
+            "seq": 18,
+            "stop": "001027",
+            "dest_tc": "中環(港澳碼頭)",
+            "dest_en": "Central (Macao Ferry)",
+            "eta": "2026-12-23T22:58:25+08:00",
+            "rmk_tc": "",
+            "eta_seq": 2,
+            "dest_sc": "中环(港澳码头)",
+            "rmk_en": "",
+            "rmk_sc": "",
+            "data_timestamp": "2026-12-23T22:05:03+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "name": "nlb.routeList",
+      "method": "GET",
+      "url": "https://rt.data.gov.hk/v2/transport/nlb/route.php?action=list",
+      "status": 200,
+      "ok": true,
+      "ms": 952,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 19181,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "routes"
+      ],
+      "sample": {
+        "routes": [
+          {
+            "routeId": 2,
+            "routeNo": "1",
+            "routeName_c": "大澳 > 梅窩碼頭",
+            "routeName_s": "大澳 > 梅窝码头",
+            "routeName_e": "Tai O > Mui Wo Ferry Pier",
+            "overnightRoute": 0,
+            "specialRoute": 0
+          },
+          {
+            "routeId": 1,
+            "routeNo": "1",
+            "routeName_c": "梅窩碼頭 > 大澳",
+            "routeName_s": "梅窝码头 > 大澳",
+            "routeName_e": "Mui Wo Ferry Pier > Tai O",
+            "overnightRoute": 0,
+            "specialRoute": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "nlb.stopList",
+      "method": "GET",
+      "url": "https://rt.data.gov.hk/v2/transport/nlb/stop.php?action=list&routeId=2",
+      "status": 200,
+      "ok": true,
+      "ms": 1453,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 18675,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "stops"
+      ],
+      "sample": {
+        "stops": [
+          {
+            "stopId": 221,
+            "stopName_c": "大澳",
+            "stopName_s": "大澳",
+            "stopName_e": "Tai O",
+            "stopLocation_c": "大澳道",
+            "stopLocation_s": "大澳道",
+            "stopLocation_e": "Tai O Road",
+            "latitude": "22.25253000",
+            "longitude": "113.86275300",
+            "fare": "12.7",
+            "fareHoliday": "21.4",
+            "someDepartureObserveOnly": 0
+          },
+          {
+            "stopId": 222,
+            "stopName_c": "龍田邨",
+            "stopName_s": "龙田邨",
+            "stopName_e": "Lung Tin Estate",
+            "stopLocation_c": "大澳道",
+            "stopLocation_s": "大澳道",
+            "stopLocation_e": "Tai O Road",
+            "latitude": "22.25252100",
+            "longitude": "113.86500500",
+            "fare": "12.7",
+            "fareHoliday": "21.4",
+            "someDepartureObserveOnly": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "nlb.eta",
+      "method": "GET",
+      "url": "https://rt.data.gov.hk/v2/transport/nlb/stop.php?action=estimatedArrivals&routeId=2&stopId=221&language=zh",
+      "status": 200,
+      "ok": true,
+      "ms": 887,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 529,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "estimatedArrivals",
+        "message"
+      ],
+      "sample": {
+        "estimatedArrivals": [
+          {
+            "estimatedArrivalTime": "2026-12-23 22:30:00",
+            "routeVariantName": "",
+            "departed": 0,
+            "noGPS": 0,
+            "wheelChair": 0,
+            "generateTime": "2026-12-23 22:06:06"
+          }
+        ],
+        "message": "預計抵站時間會受實際交通狀況影響，請提早到達巴士站候車<br />預定班次根據總站開出時間表計算，實際開出時間可因車務安排調節"
+      }
+    },
+    {
+      "name": "mtr.stationsCsv",
+      "method": "GET",
+      "url": "https://opendata.mtr.com.hk/data/mtr_lines_and_stations.csv",
+      "status": 200,
+      "ok": true,
+      "ms": 755,
+      "acao": null,
+      "acam": null,
+      "acah": null,
+      "contentType": "text/csv",
+      "bytes": 14158,
+      "verdict": "CORS_BLOCKED",
+      "csvHeader": "\"Line Code\",\"Direction\",\"Station Code\",\"Station ID\",\"Chinese Name\",\"English Name\",\"Sequence\"",
+      "keys": [
+        "rowCount"
+      ],
+      "sample": {
+        "rowCount": 273
+      }
+    },
+    {
+      "name": "mtr.eta",
+      "method": "GET",
+      "url": "https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php?line=TWL&sta=TSW",
+      "status": 200,
+      "ok": true,
+      "ms": 243,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 619,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "sys_time",
+        "curr_time",
+        "data",
+        "isdelay",
+        "status",
+        "message"
+      ],
+      "sample": {
+        "sys_time": "2026-12-23 22:05:54",
+        "curr_time": "2026-12-23 22:05:49",
+        "data": {
+          "TWL-TSW": {
+            "curr_time": "2026-12-23 22:05:49",
+            "sys_time": "2026-12-23 22:05:54",
+            "DOWN": [
+              "[truncated]",
+              "[truncated]"
+            ]
+          }
+        },
+        "isdelay": "N",
+        "status": 1,
+        "message": "successful"
+      }
+    },
+    {
+      "name": "lrt.stationsCsv",
+      "method": "GET",
+      "url": "https://opendata.mtr.com.hk/data/light_rail_routes_and_stops.csv",
+      "status": 200,
+      "ok": true,
+      "ms": 563,
+      "acao": null,
+      "acam": null,
+      "acah": null,
+      "contentType": "text/csv",
+      "bytes": 14201,
+      "verdict": "CORS_BLOCKED",
+      "csvHeader": "Line Code,Direction,Stop Code,Stop ID,Chinese Name,English Name,Sequence",
+      "keys": [
+        "rowCount"
+      ],
+      "sample": {
+        "rowCount": 382
+      }
+    },
+    {
+      "name": "lrt.eta",
+      "method": "GET",
+      "url": "https://rt.data.gov.hk/v1/transport/mtr/lrt/getSchedule?station_id=100",
+      "status": 200,
+      "ok": true,
+      "ms": 244,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 6536,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "platform_list",
+        "status",
+        "system_time"
+      ],
+      "sample": {
+        "platform_list": [
+          {
+            "platform_id": 1,
+            "route_list": [
+              "[truncated]",
+              "[truncated]"
+            ]
+          },
+          {
+            "platform_id": 2,
+            "route_list": [
+              "[truncated]",
+              "[truncated]"
+            ]
+          }
+        ],
+        "status": 1,
+        "system_time": "2026-12-23 22:06:01"
+      }
+    },
+    {
+      "name": "mtrBus.routesCsv",
+      "method": "GET",
+      "url": "https://opendata.mtr.com.hk/data/mtr_bus_routes.csv",
+      "status": 200,
+      "ok": true,
+      "ms": 129,
+      "acao": null,
+      "acam": null,
+      "acah": null,
+      "contentType": "text/csv",
+      "bytes": 4080,
+      "verdict": "CORS_BLOCKED",
+      "csvHeader": "ROUTE_ID,ROUTE_NAME_CHI,ROUTE_NAME_ENG,IS_CIRCULAR,LINE_UP,LINE_DOWN,REFERENCE_ID",
+      "keys": [
+        "rowCount"
+      ],
+      "sample": {
+        "rowCount": 42
+      }
+    },
+    {
+      "name": "mtrBus.stopsCsv",
+      "method": "GET",
+      "url": "https://opendata.mtr.com.hk/data/mtr_bus_stops.csv",
+      "status": 200,
+      "ok": true,
+      "ms": 915,
+      "acao": null,
+      "acam": null,
+      "acah": null,
+      "contentType": "text/csv",
+      "bytes": 70774,
+      "verdict": "CORS_BLOCKED",
+      "csvHeader": "ROUTE_ID,DIRECTION,STATION_SEQNO,STATION_ID,STATION_LATITUDE,STATION_LONGITUDE,STATION_NAME_CHI,STATION_NAME_ENG,REFERENCE_ID",
+      "keys": [
+        "rowCount"
+      ],
+      "sample": {
+        "rowCount": 899
+      }
+    },
+    {
+      "name": "mtrBus.preflight",
+      "method": "OPTIONS",
+      "url": "https://rt.data.gov.hk/v1/transport/mtr/bus/getSchedule",
+      "status": 200,
+      "ok": true,
+      "ms": 317,
+      "acao": "*",
+      "acam": "POST",
+      "acah": "content-type",
+      "contentType": null,
+      "bytes": 0,
+      "verdict": "PREFLIGHT_OK"
+    },
+    {
+      "name": "mtrBus.eta",
+      "method": "POST",
+      "url": "https://rt.data.gov.hk/v1/transport/mtr/bus/getSchedule",
+      "status": 200,
+      "ok": true,
+      "ms": 601,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 58528,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "appRefreshTimeInSecond",
+        "busStop",
+        "caseNumber",
+        "caseNumberDetail",
+        "footerRemarks",
+        "routeColour",
+        "routeName",
+        "routeStatus",
+        "routeStatusColour",
+        "routeStatusRemarkContent",
+        "routeStatusRemarkFooterRemark",
+        "routeStatusRemarkTitle",
+        "routeStatusTime",
+        "status"
+      ],
+      "sample": {
+        "appRefreshTimeInSecond": "60",
+        "busStop": [
+          {
+            "bus": [
+              "[truncated]",
+              "[truncated]"
+            ],
+            "busIcon": null,
+            "busStopId": "K51-D010",
+            "busStopRemark": null,
+            "busStopStatus": null,
+            "busStopStatusRemarkContent": null,
+            "busStopStatusRemarkTitle": null,
+            "busStopStatusTime": null,
+            "isSuspended": "0"
+          },
+          {
+            "bus": [
+              "[truncated]",
+              "[truncated]"
+            ],
+            "busIcon": null,
+            "busStopId": "K51-D020",
+            "busStopRemark": null,
+            "busStopStatus": null,
+            "busStopStatusRemarkContent": null,
+            "busStopStatusRemarkTitle": null,
+            "busStopStatusTime": null,
+            "isSuspended": "0"
+          }
+        ],
+        "caseNumber": 0,
+        "caseNumberDetail": "",
+        "footerRemarks": "系統正進行測試，預計到站時間或與實際情況有誤差，請為行程預留充裕時間。班次及到站時間只供參考，或會因應情況調整，恕不另行通知。",
+        "routeColour": "",
+        "routeName": "K51",
+        "routeStatus": "0",
+        "routeStatusColour": "black",
+        "routeStatusRemarkContent": null,
+        "routeStatusRemarkFooterRemark": "",
+        "routeStatusRemarkTitle": null,
+        "routeStatusTime": "2026/12/23 22:04",
+        "status": "0"
+      }
+    },
+    {
+      "name": "gmb.routesNT",
+      "method": "GET",
+      "url": "https://data.etagmb.gov.hk/route/NT",
+      "status": null,
+      "ok": false,
+      "ms": 15001,
+      "acao": null,
+      "acam": null,
+      "acah": null,
+      "contentType": null,
+      "bytes": 0,
+      "verdict": "TIMEOUT",
+      "error": "timeout after 15000ms"
+    },
+    {
+      "name": "gmb.routesHKI",
+      "method": "GET",
+      "url": "https://data.etagmb.gov.hk/route/HKI",
+      "status": null,
+      "ok": false,
+      "ms": 15002,
+      "acao": null,
+      "acam": null,
+      "acah": null,
+      "contentType": null,
+      "bytes": 0,
+      "verdict": "TIMEOUT",
+      "error": "timeout after 15000ms"
+    },
+    {
+      "name": "gmb.routesKLN",
+      "method": "GET",
+      "url": "https://data.etagmb.gov.hk/route/KLN",
+      "status": 200,
+      "ok": true,
+      "ms": 750,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 920,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "type",
+        "version",
+        "generated_timestamp",
+        "data"
+      ],
+      "sample": {
+        "type": "Routes-Regional",
+        "version": "1.0",
+        "generated_timestamp": "2026-12-23T22:06:41.475+08:00",
+        "data": {
+          "routes": [
+            "12",
+            "12A"
+          ],
+          "data_timestamp": "2026-12-21T16:11:23.045+08:00"
+        }
+      }
+    },
+    {
+      "name": "gmb.routeDetail",
+      "method": "GET",
+      "url": "https://data.etagmb.gov.hk/route/NT/101M",
+      "status": 200,
+      "ok": true,
+      "ms": 2137,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 6652,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "type",
+        "version",
+        "generated_timestamp",
+        "data"
+      ],
+      "sample": {
+        "type": "Route",
+        "version": "1.0",
+        "generated_timestamp": "2026-12-23T22:07:13.393+08:00",
+        "data": [
+          {
+            "route_id": 2003240,
+            "region": "NT",
+            "route_code": "101M",
+            "description_tc": "正常班次",
+            "description_sc": "正常班次",
+            "description_en": "Normal Route",
+            "directions": [
+              "[truncated]",
+              "[truncated]"
+            ],
+            "data_timestamp": "2026-10-06T12:25:10.016+08:00"
+          },
+          {
+            "route_id": 2003242,
+            "region": "NT",
+            "route_code": "101M",
+            "description_tc": "特別班次",
+            "description_sc": "特別班次",
+            "description_en": "Special Departure",
+            "directions": [
+              "[truncated]"
+            ],
+            "data_timestamp": "2026-10-05T10:59:31.934+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "name": "gmb.routeStop",
+      "method": "GET",
+      "url": "https://data.etagmb.gov.hk/route-stop/2003240/1",
+      "status": 200,
+      "ok": true,
+      "ms": 440,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 1560,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "type",
+        "version",
+        "generated_timestamp",
+        "data"
+      ],
+      "sample": {
+        "type": "Route-Stop",
+        "version": "1.0",
+        "generated_timestamp": "2026-12-23T22:07:15.644+08:00",
+        "data": {
+          "route_stops": [
+            {
+              "stop_seq": 1,
+              "stop_id": 20002597,
+              "name_tc": "坑口站公共運輸交匯處",
+              "name_sc": "坑口站公共运输交汇处",
+              "name_en": "Hang Hau Station Public Transport Interchange"
+            },
+            {
+              "stop_seq": 2,
+              "stop_id": 20001140,
+              "name_tc": "寶寧路, 將軍澳醫院外",
+              "name_sc": "宝宁路, 将军澳医院外",
+              "name_en": "Po Ning Road, outside Tseung Kwan O Hospital"
+            }
+          ],
+          "data_timestamp": "2026-11-16T10:20:40.367+08:00"
+        }
+      }
+    },
+    {
+      "name": "gmb.stopDetail",
+      "method": "GET",
+      "url": "https://data.etagmb.gov.hk/stop/20002597",
+      "status": 200,
+      "ok": true,
+      "ms": 327,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 367,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "type",
+        "version",
+        "generated_timestamp",
+        "data"
+      ],
+      "sample": {
+        "type": "Stop",
+        "version": "1.0",
+        "generated_timestamp": "2026-12-23T22:07:16.382+08:00",
+        "data": {
+          "coordinates": {
+            "wgs84": {
+              "latitude": 22.315845573505552,
+              "longitude": 114.26424525693855
+            },
+            "hk80": {
+              "latitude": 819652.9998313038,
+              "longitude": 845270.0004402278
+            }
+          },
+          "enabled": true,
+          "remarks_tc": null,
+          "remarks_sc": null,
+          "remarks_en": null,
+          "data_timestamp": "2026-09-26T02:35:31.491+08:00"
+        }
+      }
+    },
+    {
+      "name": "gmb.eta",
+      "method": "GET",
+      "url": "https://data.etagmb.gov.hk/eta/route-stop/2003240/1/1",
+      "status": 200,
+      "ok": true,
+      "ms": 339,
+      "acao": "*",
+      "acam": null,
+      "acah": null,
+      "contentType": "application/json",
+      "bytes": 573,
+      "verdict": "DIRECT_OK",
+      "keys": [
+        "type",
+        "version",
+        "generated_timestamp",
+        "data"
+      ],
+      "sample": {
+        "type": "ETA-Route-Stop",
+        "version": "1.0",
+        "generated_timestamp": "2026-12-23T22:07:16.721+08:00",
+        "data": {
+          "stop_id": 20002597,
+          "enabled": true,
+          "eta": [
+            {
+              "eta_seq": 1,
+              "diff": 3,
+              "timestamp": "2026-12-23T22:10:00.000+08:00",
+              "remarks_tc": "未開出",
+              "remarks_sc": "未开出",
+              "remarks_en": "Scheduled"
+            },
+            {
+              "eta_seq": 2,
+              "diff": 7,
+              "timestamp": "2026-12-23T22:14:00.000+08:00",
+              "remarks_tc": "未開出",
+              "remarks_sc": "未开出",
+              "remarks_en": "Scheduled"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

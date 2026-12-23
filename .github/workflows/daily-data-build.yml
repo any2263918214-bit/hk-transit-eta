@@ -1,0 +1,247 @@
+name: Daily Transit Index Build
+
+# 每天香港时间 05:30（UTC 21:30）构建，避开九巴开放数据 05:00 的每日更新窗口。
+# 并行拆分为 core / CTB / GMB 三个抓取 Job：
+# - core 快速稳定，是合并的必要条件；
+# - CTB / GMB 逐站抓取耗时较长，各自使用独立站点缓存与独立产物，互不阻塞；
+# - merge-and-commit 只合并成功的 Job 产物，失败 Job 对应的运营商自动沿用仓库上一版分片。
+on:
+  schedule:
+    - cron: '30 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-transit-index
+  cancel-in-progress: false
+
+jobs:
+  build-core:
+    name: Build core operators
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Restore core station cache
+        # 仅 LRT 需要站点级缓存（地政总署位置搜寻 + Geodetic 转换结果）
+        uses: actions/cache@v4
+        with:
+          path: .cache/transit-stops-core
+          key: transit-stops-core-v1-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            transit-stops-core-v1-${{ runner.os }}-
+
+      - name: Build core shards
+        run: node scripts/build-transit-index.mjs
+        env:
+          TRANSIT_OPERATORS: KMB,LWB,NLB,MTR_BUS,MTR,LRT
+          TRANSIT_OUT_DIR: .build-shards/core
+          BUILD_CONCURRENCY: '10'
+          TRANSIT_STOPS_CACHE_DIR: .cache/transit-stops-core
+          TRANSIT_STOPS_CACHE_TTL_DAYS: '7'
+
+      - name: Upload core shards
+        uses: actions/upload-artifact@v4
+        with:
+          name: index-core
+          path: .build-shards/core
+          retention-days: 1
+          if-no-files-found: error
+
+  build-ctb:
+    name: Build CTB shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Restore CTB station cache
+        # 城巴无批量站点接口；7 天站点缓存让每日构建只补拉缺失/过期站点
+        uses: actions/cache@v4
+        with:
+          path: .cache/transit-stops-ctb
+          key: transit-stops-ctb-v1-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            transit-stops-ctb-v1-${{ runner.os }}-
+
+      - name: Build CTB shard
+        run: node scripts/build-transit-index.mjs
+        env:
+          TRANSIT_OPERATORS: CTB
+          TRANSIT_OUT_DIR: .build-shards/ctb
+          BUILD_CONCURRENCY: '10'
+          TRANSIT_STOPS_CACHE_DIR: .cache/transit-stops-ctb
+          TRANSIT_STOPS_CACHE_TTL_DAYS: '7'
+
+      - name: Upload CTB shards
+        uses: actions/upload-artifact@v4
+        with:
+          name: index-ctb
+          path: .build-shards/ctb
+          retention-days: 1
+          if-no-files-found: error
+
+  build-gmb:
+    name: Build GMB shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Restore GMB station cache
+        # 专线小巴站点数据需逐站拉取坐标，独立缓存避免与城巴互相拖累
+        uses: actions/cache@v4
+        with:
+          path: .cache/transit-stops-gmb
+          key: transit-stops-gmb-v1-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            transit-stops-gmb-v1-${{ runner.os }}-
+
+      - name: Build GMB shard
+        run: node scripts/build-transit-index.mjs
+        env:
+          TRANSIT_OPERATORS: GMB
+          TRANSIT_OUT_DIR: .build-shards/gmb
+          BUILD_CONCURRENCY: '10'
+          TRANSIT_STOPS_CACHE_DIR: .cache/transit-stops-gmb
+          TRANSIT_STOPS_CACHE_TTL_DAYS: '7'
+
+      - name: Upload GMB shards
+        uses: actions/upload-artifact@v4
+        with:
+          name: index-gmb
+          path: .build-shards/gmb
+          retention-days: 1
+          if-no-files-found: error
+
+  merge-and-commit:
+    name: Merge shards and commit
+    needs: [build-core, build-ctb, build-gmb]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Ensure core build succeeded
+        if: needs.build-core.result != 'success'
+        run: |
+          echo "::error::build-core failed; keeping existing public/data untouched."
+          exit 1
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download core shards
+        uses: actions/download-artifact@v4
+        with:
+          name: index-core
+          path: .build-shards/core
+
+      - name: Download CTB shards
+        if: needs.build-ctb.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: index-ctb
+          path: .build-shards/ctb
+
+      - name: Download GMB shards
+        if: needs.build-gmb.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: index-gmb
+          path: .build-shards/gmb
+
+      - name: Merge shards into public/data
+        # 合并脚本先写入暂存目录并全量校验，成功后原子替换 public/data；
+        # 缺少 CTB/GMB 产物时自动沿用仓库上一版分片；无实质变更时不写盘。
+        run: node scripts/merge-transit-shards.mjs
+        env:
+          MERGE_BASE_DIR: public/data
+          MERGE_CORE_DIR: .build-shards/core
+          MERGE_CTB_DIR: .build-shards/ctb
+          MERGE_GMB_DIR: .build-shards/gmb
+
+      - name: Verify merged manifest and core operators
+        run: |
+          test -f public/data/manifest.json
+          node -e "
+          const fs = require('node:fs');
+          const manifest = JSON.parse(fs.readFileSync('public/data/manifest.json', 'utf8'));
+          const required = ['KMB', 'LWB', 'NLB', 'MTR_BUS', 'MTR', 'LRT'];
+          for (const code of required) {
+            const op = manifest.operators[code];
+            if (!op || op.status === 'skipped' || !(op.routes > 0) || !(op.stops > 0)) {
+              console.error('Missing required core operator after merge:', code);
+              process.exit(1);
+            }
+          }
+          for (const file of manifest.files) {
+            if (!fs.existsSync('public/data/' + file.name)) {
+              console.error('Missing file listed in manifest:', file.name);
+              process.exit(1);
+            }
+          }
+          console.log(
+            'merged manifest OK:',
+            JSON.stringify(Object.fromEntries(Object.entries(manifest.operators).map(([k, v]) => [k, v.status]))),
+            'files:', manifest.files.length,
+            'builtAt:', manifest.builtAt
+          );
+          "
+
+      - name: Check for changes
+        id: changes
+        run: |
+          if [ -z "$(git status --porcelain -- public/data)" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No meaningful changes in public/data; nothing to commit."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git status --short -- public/data
+          fi
+
+      - name: Commit and push index update
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data
+          git commit -m "chore(data): refresh transit index $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push
