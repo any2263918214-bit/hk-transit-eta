@@ -63,17 +63,18 @@ npm run preview      # 预览生产构建（PWA/Service Worker 仅在 preview �
 
 ## 4. 补齐城巴（CTB）与专线小巴（GMB）全量数据
 
-城巴没有批量站点接口、专线小巴需要逐站取坐标，首次全量抓取耗时较长，因此单独拆分为并行 Job 并各自维护站点缓存：
+城巴没有批量站点接口；专线小巴（GMB）自 Step 6.5 起改用**运输署官方批量 GeoJSON**（`JSON_GMB.json`，单文件含全部 `routeId/routeSeq/stopSeq/stopId`、三语站名与 WGS84 坐标，与 GMB API 站序/坐标实测一致），只需 1 次请求即可构建，无需逐站抓取。工作流并行执行：
 
 1. 进入 GitHub 仓库 **Actions → Daily Transit Index Build → Run workflow**（分支选 `main`）手动触发一次。
 2. 工作流会并行执行：
    - `build-core`：KMB / LWB / NLB / MTR Bus / MTR / LRT
    - `build-ctb`：CTB（独立缓存 `.cache/transit-stops-ctb`）
-   - `build-gmb`：GMB（独立缓存 `.cache/transit-stops-gmb`）
-   - `merge-and-commit`：合并成功的产物、重建 `search-index.json` 与 `manifest.json`，仅在 `public/data/` 有实质变更时提交
-3. 首次运行会填充站点缓存；之后每天 UTC 21:30（香港时间 05:30）自动增量构建，只补拉缺失或超过 7 天的站点。
-4. 任一 Job 失败不会覆盖已有数据：合并脚本会沿用仓库上一版对应运营商分片并标为 `partial`；若 `build-core` 失败则不合并、不提交。
-5. 未补齐前，搜索页底部会明确提示尚未收录的运营商，不伪造任何路线或站点。可在 Actions 日志确认首次抓取进度；若某次 CTB/GMB 失败，重新手动 `Run workflow` 即可继续利用已有缓存补抓。
+   - `build-gmb`：GMB（运输署批量 GeoJSON 单文件，无需逐站缓存）
+   - `merge-and-commit`：合并成功的产物、重建 `search-index.json` 与 `manifest.json`，仅在 `public/data/` 有实质变更时提交（推送前 `git pull --rebase origin main`）
+   - `deploy`：仅在 `merge-and-commit` 成功且 `changed=true` 时调用 `./.github/workflows/deploy-pages.yml` 自动重新部署 Pages（`workflow_call`，无需个人 PAT）
+3. 首次运行会填充 CTB 站点缓存；之后每天 UTC 21:30（香港时间 05:30）自动增量构建，CTB 只补拉缺失或超过 7 天的站点，GMB 每次读取最新官方批量文件。
+4. 任一 Job 失败不会覆盖已有数据：合并脚本会沿用仓库上一版对应运营商分片并标为 `partial`；若 `build-core` 失败则不合并、不提交、不部署。
+5. 未补齐前，搜索页底部会明确提示尚未收录的运营商，不伪造任何路线或站点。可在 Actions 日志确认构建与自动部署结果。
 
 ## 5. PWA 离线壳与缓存边界
 

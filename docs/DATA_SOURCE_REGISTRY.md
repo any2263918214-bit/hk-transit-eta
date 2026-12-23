@@ -61,9 +61,22 @@
 
 > 两个坐标源均为香港特区政府地政总署官方开放接口（CSDI / DATA.GOV.HK / GeoInfo Map / Geodetic Office），不使用任何第三方或 OSM 数据。LRT 的 HK1980→WGS84 转换由地政总署官方转换 API 完成，不在本地近似计算。
 
+### 3.3 GMB 专线小巴：运输署官方批量 GeoJSON（Step 6.5 实测，首选）
+
+| 项 | 实测结果 |
+|---|---|
+| 403 现象 | 2026-12-23 `Daily Transit Index Build` 两次运行中，GitHub Actions 运行器在约 13 秒内完成 573 次 `route/{region}/{code}` 详情请求后，后续 `route-stop/{routeId}/{routeSeq}` 与 `stop/{stopId}` 全部返回 **HTTP 403**，响应为 `<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//E…`（CloudFront/WAF 错误页） |
+| 低频诊断（Actions 运行器 `52.148.2.122`，`x-amz-cf-pop: DFW57-P2`） | `GET /route-stop/2010005/1` 默认请求 → **200**，`content-type: application/json`，`x-cache: Miss from cloudfront`；追加 `Accept: application/json` + 浏览器 UA → **200**；`GET /stop/20001477` 默认与带请求头 → **200**；`GET /route/NT/101M` → **200**。本地（`x-amz-cf-pop: HKG1-P2`）复测同为 200，说明并非 IP 地区封锁或缺少 UA，而是高频突发触发边缘网关限流 |
+| 批量数据源 | 运输署 DATA.GOV.HK 数据集「Routes and fares of public transport (GeoJSON)」→ `https://static.data.gov.hk/td/routes-fares-geojson/JSON_GMB.json` → **200**，**20,018,994 B**，`application/json`，WGS84 Point |
+| 字段 | `routeId`、`routeSeq`、`routeNameC/S/E`、`district`、`locStartNameC/S/E`、`locEndNameC/S/E`、`stopSeq`、`stopId`、`stopNameC/S/E`、`geometry.coordinates [lng, lat]` |
+| 覆盖与规模 | 13,176 个 Point；781 个唯一 `routeId`；1,167 个 `routeId × routeSeq`（`routeSeq` 仅 `1`/`2`，对应 `O`/`I`）；4,796 个唯一 `stopId`；481 个唯一路线号，与 GMB API 三区路线列表（HKI 107 + KLN 133 + NT 333，去重 481）**100% 对应（缺失 0 / 多余 0）**；坐标越界 0；字段空值 0；每个 `routeId × routeSeq` 的 `stopSeq` 连续从 1 开始（0 断档） |
+| 与 GMB API 一致性 | `routeId=2003240, routeSeq=1`（101M）批量源 8 站与 `GET /route-stop/2003240/1` 的 `stop_seq/stop_id/name_tc` **逐项完全一致**；`stopId=20002597` 批量源坐标 `[114.264245, 22.315846]` 与 `GET /stop/20002597` 的 `wgs84`（`114.26424525693855, 22.315845573505552`）一致 |
+| 采用方案 | `scripts/build-transit-index.mjs` 的 `buildGmbFromTdBulk()` 优先使用该单文件批量源（**1 次 HTTP 请求** 完成全部 GMB 路线/站序/站点坐标），失败时回退既有 GMB API 逐站逻辑。本地单源试构建：`GMB ok / 1,167 路线 / 4,796 站点 / 1 次请求 / 0 重试` |
+| 未被采用的替代源 | 运输署 `STOP_GMB.csv` 仅为「Delta change on coordination of GMB terminus location」增量表（无完整站点与站序）；CSDI 仅提供 GMB 总站/路线几何；均不能提供 ETA 所需的 `route_id/route_seq/stop_seq/stop_id` 全量映射 |
+
 ## 4. Step 1.5 构建结论（`public/data/` 快照）
 
-**2026-12-23 22:42 HKT 快照：** `KMB` ok / `LWB` ok / `NLB` ok / `MTR_BUS` ok / `MTR` ok / `LRT` ok；`CTB`、`GMB` 仍为沙盒网络受限 skipped（站点级缓存已在本地与 Actions 就绪，待 CI 首次全量填充）。
+**2026-12-23 22:42 HKT 本地快照：** `KMB` ok / `LWB` ok / `NLB` ok / `MTR_BUS` ok / `MTR` ok / `LRT` ok。后续 Actions 已补齐 **CTB（690 路线 / 2,593 站点，ok）**；**GMB 自 Step 6.5 起改用 §3.3 运输署批量 GeoJSON（试构建 1,167 路线 / 4,796 站点，ok）**，在线统计以 `public/data/manifest.json` 为准。
 
 | 运营商 | 快照状态 | 路线 | 站点 | 说明 |
 |---|---|---:|---:|---|

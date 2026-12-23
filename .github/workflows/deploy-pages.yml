@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -22,6 +23,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          # workflow_call 由每日构建在推送数据提交后调用：显式取远端最新 main，避免使用调用方旧 SHA
+          ref: main
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

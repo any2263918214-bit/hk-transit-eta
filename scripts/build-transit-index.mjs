@@ -72,6 +72,7 @@ const KMB_BASE = 'https://data.etabus.gov.hk/v1/transport/kmb';
 const CTB_BASE = 'https://rt.data.gov.hk/v2/transport/citybus';
 const NLB_BASE = 'https://rt.data.gov.hk/v2/transport/nlb';
 const GMB_BASE = 'https://data.etagmb.gov.hk';
+const GMB_GEOJSON_URL = 'https://static.data.gov.hk/td/routes-fares-geojson/JSON_GMB.json';
 
 // 港铁重铁 / 轻铁官方静态数据源（Step 1.5 实测）
 const MTR_CSV = 'https://opendata.mtr.com.hk/data/mtr_lines_and_stations.csv';
@@ -983,7 +984,7 @@ async function buildMtrBus() {
 /* GMB 专线小巴                                                                */
 /* -------------------------------------------------------------------------- */
 
-async function buildGmb() {
+async function buildGmbFromApi() {
   const report = createReport('GMB');
   const regions = ['HKI', 'KLN', 'NT'];
 
@@ -1160,6 +1161,133 @@ async function buildGmb() {
 
 /* -------------------------------------------------------------------------- */
 /* MTR 港铁重铁（官方 CSV 站表 + CSDI 三维室内地图车站质心坐标）                 */
+/**
+ * GMB 官方批量源构建（首选）：
+ * 运输署「Routes and fares of public transport (GeoJSON)」— JSON_GMB.json（单文件约 20MB）。
+ * 字段实测：routeId、routeSeq、routeNameC/S/E、locStartNameC/S/E、locEndNameC/S/E、
+ *          stopSeq、stopId、stopNameC/S/E、geometry Point [lng, lat]（WGS84）。
+ * 已实测与 GMB 官方 API 的 route-stop 站序 / stop_id / 站名及 stop 坐标完全一致（如 routeId 2003240 seq 1），
+ * 且覆盖 GMB API 路线列表全部 481 个路线号；无需逐站请求 3,000+ 次，彻底避开网关 403。
+ */
+async function buildGmbFromTdBulk() {
+  const report = createReport('GMB');
+  const body = await fetchJson(GMB_GEOJSON_URL, { timeoutMs: 120000, maxRetries: 3 });
+  const features = Array.isArray(body?.features) ? body.features : [];
+  if (features.length === 0) {
+    throw new Error('GMB TD GeoJSON 缺少 features');
+  }
+
+  const groups = new Map();
+  const stopCatalog = new Map();
+  for (const feature of features) {
+    const props = feature?.properties ?? {};
+    const coords = feature?.geometry?.coordinates;
+    const routeId = String(props.routeId ?? '').trim();
+    const routeSeq = String(props.routeSeq ?? '').trim();
+    const routeCode = cleanText(props.routeNameC) || cleanText(props.routeNameE);
+    const stopId = String(props.stopId ?? '').trim();
+    const stopSeq = Number(props.stopSeq);
+    const lng = Array.isArray(coords) ? Number(coords[0]) : Number.NaN;
+    const lat = Array.isArray(coords) ? Number(coords[1]) : Number.NaN;
+
+    if (!routeId || !routeSeq || !routeCode || !stopId || !Number.isInteger(stopSeq) || stopSeq < 1) {
+      report.failedRequests += 1;
+      continue;
+    }
+    if (!isValidHkCoord(lat, lng)) {
+      report.filteredCoords += 1;
+      continue;
+    }
+    if (!stopCatalog.has(stopId)) {
+      stopCatalog.set(stopId, {
+        name: localized(props.stopNameC, props.stopNameS, props.stopNameE),
+        lat,
+        lng,
+      });
+    }
+    const key = `${routeId}|${routeSeq}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        routeId,
+        routeSeq,
+        routeCode,
+        origin: localized(props.locStartNameC, props.locStartNameS, props.locStartNameE),
+        dest: localized(props.locEndNameC, props.locEndNameS, props.locEndNameE),
+        rows: [],
+      };
+      groups.set(key, group);
+    }
+    group.rows.push({ stopSeq, stopId });
+  }
+
+  let groupList = [...groups.values()].sort(
+    (a, b) => a.routeId.localeCompare(b.routeId) || a.routeSeq.localeCompare(b.routeSeq),
+  );
+  if (MAX_ROUTES) groupList = groupList.slice(0, MAX_ROUTES);
+
+  const usedStops = new Map();
+  for (const group of groupList) {
+    group.rows.sort((a, b) => a.stopSeq - b.stopSeq);
+    const stopIdsOut = [];
+    for (const row of group.rows) {
+      const stop = stopCatalog.get(row.stopId);
+      if (!stop) continue;
+      if (!usedStops.has(row.stopId)) usedStops.set(row.stopId, stop);
+      stopIdsOut.push(`GMB:${row.stopId}`);
+    }
+    if (stopIdsOut.length === 0) continue;
+    const seqIndex = Number(group.routeSeq);
+    const bound = seqIndex === 1 ? 'O' : seqIndex === 2 ? 'I' : 'UNKNOWN';
+    report.routes.push({
+      id: `GMB:${group.routeId}:${bound}`,
+      operator: 'GMB',
+      mode: 'minibus',
+      routeNumber: group.routeCode,
+      bound,
+      serviceType: group.routeId,
+      origin: group.origin,
+      dest: group.dest,
+      stopIds: stopIdsOut,
+      dataClass: 'B_STATIC',
+    });
+  }
+
+  report.routes.sort((a, b) => a.id.localeCompare(b.id));
+  report.stops = [...usedStops.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([rawId, stop]) => ({
+      id: `GMB:${rawId}`,
+      operator: 'GMB',
+      mode: 'minibus',
+      rawStopId: rawId,
+      name: stop.name,
+      lat: stop.lat,
+      lng: stop.lng,
+    }));
+
+  report.note =
+    '官方批量源：运输署 Routes and fares GeoJSON JSON_GMB.json（单文件含 routeId/routeSeq/stopSeq/stopId/三语站名/WGS84 坐标，' +
+    `features=${features.length}）；与 GMB API 站序/坐标实测一致，无需逐站请求`;
+  if (MAX_ROUTES) {
+    report.note = `${report.note}；调试截断：仅构建前 ${MAX_ROUTES} 条路线`;
+  }
+  setStatusFromData(report);
+  if (MAX_ROUTES && report.status === 'ok') report.status = 'partial';
+  return report;
+}
+
+async function buildGmb() {
+  try {
+    return await buildGmbFromTdBulk();
+  } catch (error) {
+    console.warn(
+      `[GMB] 批量源失败，回退 GMB API 逐站抓取: ${cleanText(error?.message ?? error).slice(0, 160)}`,
+    );
+    return buildGmbFromApi();
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 
 function normalizeVenueEng(value) {

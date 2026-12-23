@@ -151,6 +151,8 @@ jobs:
     name: Merge shards and commit
     needs: [build-core, build-ctb, build-gmb]
     if: always()
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -162,6 +164,8 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -244,4 +248,15 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/data
           git commit -m "chore(data): refresh transit index $(date -u +%Y-%m-%dT%H:%MZ)"
+          git pull --rebase origin main
           git push
+
+  deploy:
+    name: Deploy Pages after data update
+    needs: [merge-and-commit]
+    if: needs.merge-and-commit.result == 'success' && needs.merge-and-commit.outputs.changed == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-pages.yml
