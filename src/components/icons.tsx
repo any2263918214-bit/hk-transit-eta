@@ -22,19 +22,52 @@ function IconFrame({ children, ...props }: IconProps & { children: ReactNode }) 
   );
 }
 
-/** 附近 — 定位准星 */
-export function NearbyIcon(props: IconProps) {
+/** 附近 — 定位图钉（激活态实心） */
+export function NearbyIcon({ filled = false, ...props }: IconProps & { filled?: boolean }) {
+  if (filled) {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        width={24}
+        height={24}
+        fill="currentColor"
+        aria-hidden="true"
+        focusable="false"
+        {...props}
+      >
+        <path d="M12 2.2c-3.7 0-6.7 3-6.7 6.7 0 4.9 5.6 10.4 6.1 10.9a.85.85 0 0 0 1.2 0c.5-.5 6.1-6 6.1-10.9 0-3.7-3-6.7-6.7-6.7Zm0 9.2a2.6 2.6 0 1 1 0-5.2 2.6 2.6 0 0 1 0 5.2Z" />
+      </svg>
+    );
+  }
   return (
     <IconFrame {...props}>
-      <circle cx="12" cy="12" r="7" />
-      <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-      <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" />
+      <path d="M12 21.2s6.6-5.6 6.6-11.6a6.6 6.6 0 1 0-13.2 0c0 6 6.6 11.6 6.6 11.6Z" />
+      <circle cx="12" cy="9.6" r="2.4" />
     </IconFrame>
   );
 }
 
-/** 搜索 — 放大镜 */
-export function SearchIcon(props: IconProps) {
+/** 搜索 — 放大镜（激活态镜片实心 + 加粗手柄） */
+export function SearchIcon({ filled = false, ...props }: IconProps & { filled?: boolean }) {
+  if (filled) {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        width={24}
+        height={24}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.3}
+        strokeLinecap="round"
+        aria-hidden="true"
+        focusable="false"
+        {...props}
+      >
+        <circle cx="11" cy="11" r="7" fill="currentColor" stroke="none" />
+        <path d="M20 20l-4.1-4.1" />
+      </svg>
+    );
+  }
   return (
     <IconFrame {...props}>
       <circle cx="11" cy="11" r="7" />
@@ -79,6 +112,47 @@ export function ChevronDownIcon(props: IconProps) {
   return (
     <IconFrame {...props}>
       <path d="M6 9l6 6 6-6" />
+    </IconFrame>
+  );
+}
+
+/** 右侧指示 — 向右尖括号 */
+export function ChevronRightIcon(props: IconProps) {
+  return (
+    <IconFrame {...props}>
+      <path d="M9 6l6 6-6 6" />
+    </IconFrame>
+  );
+}
+
+/** 备份 — 收纳盒 */
+export function ArchiveIcon(props: IconProps) {
+  return (
+    <IconFrame {...props}>
+      <path d="M4 8.5h16v10.2a1.3 1.3 0 0 1-1.3 1.3H5.3A1.3 1.3 0 0 1 4 18.7V8.5Z" />
+      <path d="M3.2 4.8h17.6v3.7H3.2z" />
+      <path d="M9.5 12.8h5" />
+    </IconFrame>
+  );
+}
+
+/** 更多操作 — 三点 */
+export function MoreIcon(props: IconProps) {
+  return (
+    <IconFrame {...props}>
+      <circle cx="5.5" cy="12" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="18.5" cy="12" r="1.3" fill="currentColor" stroke="none" />
+    </IconFrame>
+  );
+}
+
+/** 定位 — 小准星（低调状态行用） */
+export function LocateIcon(props: IconProps) {
+  return (
+    <IconFrame {...props}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
     </IconFrame>
   );
 }

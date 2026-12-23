@@ -1,9 +1,10 @@
 /**
  * Hash 路由（ADR-002）。
- * 主页面严格锁定 3 个 Tab；不引入 react-router 等路由库。
- * URL 形如 `#/nearby`、`#/search`、`#/favorites`，未知值一律回退到附近页。
+ * 主页面严格锁定 3 个 Tab，底栏顺序固定为：附近 / 收藏 / 搜索。
+ * 不引入 react-router 等路由库。
+ * URL 形如 `#/nearby`、`#/favorites`、`#/search`，未知值一律回退到附近页。
  */
-export const APP_TABS = ['nearby', 'search', 'favorites'] as const;
+export const APP_TABS = ['nearby', 'favorites', 'search'] as const;
 
 export type AppTab = (typeof APP_TABS)[number];
 

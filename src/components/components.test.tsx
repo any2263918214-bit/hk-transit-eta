@@ -8,6 +8,9 @@ import { BottomTabBar } from './BottomTabBar';
 import { EtaDisplay } from './EtaDisplay';
 import { ModeBadge } from './ModeBadge';
 import { ModeFilterPills } from './ModeFilterPills';
+import { ModeSegmentedControl } from './ModeSegmentedControl';
+import { RouteBadge } from './RouteBadge';
+import { TransitArrivalRow, type ArrivalEtaEntry } from './TransitArrivalRow';
 import {
   EmptyState,
   ErrorState,
@@ -167,7 +170,7 @@ describe('TopBar / BottomTabBar', () => {
     expect(html).toContain('EN');
   });
 
-  it('BottomTabBar 严格只有 3 个 Tab，当前 Tab 高亮', () => {
+  it('BottomTabBar 严格只有 3 个 Tab，顺序固定为 附近 / 收藏 / 搜索', () => {
     const html = renderToStaticMarkup(<BottomTabBar activeTab="search" locale="zh-HK" />);
     expect((html.match(/<a /g) ?? []).length).toBe(3);
     expect((html.match(/href="#\//g) ?? []).length).toBe(3);
@@ -178,6 +181,11 @@ describe('TopBar / BottomTabBar', () => {
     expect(html).toContain('附近');
     expect(html).toContain('收藏');
     expect(html).toContain('safe-area-inset-bottom');
+    const nearbyIdx = html.indexOf('href="#/nearby"');
+    const favoritesIdx = html.indexOf('href="#/favorites"');
+    const searchIdx = html.indexOf('href="#/search"');
+    expect(nearbyIdx).toBeLessThan(favoritesIdx);
+    expect(favoritesIdx).toBeLessThan(searchIdx);
   });
 });
 
@@ -189,16 +197,27 @@ describe('ModeBadge / ModeFilterPills', () => {
     expect(html).toContain('bg-mode-mtr-soft');
   });
 
-  it('ModeFilterPills 渲染全部/巴士/小巴/港鐵/輕鐵 5 个胶囊', () => {
+  it('ModeFilterPills 渲染巴士/小巴/港鐵/輕鐵 4 个可取消筛选胶囊', () => {
     const html = renderToStaticMarkup(
       <ModeFilterPills value="bus" onChange={() => undefined} locale="zh-HK" />,
     );
-    expect((html.match(/<button/g) ?? []).length).toBe(5);
+    expect((html.match(/<button/g) ?? []).length).toBe(4);
     expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
-    for (const label of ['全部', '巴士', '小巴', '港鐵', '輕鐵']) {
+    for (const label of ['巴士', '小巴', '港鐵', '輕鐵']) {
       expect(html).toContain(label);
     }
+    expect(html).not.toContain('全部');
     expect(html).toContain('min-h-11');
+  });
+
+  it('ModeSegmentedControl 渲染 4 等分制式分段与黑色激活底', () => {
+    const html = renderToStaticMarkup(
+      <ModeSegmentedControl value="bus" onChange={() => undefined} locale="zh-HK" />,
+    );
+    expect((html.match(/<button/g) ?? []).length).toBe(4);
+    expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
+    expect(html).toContain('bg-[var(--color-segment-active)]');
+    expect(html).toContain('grid-cols-4');
   });
 });
 
@@ -263,5 +282,136 @@ describe('BottomSheet', () => {
     expect(open).toContain('路線站序');
     expect(open).toContain('內容');
     expect(open).toContain('aria-label="關閉"');
+  });
+});
+
+describe('RouteBadge / TransitArrivalRow', () => {
+  it('RouteBadge 按制式显示红/绿/琥珀/港铁官方线色胶囊', () => {
+    const bus = renderToStaticMarkup(
+      <RouteBadge operator="KMB" mode="bus" routeNumber="1A" />,
+    );
+    expect(bus).toContain('1A');
+    expect(bus).toContain('var(--color-badge-bus)');
+    expect(bus).toContain('h-[36px]');
+    const minibus = renderToStaticMarkup(
+      <RouteBadge operator="GMB" mode="minibus" routeNumber="101M" />,
+    );
+    expect(minibus).toContain('var(--color-badge-minibus)');
+    const lrt = renderToStaticMarkup(
+      <RouteBadge operator="LRT" mode="lrt" routeNumber="505" />,
+    );
+    expect(lrt).toContain('var(--color-badge-lrt)');
+    const mtr = renderToStaticMarkup(
+      <RouteBadge operator="MTR" mode="mtr" routeNumber="TWL" />,
+    );
+    expect(mtr).toContain('#E2231A');
+    expect(mtr).toContain('MTR');
+    expect(mtr).toContain('TWL');
+    const unknownLine = renderToStaticMarkup(
+      <RouteBadge operator="MTR" mode="mtr" routeNumber="ZZZ" />,
+    );
+    expect(unknownLine).toContain('#0052A5');
+  });
+
+  it('TransitArrivalRow 右侧蓝色大号倒计时与目的地/站名/备注标签', () => {
+    const dest = { zhHant: '中環', zhHans: '中环', en: 'Central' };
+    const stopName = { zhHant: '荃灣站', zhHans: '荃湾站', en: 'Tsuen Wan' };
+    const entry: ArrivalEtaEntry = result({ items: [prediction({ minutesLeft: 3 })] });
+    const html = renderToStaticMarkup(
+      <TransitArrivalRow
+        operator="MTR"
+        mode="mtr"
+        routeNumber="TWL"
+        dest={dest}
+        stopName={stopName}
+        label="上班"
+        entry={entry}
+        locale="zh-HK"
+      />,
+    );
+    expect(html).toContain('tabular-nums');
+    expect(html).toContain('text-[30px]');
+    expect(html).toContain('var(--color-eta-primary)');
+    expect(html).toContain('>3<');
+    expect(html).toContain('分鐘');
+    expect(html).toContain('往');
+    expect(html).toContain('中環');
+    expect(html).toContain('荃灣站');
+    expect(html).toContain('上班');
+  });
+
+  it('即將到站 / 加载骨架 / 无班次 / 已收车 / 延时保持同宽槽位', () => {
+    const dest = { zhHant: '中環', zhHans: '中环', en: 'Central' };
+    const arriving = renderToStaticMarkup(
+      <TransitArrivalRow
+        operator="KMB"
+        mode="bus"
+        routeNumber="1"
+        dest={dest}
+        entry={result({ items: [prediction({ minutesLeft: 0 })] })}
+        locale="zh-HK"
+      />,
+    );
+    expect(arriving).toContain('即將');
+    expect(arriving).toContain('到站');
+    expect(arriving).toContain('h-[46px]');
+    expect(arriving).toContain('w-[56px]');
+
+    const loading = renderToStaticMarkup(
+      <TransitArrivalRow
+        operator="KMB"
+        mode="bus"
+        routeNumber="1"
+        dest={dest}
+        entry={'loading'}
+        locale="zh-HK"
+      />,
+    );
+    expect(loading).toContain('animate-pulse');
+    expect(loading).toContain('w-[56px]');
+
+    const empty = renderToStaticMarkup(
+      <TransitArrivalRow
+        operator="KMB"
+        mode="bus"
+        routeNumber="1"
+        dest={dest}
+        entry={result({ status: 'empty', items: [] })}
+        locale="zh-HK"
+      />,
+    );
+    expect(empty).toContain('無班次');
+
+    const ended = renderToStaticMarkup(
+      <TransitArrivalRow
+        operator="KMB"
+        mode="bus"
+        routeNumber="1"
+        dest={dest}
+        entry={result({ status: 'ended', items: [] })}
+        locale="zh-CN"
+      />,
+    );
+    expect(ended).toContain('已收车');
+
+    const delayed = renderToStaticMarkup(
+      <TransitArrivalRow
+        operator="KMB"
+        mode="bus"
+        routeNumber="1"
+        dest={dest}
+        entry={result({
+          items: [
+            prediction({
+              minutesLeft: 6,
+              remark: { zhHant: '服務延誤', zhHans: '服务延误', en: 'Delay' },
+            }),
+          ],
+        })}
+        locale="zh-HK"
+      />,
+    );
+    expect(delayed).toContain('延誤');
+    expect(delayed).toContain('>6<');
   });
 });

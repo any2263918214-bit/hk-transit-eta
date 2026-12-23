@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_TAB, APP_TABS, parseTabFromHash, toTabHash } from './hashRoute';
 
 describe('hashRoute', () => {
-  it('锁定为恰好 3 个主页面：附近 / 搜索 / 收藏', () => {
-    expect(APP_TABS).toEqual(['nearby', 'search', 'favorites']);
+  it('锁定为恰好 3 个主页面，底栏顺序：附近 / 收藏 / 搜索', () => {
+    expect(APP_TABS).toEqual(['nearby', 'favorites', 'search']);
     expect(DEFAULT_TAB).toBe('nearby');
   });
 

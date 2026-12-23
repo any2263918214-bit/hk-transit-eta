@@ -1,27 +1,57 @@
 @import 'tailwindcss';
 
 /*
- * 极简通勤设计变量（浅色 / 深色自动切换）
- * 原则：中性灰白底、低饱和语义色、小面积制式徽章；视觉重心留给「路线号 + 目的地 + 剩余分钟」。
+ * 暖米白极简通勤设计令牌（浅色 / 深色自动切换）
+ * 原则：暖米白画布 + 纯白大圆角卡片 + 低饱和/高对比交通胶囊；
+ * 视觉重心永远是「路线号胶囊 + 目的地 + 超大蓝色堆叠倒计时」。
  */
 :root {
   color-scheme: light dark;
 
-  --bg: #f4f5f7;
-  --surface: #ffffff;
-  --surface-muted: #eef0f3;
-  --line: #e2e6ec;
-  --ink: #0f172a;
-  --muted: #5b6678;
-  --accent: #0f6b5c;
-  --accent-soft: #e3f2ee;
+  /* 画布与卡片 */
+  --color-bg: #f5f3ee;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f7f5f0;
+  --color-divider: #ece9e2;
 
-  --live: #15803d;
-  --arriving: #0f766e;
-  --warning: #9a5b08;
-  --warning-soft: #fbf1dc;
-  --danger: #b42318;
+  /* 文字 */
+  --color-text: #111827;
+  --color-text-muted: #6b7280;
 
+  /* 分段切换器激活底 */
+  --color-segment-active: #0f1e1e;
+
+  /* 交通制式路线号胶囊 */
+  --color-badge-bus: #dc2626;
+  --color-badge-minibus: #15803d;
+  --color-badge-lrt: #c48a00;
+  --color-badge-mtr: #0052a5;
+
+  /* 倒计时大蓝字 / 青绿强调 / 实时红点 */
+  --color-eta-primary: #1d63b8;
+  --color-accent-teal: #0f766e;
+  --color-live-dot: #dc2626;
+
+  /* 语义状态（克制） */
+  --color-warning: #9a5b08;
+  --color-warning-soft: #fbf1dc;
+  --color-danger: #b42318;
+  --color-accent-soft: #e6f2f0;
+
+  /* 旧别名（保持既有组件类名可用） */
+  --bg: var(--color-bg);
+  --surface: var(--color-surface);
+  --surface-muted: var(--color-surface-subtle);
+  --line: var(--color-divider);
+  --ink: var(--color-text);
+  --muted: var(--color-text-muted);
+  --accent: var(--color-accent-teal);
+  --live: var(--color-live-dot);
+  --arriving: var(--color-eta-primary);
+  --warning: var(--color-warning);
+  --warning-soft: var(--color-warning-soft);
+  --danger: var(--color-danger);
+  /* 制式徽章低饱和辅助色 */
   --mode-bus: #2f5d8a;
   --mode-bus-soft: #e8f0f8;
   --mode-minibus: #2f6b4f;
@@ -34,20 +64,29 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0b1017;
-    --surface: #121922;
-    --surface-muted: #1a2330;
-    --line: #243042;
-    --ink: #e6edf5;
-    --muted: #93a1b5;
-    --accent: #5cc8b2;
-    --accent-soft: #12312c;
+    --color-bg: #111214;
+    --color-surface: #1b1c1f;
+    --color-surface-subtle: #232529;
+    --color-divider: #2c2f34;
 
-    --live: #4ade80;
-    --arriving: #5eead4;
-    --warning: #f4c469;
-    --warning-soft: #3a2c12;
-    --danger: #fca5a5;
+    --color-text: #f3f4f6;
+    --color-text-muted: #9ca3af;
+
+    --color-segment-active: #f3f4f6;
+
+    --color-badge-bus: #dc2626;
+    --color-badge-minibus: #16a34a;
+    --color-badge-lrt: #d97706;
+    --color-badge-mtr: #0052a5;
+
+    --color-eta-primary: #60a5fa;
+    --color-accent-teal: #2dd4bf;
+    --color-live-dot: #ef4444;
+
+    --color-warning: #f4c469;
+    --color-warning-soft: #3a2c12;
+    --color-danger: #fca5a5;
+    --color-accent-soft: #12312c;
 
     --mode-bus: #8bb8e8;
     --mode-bus-soft: #16283a;
@@ -61,19 +100,21 @@
 }
 
 @theme inline {
-  --color-bg: var(--bg);
-  --color-surface: var(--surface);
-  --color-surface-muted: var(--surface-muted);
-  --color-line: var(--line);
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
-  --color-accent: var(--accent);
-  --color-accent-soft: var(--accent-soft);
-  --color-live: var(--live);
-  --color-arriving: var(--arriving);
-  --color-warning: var(--warning);
-  --color-warning-soft: var(--warning-soft);
-  --color-danger: var(--danger);
+  --color-bg: var(--color-bg);
+  --color-surface: var(--color-surface);
+  --color-surface-subtle: var(--color-surface-subtle);
+  --color-divider: var(--color-divider);
+  --color-ink: var(--color-text);
+  --color-muted: var(--color-text-muted);
+  --color-line: var(--color-divider);
+  --color-surface-muted: var(--color-surface-subtle);
+  --color-accent: var(--color-accent-teal);
+  --color-accent-soft: var(--color-accent-soft);
+  --color-live: var(--color-live-dot);
+  --color-arriving: var(--color-eta-primary);
+  --color-warning: var(--color-warning);
+  --color-warning-soft: var(--color-warning-soft);
+  --color-danger: var(--color-danger);
   --color-mode-bus: var(--mode-bus);
   --color-mode-bus-soft: var(--mode-bus-soft);
   --color-mode-minibus: var(--mode-minibus);
@@ -99,8 +140,8 @@ body,
 
 body {
   margin: 0;
-  background-color: var(--bg);
-  color: var(--ink);
+  background-color: var(--color-bg);
+  color: var(--color-text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -115,7 +156,7 @@ a {
 
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--color-eta-primary);
   outline-offset: 2px;
 }
 

@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FavoriteItem, LocalizedText } from '../types/transit';
 import { useFavoritesStore, sanitizeFavorites } from './favoritesStore';
-import { useFilterStore, sanitizeModeFilter, type ModeFilter } from './filterStore';
+import {
+  DEFAULT_NEARBY_MODE,
+  sanitizeModeFilter,
+  sanitizeNearbyMode,
+  useFilterStore,
+  type ModeFilter,
+} from './filterStore';
 import { useLocaleStore } from './localeStore';
 import { MAX_SEARCH_HISTORY, useSearchHistoryStore, sanitizeSearchHistory } from './searchHistoryStore';
 
@@ -35,7 +41,7 @@ const stopFavorite = (id: string): FavoriteItem => ({
 beforeEach(() => {
   useFavoritesStore.setState({ favorites: [] });
   useSearchHistoryStore.setState({ queries: [] });
-  useFilterStore.setState({ nearbyMode: 'all', searchMode: 'all' });
+  useFilterStore.setState({ nearbyMode: DEFAULT_NEARBY_MODE, searchMode: 'all' });
   useLocaleStore.setState({ locale: 'zh-HK' });
 });
 
@@ -218,15 +224,20 @@ describe('searchHistoryStore', () => {
 });
 
 describe('filterStore / localeStore', () => {
-  it('制式筛选读写与非法值回退 all', () => {
+  it('附近页制式默认巴士，非法值回退；搜索页非法值回退 all', () => {
+    expect(DEFAULT_NEARBY_MODE).toBe('bus');
     useFilterStore.getState().setNearbyMode('mtr');
     useFilterStore.getState().setSearchMode('minibus');
     expect(useFilterStore.getState().nearbyMode).toBe('mtr');
     expect(useFilterStore.getState().searchMode).toBe('minibus');
-    useFilterStore.getState().setNearbyMode('bogus' as ModeFilter);
-    expect(useFilterStore.getState().nearbyMode).toBe('all');
+    useFilterStore.getState().setNearbyMode('bogus' as unknown as 'mtr');
+    expect(useFilterStore.getState().nearbyMode).toBe('bus');
+    expect(sanitizeNearbyMode('all')).toBe('bus');
+    expect(sanitizeNearbyMode('lrt')).toBe('lrt');
+    expect(sanitizeNearbyMode(123)).toBe('bus');
     expect(sanitizeModeFilter('lrt')).toBe('lrt');
     expect(sanitizeModeFilter(123)).toBe('all');
+    expect(sanitizeModeFilter('bogus' as ModeFilter)).toBe('all');
   });
 
   it('语言 Store 只接受受支持语言', () => {

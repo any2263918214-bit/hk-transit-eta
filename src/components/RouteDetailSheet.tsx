@@ -26,7 +26,7 @@ import { BottomSheet } from './BottomSheet';
 import { EtaDisplay } from './EtaDisplay';
 import { FavoriteStarButton } from './FavoriteStarButton';
 import { ChevronDownIcon, RefreshIcon } from './icons';
-import { ModeBadge } from './ModeBadge';
+import { RouteBadge } from './RouteBadge';
 import { EmptyState, ErrorState, LoadingSkeleton } from './StatusViews';
 
 type EtaEntry = EtaFetchResult | 'loading';
@@ -54,7 +54,7 @@ function fallbackStopRef(route: NormalizedRoute, stopId: string): StopRef {
 }
 
 /**
- * 路线站序抽屉：方向/变体切换 + 完整站序 + 点击任意站内联展开实时 ETA 与收藏。
+ * 路线站序抽屉：方向/变体切换 + 完整站序 + 点击任意站展开实时 ETA 与收藏。
  */
 export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetProps) {
   const [variants, setVariants] = useState<NormalizedRoute[] | null>(null);
@@ -82,7 +82,10 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
       .then(([routes, stops]) => {
         if (cancelled) return;
         const matching = routes
-          .filter((route) => route.operator === target.operator && route.routeNumber === target.routeNumber)
+          .filter(
+            (route) =>
+              route.operator === target.operator && route.routeNumber === target.routeNumber,
+          )
           .sort(
             (a, b) =>
               a.bound.localeCompare(b.bound) ||
@@ -94,7 +97,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
         const initial = matching.find((route) => route.id === target.id) ?? matching[0];
         setVariants(matching);
         setStopsById(stopMap);
-        setActiveId(initial?.id ?? null);
+        setActiveId(initial ? initial.id : null);
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -129,7 +132,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
     };
   }, [target.operator]);
 
-  const activeRoute = variants?.find((route) => route.id === activeId) ?? variants?.[0] ?? null;
+  const activeRoute = (variants ? variants.find((route) => route.id === activeId) : null) ?? (variants ? variants[0] : null) ?? null;
 
   const loadStopEta = async (
     stop: StopRef,
@@ -157,7 +160,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
   };
 
   const title = activeRoute
-    ? `${activeRoute.routeNumber} ${pickLocalized(activeRoute.dest, locale)}`
+    ? `${activeRoute.routeNumber} · ${pickLocalized(activeRoute.dest, locale)}`
     : target.routeNumber;
 
   return (
@@ -174,58 +177,66 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
         />
       ) : (
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md bg-surface-muted px-1.5 py-0.5 text-sm font-bold tabular-nums text-ink">
-              {activeRoute.routeNumber}
-            </span>
-            <ModeBadge mode={activeRoute.mode} locale={locale} />
-            {showOperatorLabel(activeRoute.operator, activeRoute.mode) ? (
-              <span className="text-xs text-muted">
-                {translate(locale, OPERATOR_LABEL_KEYS[activeRoute.operator])}
-              </span>
+          <div className="rounded-[22px] border border-black/[0.03] bg-[var(--color-surface)] p-4 shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
+            <div className="flex items-center gap-2.5">
+              <RouteBadge
+                operator={activeRoute.operator}
+                mode={activeRoute.mode}
+                routeNumber={activeRoute.routeNumber}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[16px] leading-snug font-bold text-[var(--color-text)]">
+                  {pickLocalized(activeRoute.origin, locale)} → {pickLocalized(activeRoute.dest, locale)}
+                </p>
+                {showOperatorLabel(activeRoute.operator, activeRoute.mode) ? (
+                  <p className="mt-0.5 text-[12px] text-[var(--color-text-muted)]">
+                    {translate(locale, OPERATOR_LABEL_KEYS[activeRoute.operator])}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+
+            {variants.length > 1 ? (
+              <div
+                role="group"
+                aria-label={translate(locale, 'search.direction')}
+                className="no-scrollbar -mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1"
+              >
+                {variants.map((variant) => {
+                  const destination = pickLocalized(variant.dest, locale);
+                  const duplicateDest =
+                    variants.filter((item) => pickLocalized(item.dest, locale) === destination)
+                      .length > 1;
+                  const label =
+                    duplicateDest && variant.serviceType
+                      ? `${destination} · ${variant.serviceType}`
+                      : destination;
+                  const active = variant.id === activeRoute.id;
+                  return (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setActiveId(variant.id)}
+                      className={`min-h-11 shrink-0 rounded-full border px-3.5 text-[12.5px] font-semibold transition-colors ${
+                        active
+                          ? 'border-transparent bg-[var(--color-segment-active)] text-[var(--color-surface)]'
+                          : 'border-[var(--color-divider)] bg-[var(--color-surface)] text-[var(--color-text)]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
             ) : null}
           </div>
-          <p className="mt-2 break-words text-sm font-medium text-ink">
-            {pickLocalized(activeRoute.origin, locale)} → {pickLocalized(activeRoute.dest, locale)}
+
+          <p className="mt-3 px-1 text-[12px] font-medium text-[var(--color-text-muted)]">
+            {translate(locale, 'search.tapStopForEta')}
           </p>
 
-          {variants.length > 1 ? (
-            <div
-              role="group"
-              aria-label={translate(locale, 'search.direction')}
-              className="no-scrollbar -mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1"
-            >
-              {variants.map((variant) => {
-                const destination = pickLocalized(variant.dest, locale);
-                const duplicateDest =
-                  variants.filter((item) => pickLocalized(item.dest, locale) === destination).length > 1;
-                const label =
-                  duplicateDest && variant.serviceType
-                    ? `${destination} · ${variant.serviceType}`
-                    : destination;
-                const active = variant.id === activeRoute.id;
-                return (
-                  <button
-                    key={variant.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setActiveId(variant.id)}
-                    className={`min-h-11 shrink-0 rounded-full border px-3 text-xs font-medium transition-colors ${
-                      active
-                        ? 'border-ink bg-ink text-surface'
-                        : 'border-line bg-surface text-ink hover:border-muted'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-
-          <p className="mt-3 text-xs text-muted">{translate(locale, 'search.tapStopForEta')}</p>
-
-          <ol className="mt-1 divide-y divide-line">
+          <ol className="mt-2 divide-y divide-[var(--color-divider)] overflow-hidden rounded-[22px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
             {activeRoute.stopIds.map((stopId, index) => {
               const normalized = stopsById.get(stopId);
               const stopRef = normalized ? normalized : fallbackStopRef(activeRoute, stopId);
@@ -239,24 +250,24 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                     type="button"
                     aria-expanded={expanded}
                     onClick={() => handleToggleStop(stopRef)}
-                    className="flex min-h-11 w-full items-center gap-3 py-2.5 text-left"
+                    className="flex min-h-[50px] w-full items-center gap-3 px-4 py-2.5 text-left"
                   >
-                    <span className="w-6 shrink-0 text-right text-xs tabular-nums text-muted">
+                    <span className="w-5 shrink-0 text-right text-[12px] font-semibold tabular-nums text-[var(--color-text-muted)]">
                       {index + 1}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-sm text-ink">
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-[var(--color-text)]">
                       {pickLocalized(stopRef.name, locale)}
                     </span>
                     <ChevronDownIcon
-                      className={`h-4 w-4 shrink-0 text-muted transition-transform ${
+                      className={`h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-transform ${
                         expanded ? 'rotate-180' : ''
                       }`}
                     />
                   </button>
                   {expanded ? (
-                    <div className="mb-3 ml-9 rounded-xl border border-line bg-surface p-3">
-                      <div className="mb-1 flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-muted">
+                    <div className="border-t border-[var(--color-divider)] bg-[var(--color-surface-subtle)] px-4 pt-1 pb-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11.5px] font-semibold text-[var(--color-text-muted)]">
                           {translate(locale, 'eta.realtimeTitle')}
                         </span>
                         <div className="flex items-center gap-1">
@@ -264,7 +275,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                             type="button"
                             aria-label={translate(locale, 'common.refresh')}
                             onClick={() => void loadStopEta(stopRef, activeRoute, true)}
-                            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-muted hover:text-ink"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                           >
                             <RefreshIcon className="h-4 w-4" />
                           </button>
@@ -290,7 +301,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                           aria-label={translate(locale, 'status.loading')}
                           className="py-2"
                         >
-                          <div className="h-4 w-24 animate-pulse rounded bg-surface-muted" />
+                          <div className="h-4 w-24 animate-pulse rounded bg-[var(--color-divider)]" />
                         </div>
                       ) : (
                         <EtaDisplay

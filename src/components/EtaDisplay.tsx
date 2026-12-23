@@ -32,24 +32,26 @@ function EtaRow({ item, locale }: { item: EtaPrediction; locale: Locale }) {
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           {item.routeNumber ? (
-            <span className="shrink-0 rounded-md bg-surface-muted px-1.5 py-0.5 text-sm font-bold tabular-nums text-ink">
+            <span className="shrink-0 rounded-[8px] bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[13px] font-extrabold tabular-nums text-[var(--color-text)]">
               {item.routeNumber}
             </span>
           ) : null}
-          <span className="truncate text-sm font-medium text-ink">{directionText || '—'}</span>
+          <span className="truncate text-[15px] font-semibold text-[var(--color-text)]">
+            {directionText || '—'}
+          </span>
         </div>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--color-text-muted)]">
           <span className="tabular-nums">{formatHkClock(item.etaTimestamp)}</span>
           {item.platform ? (
             <span>{translate(locale, 'eta.platform', { p: item.platform })}</span>
           ) : null}
           {item.isScheduled ? (
-            <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[11px] font-medium text-muted">
+            <span className="rounded bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-text-muted)]">
               {translate(locale, 'eta.scheduled')}
             </span>
           ) : null}
           {delayed ? (
-            <span className="rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning">
+            <span className="rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-semibold text-warning">
               {translate(locale, 'eta.delayed')}
             </span>
           ) : null}
@@ -57,12 +59,12 @@ function EtaRow({ item, locale }: { item: EtaPrediction; locale: Locale }) {
         </div>
       </div>
       <div
-        className={`shrink-0 text-right tabular-nums ${
+        className={`shrink-0 text-right font-extrabold tabular-nums ${
           departed
-            ? 'text-sm font-medium text-muted'
+            ? 'text-sm font-semibold text-[var(--color-text-muted)]'
             : arriving
-              ? 'text-base font-semibold text-arriving'
-              : 'text-2xl font-semibold text-ink'
+              ? 'text-[20px] leading-tight text-[var(--color-eta-primary)]'
+              : 'text-[24px] leading-none text-[var(--color-eta-primary)]'
         }`}
       >
         {minutesText}
@@ -72,14 +74,14 @@ function EtaRow({ item, locale }: { item: EtaPrediction; locale: Locale }) {
 }
 
 /**
- * 到站信息展示：大字号 tabular-nums 剩余分钟 + HH:MM 绝对时间 + 計劃/延誤 标签；
+ * 到站信息展示：超大蓝字 tabular-nums 剩余分钟 + HH:MM 绝对时间 + 計劃/延誤 标签；
  * 兼容 EtaFetchResult 的全部状态（ok / empty / ended / stale / error / timeout / cors_blocked）。
  */
 export function EtaDisplay({ result, locale, onRetry, className = '' }: EtaDisplayProps) {
   if (result.status === 'ok' || result.status === 'stale') {
     if (result.items.length === 0) {
       return (
-        <p role="status" className={`py-4 text-center text-sm text-muted ${className}`}>
+        <p role="status" className={`py-4 text-center text-sm text-[var(--color-text-muted)] ${className}`}>
           {translate(locale, 'eta.empty')}
         </p>
       );
@@ -89,12 +91,12 @@ export function EtaDisplay({ result, locale, onRetry, className = '' }: EtaDispl
         {result.status === 'stale' ? (
           <p
             role="status"
-            className="mb-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-warning"
+            className="mb-2 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-warning"
           >
             {translate(locale, 'eta.stale')}
           </p>
         ) : null}
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-[var(--color-divider)]">
           {result.items.map((item, index) => (
             <EtaRow
               key={`${item.seq}-${item.routeNumber ?? 'route'}-${index}`}
@@ -109,7 +111,7 @@ export function EtaDisplay({ result, locale, onRetry, className = '' }: EtaDispl
 
   if (result.status === 'empty') {
     return (
-      <p role="status" className={`py-4 text-center text-sm text-muted ${className}`}>
+      <p role="status" className={`py-4 text-center text-sm text-[var(--color-text-muted)] ${className}`}>
         {translate(locale, 'eta.empty')}
       </p>
     );
@@ -117,23 +119,30 @@ export function EtaDisplay({ result, locale, onRetry, className = '' }: EtaDispl
 
   if (result.status === 'ended') {
     return (
-      <p role="status" className={`py-4 text-center text-sm text-muted ${className}`}>
+      <p role="status" className={`py-4 text-center text-sm text-[var(--color-text-muted)] ${className}`}>
         {translate(locale, 'eta.ended')}
       </p>
     );
   }
 
   return (
-    <div role="alert" className={`rounded-xl border border-line bg-surface p-4 ${className}`}>
-      <p className="text-sm font-medium text-ink">{translate(locale, 'eta.unavailable')}</p>
+    <div
+      role="alert"
+      className={`rounded-2xl border border-[var(--color-divider)] bg-[var(--color-surface-subtle)] p-3.5 ${className}`}
+    >
+      <p className="text-sm font-semibold text-[var(--color-text)]">
+        {translate(locale, 'eta.unavailable')}
+      </p>
       {result.errorMessage ? (
-        <p className="mt-1 break-words text-xs text-muted">{result.errorMessage}</p>
+        <p className="mt-1 text-xs break-words text-[var(--color-text-muted)]">
+          {result.errorMessage}
+        </p>
       ) : null}
       {onRetry ? (
         <button
           type="button"
           onClick={onRetry}
-          className="mt-3 inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-sm font-medium text-ink hover:border-muted"
+          className="mt-3 inline-flex min-h-11 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
         >
           {translate(locale, 'common.retry')}
         </button>

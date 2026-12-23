@@ -1,0 +1,41 @@
+import type { OperatorCode, TransportMode } from '../types/transit';
+import { routeBadgeBackground } from '../utils/routeBadge';
+
+export interface RouteBadgeProps {
+  operator: OperatorCode;
+  mode: TransportMode;
+  routeNumber: string;
+  className?: string;
+}
+
+/**
+ * 高辨识度路线号胶囊：
+ * - 固定高度 36px / 最小宽度 58px / 圆角 10px / 白字粗体 tabular-nums
+ * - 巴士红、小巴绿、轻铁琥珀、港铁官方线色
+ * - 港铁以双行紧凑显示 `MTR` + 线路号（如 TWL / EAL）
+ */
+export function RouteBadge({ operator, mode, routeNumber, className = '' }: RouteBadgeProps) {
+  const background = routeBadgeBackground(operator, mode, routeNumber);
+  const text = routeNumber.trim() || '—';
+
+  if (mode === 'mtr') {
+    return (
+      <span
+        className={`inline-flex h-[36px] min-w-[58px] shrink-0 flex-col items-center justify-center rounded-[10px] px-2 leading-none text-white ${className}`}
+        style={{ backgroundColor: background }}
+      >
+        <span className="text-[8px] font-extrabold tracking-[0.08em] opacity-90">MTR</span>
+        <span className="mt-[2px] text-[12px] font-extrabold tracking-tight tabular-nums">{text}</span>
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={`inline-flex h-[36px] min-w-[58px] shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] px-2.5 text-[17px] font-extrabold leading-none tracking-tight text-white tabular-nums ${className}`}
+      style={{ backgroundColor: background }}
+    >
+      {text}
+    </span>
+  );
+}

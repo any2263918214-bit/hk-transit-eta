@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { CloseIcon, SearchIcon } from '../components/icons';
+import { ChevronRightIcon, CloseIcon, SearchIcon } from '../components/icons';
 import { ModeBadge } from '../components/ModeBadge';
 import { ModeFilterPills } from '../components/ModeFilterPills';
+import { RouteBadge } from '../components/RouteBadge';
 import { RouteDetailSheet, type RouteDetailTarget } from '../components/RouteDetailSheet';
 import { StopDetailSheet } from '../components/StopDetailSheet';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../components/StatusViews';
@@ -11,10 +12,7 @@ import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
 import { useFilterStore } from '../stores/filterStore';
 import { useLocaleStore } from '../stores/localeStore';
 import { useSearchHistoryStore } from '../stores/searchHistoryStore';
-import {
-  OPERATOR_CODES,
-  type StaticIndexManifest,
-} from '../types/transit';
+import { OPERATOR_CODES, type StaticIndexManifest } from '../types/transit';
 import { showOperatorLabel } from '../utils/operatorLabel';
 import { pickLocalized } from '../utils/timeFormat';
 
@@ -103,7 +101,7 @@ export function SearchPage() {
   return (
     <section aria-label={translate(locale, 'nav.search')} className="space-y-3">
       <form role="search" onSubmit={handleSubmit} className="relative">
-        <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" />
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-[var(--color-text-muted)]" />
         <input
           type="text"
           inputMode="search"
@@ -113,14 +111,14 @@ export function SearchPage() {
           onChange={(event) => setInput(event.target.value)}
           placeholder={translate(locale, 'search.placeholder')}
           aria-label={translate(locale, 'search.placeholder')}
-          className="min-h-12 w-full rounded-2xl border border-line bg-surface pl-11 pr-11 text-base text-ink placeholder:text-muted focus:border-accent focus:outline-none"
+          className="min-h-[52px] w-full rounded-[20px] border border-black/[0.04] bg-[var(--color-surface)] pr-12 pl-12 text-[16px] font-medium text-[var(--color-text)] shadow-[0_1px_3px_rgba(17,24,39,0.04)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-eta-primary)] focus:outline-none"
         />
         {input ? (
           <button
             type="button"
             aria-label={translate(locale, 'search.clearInput')}
             onClick={clearInput}
-            className="absolute right-1 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:text-ink"
+            className="absolute top-1/2 right-1 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
           >
             <CloseIcon className="h-5 w-5" />
           </button>
@@ -141,16 +139,16 @@ export function SearchPage() {
             description={translate(locale, 'status.emptyDescription')}
           />
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-4">
             {result.routes.length > 0 ? (
-              <section>
-                <h2 className="flex items-baseline gap-2 text-sm font-semibold text-ink">
+              <section aria-label={translate(locale, 'search.routes')}>
+                <h2 className="flex items-baseline gap-2 px-1 text-[13px] font-bold text-[var(--color-text)]">
                   {translate(locale, 'search.routes')}
-                  <span className="text-xs tabular-nums text-muted">
+                  <span className="text-[12px] font-semibold tabular-nums text-[var(--color-text-muted)]">
                     {result.routes.length}
                   </span>
                 </h2>
-                <ul className="mt-2 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+                <ul className="mt-2 divide-y divide-[var(--color-divider)] overflow-hidden rounded-[24px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
                   {result.routes.map((route) => (
                     <li key={route.id}>
                       <button
@@ -162,22 +160,22 @@ export function SearchPage() {
                             routeNumber: route.routeNumber,
                           })
                         }
-                        className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left"
+                        className="flex min-h-[66px] w-full items-center gap-3 px-4 py-2.5 text-left"
                       >
-                        <span className="w-14 shrink-0 truncate rounded-md bg-surface-muted px-1.5 py-0.5 text-center text-sm font-bold tabular-nums text-ink">
-                          {route.routeNumber}
-                        </span>
+                        <RouteBadge
+                          operator={route.operator}
+                          mode={route.mode}
+                          routeNumber={route.routeNumber}
+                        />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-ink">
-                            → {pickLocalized(route.dest, locale)}
+                          <p className="truncate text-[16px] leading-snug font-bold text-[var(--color-text)]">
+                            {translate(locale, 'eta.towards')} {pickLocalized(route.dest, locale)}
                           </p>
-                          <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted">
-                            <ModeBadge mode={route.mode} locale={locale} />
-                            <span className="truncate">
-                              {pickLocalized(route.origin, locale)} → {pickLocalized(route.dest, locale)}
-                            </span>
-                          </div>
+                          <p className="mt-1 truncate text-[12px] font-medium text-[var(--color-text-muted)]">
+                            {pickLocalized(route.origin, locale)} → {pickLocalized(route.dest, locale)}
+                          </p>
                         </div>
+                        <ChevronRightIcon className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" />
                       </button>
                     </li>
                   ))}
@@ -186,30 +184,35 @@ export function SearchPage() {
             ) : null}
 
             {result.stops.length > 0 ? (
-              <section>
-                <h2 className="flex items-baseline gap-2 text-sm font-semibold text-ink">
+              <section aria-label={translate(locale, 'search.stops')}>
+                <h2 className="flex items-baseline gap-2 px-1 text-[13px] font-bold text-[var(--color-text)]">
                   {translate(locale, 'search.stops')}
-                  <span className="text-xs tabular-nums text-muted">{result.stops.length}</span>
+                  <span className="text-[12px] font-semibold tabular-nums text-[var(--color-text-muted)]">
+                    {result.stops.length}
+                  </span>
                 </h2>
-                <ul className="mt-2 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+                <ul className="mt-2 divide-y divide-[var(--color-divider)] overflow-hidden rounded-[24px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
                   {result.stops.map((stop) => (
                     <li key={stop.id}>
                       <button
                         type="button"
                         onClick={() => setSelectedStop(stopRefFromSearchStop(stop))}
-                        className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left"
+                        className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2.5 text-left"
                       >
+                        <span className="flex h-9 w-[58px] shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-surface-subtle)]">
+                          <ModeBadge mode={stop.mode} locale={locale} />
+                        </span>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-ink">
+                          <p className="truncate text-[16px] leading-snug font-bold text-[var(--color-text)]">
                             {pickLocalized(stop.name, locale)}
                           </p>
-                          <div className="mt-1 flex items-center gap-2 text-xs text-muted">
-                            <ModeBadge mode={stop.mode} locale={locale} />
-                            {showOperatorLabel(stop.operator, stop.mode) ? (
-                              <span>{translate(locale, OPERATOR_LABEL_KEYS[stop.operator])}</span>
-                            ) : null}
-                          </div>
+                          {showOperatorLabel(stop.operator, stop.mode) ? (
+                            <p className="mt-0.5 truncate text-[12px] font-medium text-[var(--color-text-muted)]">
+                              {translate(locale, OPERATOR_LABEL_KEYS[stop.operator])}
+                            </p>
+                          ) : null}
                         </div>
+                        <ChevronRightIcon className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" />
                       </button>
                     </li>
                   ))}
@@ -221,7 +224,7 @@ export function SearchPage() {
               <button
                 type="button"
                 onClick={() => setLimit((value) => value + RESULT_LIMIT_STEP)}
-                className="min-h-12 w-full rounded-full border border-line bg-surface px-4 text-sm font-medium text-ink hover:border-muted"
+                className="min-h-12 w-full rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-[13px] font-semibold text-[var(--color-text)]"
               >
                 {translate(locale, 'nearby.showMore')}
               </button>
@@ -229,29 +232,29 @@ export function SearchPage() {
           </div>
         )
       ) : queries.length > 0 ? (
-        <section aria-label={translate(locale, 'search.history')}>
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-ink">
+        <section aria-label={translate(locale, 'search.history')} className="space-y-2">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-[13px] font-bold text-[var(--color-text)]">
               {translate(locale, 'search.history')}
             </h2>
             <button
               type="button"
               onClick={clearHistory}
-              className="min-h-11 px-2 text-xs text-muted hover:text-ink"
+              className="min-h-11 px-2 text-[12px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
             >
               {translate(locale, 'search.clearHistory')}
             </button>
           </div>
-          <ul className="mt-1 flex flex-wrap gap-2">
+          <ul className="flex flex-wrap gap-2">
             {queries.map((query) => (
               <li
                 key={query}
-                className="flex items-center rounded-full border border-line bg-surface pl-1 pr-1"
+                className="flex items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] pr-1 pl-1"
               >
                 <button
                   type="button"
                   onClick={() => applyQuery(query)}
-                  className="min-h-11 max-w-[60vw] truncate rounded-full px-2 text-sm text-ink"
+                  className="min-h-11 max-w-[60vw] truncate rounded-full px-2.5 text-sm font-medium text-[var(--color-text)]"
                 >
                   {query}
                 </button>
@@ -259,7 +262,7 @@ export function SearchPage() {
                   type="button"
                   aria-label={`${translate(locale, 'search.removeHistory')}: ${query}`}
                   onClick={() => removeQuery(query)}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-muted hover:text-ink"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                 >
                   <CloseIcon className="h-4 w-4" />
                 </button>
@@ -268,13 +271,13 @@ export function SearchPage() {
           </ul>
         </section>
       ) : (
-        <p className="py-6 text-center text-sm text-muted">
+        <p className="py-6 text-center text-sm text-[var(--color-text-muted)]">
           {translate(locale, 'search.placeholder')}
         </p>
       )}
 
       {skippedOperators.length > 0 ? (
-        <p className="pt-2 text-xs leading-relaxed text-muted">
+        <p className="px-1 pt-1 text-[11.5px] leading-relaxed text-[var(--color-text-muted)]">
           {translate(locale, 'search.skippedNote', {
             ops: skippedOperators
               .map((code) => translate(locale, OPERATOR_LABEL_KEYS[code]))

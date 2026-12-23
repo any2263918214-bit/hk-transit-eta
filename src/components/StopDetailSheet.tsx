@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createErrorResult } from '../adapters/core/http';
 import { fetchEta } from '../adapters/registry';
+import { loadMtrStopLookup } from '../data/mtrStops';
 import {
   createRouteStopFavorite,
   createStopFavorite,
@@ -10,12 +11,11 @@ import {
   type RouteStopRef,
   type StopRef,
 } from '../data/query';
-import { loadMtrStopLookup } from '../data/mtrStops';
 import { getRoutesForStop } from '../data/stopRoutes';
-import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
 import { usePolling } from '../hooks/usePolling';
+import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
 import { useFavoritesStore } from '../stores/favoritesStore';
-import type { EtaFetchResult, Locale, NormalizedRoute } from '../types/transit';
+import type { Locale, NormalizedRoute } from '../types/transit';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
 import { showOperatorLabel } from '../utils/operatorLabel';
 import { pickLocalized } from '../utils/timeFormat';
@@ -25,8 +25,7 @@ import { FavoriteStarButton } from './FavoriteStarButton';
 import { RefreshIcon } from './icons';
 import { ModeBadge } from './ModeBadge';
 import { EmptyState, ErrorState, LoadingSkeleton } from './StatusViews';
-
-type EtaEntry = EtaFetchResult | 'loading';
+import { TransitArrivalRow, type ArrivalEtaEntry } from './TransitArrivalRow';
 
 export interface StopDetailSheetProps {
   stop: StopRef;
@@ -37,15 +36,17 @@ export interface StopDetailSheetProps {
 /**
  * 站点详情抽屉（当前 Tab 内 BottomSheet）：
  * - 懒加载该运营商路线并瞬间列出停靠路线（反向索引缓存）
- * - 每条路线通过 fetchEta 拉取实时 ETA（队列限流 + 15s 缓存）
+ * - 每行复用 TransitArrivalRow 展示首班蓝色倒计时
+ * - 点击路线行展开 EtaDisplay（全部班次时间、月台、計劃/延誤提示）
  * - 打开期间每 45s 自动刷新（仅页面可见且在线时，由 usePolling 保证）
- * - 支持一键刷新全部 ETA 与单条 route_stop 收藏
+ * - 支持一键刷新全部 ETA、整站收藏与单条 route_stop 收藏
  */
 export function StopDetailSheet({ stop, locale, onClose }: StopDetailSheetProps) {
   const [routes, setRoutes] = useState<NormalizedRoute[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
-  const [etaState, setEtaState] = useState<Record<string, EtaEntry>>({});
+  const [etaState, setEtaState] = useState<Record<string, ArrivalEtaEntry>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [mtrLookup, setMtrLookup] = useState<MtrStopLookup | null>(null);
 
   const routesRef = useRef<NormalizedRoute[]>([]);
@@ -72,6 +73,7 @@ export function StopDetailSheet({ stop, locale, onClose }: StopDetailSheetProps)
     setRoutes(null);
     setLoadError(null);
     setEtaState({});
+    setExpandedId(null);
     routesRef.current = [];
     getRoutesForStop(stop.operator, stop.id)
       .then((list) => {
@@ -143,6 +145,7 @@ export function StopDetailSheet({ stop, locale, onClose }: StopDetailSheetProps)
     [queryTarget],
   );
 
+
   useEffect(() => {
     if (routes && routes.length > 0) void refreshAll(false);
   }, [routes, refreshAll]);
@@ -165,22 +168,25 @@ export function StopDetailSheet({ stop, locale, onClose }: StopDetailSheetProps)
 
   return (
     <BottomSheet open onClose={onClose} title={title} locale={locale}>
-      <div className="flex items-center justify-between gap-2 pb-2">
+      <div className="flex items-center justify-between gap-2 pb-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <ModeBadge mode={stop.mode} locale={locale} />
           {showOperatorLabel(stop.operator, stop.mode) ? (
-            <span className="text-xs text-muted">{translate(locale, OPERATOR_LABEL_KEYS[stop.operator])}</span>
+            <span className="text-[12px] text-[var(--color-text-muted)]">
+              {translate(locale, OPERATOR_LABEL_KEYS[stop.operator])}
+            </span>
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {routes && routes.length > 0 ? (
             <button
               type="button"
+              aria-label={translate(locale, 'common.refresh')}
+              title={translate(locale, 'common.refresh')}
               onClick={() => void refreshAll(true)}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-medium text-ink hover:border-muted"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
             >
-              <RefreshIcon className="h-4 w-4" />
-              {translate(locale, 'common.refresh')}
+              <RefreshIcon className="h-[18px] w-[18px]" />
             </button>
           ) : null}
           <FavoriteStarButton
@@ -203,7 +209,7 @@ export function StopDetailSheet({ stop, locale, onClose }: StopDetailSheetProps)
       {loadError ? (
         <ErrorState locale={locale} onRetry={() => setReloadToken((value) => value + 1)} />
       ) : routes === null ? (
-        <LoadingSkeleton locale={locale} rows={3} className="pt-2" />
+        <LoadingSkeleton locale={locale} rows={3} />
       ) : routes.length === 0 ? (
         <EmptyState
           locale={locale}
@@ -212,59 +218,68 @@ export function StopDetailSheet({ stop, locale, onClose }: StopDetailSheetProps)
         />
       ) : (
         <div>
-          <h3 className="text-xs font-medium text-muted">
+          <h3 className="px-1 pb-2 text-[12px] font-semibold text-[var(--color-text-muted)]">
             {translate(locale, 'nearby.routesAtStop')}
           </h3>
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-[var(--color-divider)] overflow-hidden rounded-[22px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
             {routes.map((route) => {
               const eta = etaState[route.id];
+              const expanded = expandedId === route.id;
               const favoriteId = routeStopFavoriteId(route.id, stop.id);
               const favoriteActive = favorites.some((item) => item.id === favoriteId);
               return (
-                <li key={route.id} className="py-3">
-                  <div className="flex items-start gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-md bg-surface-muted px-1.5 py-0.5 text-sm font-bold tabular-nums text-ink">
-                          {route.routeNumber}
-                        </span>
-                        <ModeBadge mode={route.mode} locale={locale} />
-                        {showOperatorLabel(route.operator, route.mode) ? (
-                          <span className="text-xs text-muted">
-                            {translate(locale, OPERATOR_LABEL_KEYS[route.operator])}
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="mt-1 break-words text-sm text-ink">
-                        → {pickLocalized(route.dest, locale)}
-                      </p>
-                    </div>
-                    <FavoriteStarButton
-                      active={favoriteActive}
-                      onToggle={() => toggleRouteFavorite(route)}
-                      label={translate(
-                        locale,
-                        favoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
-                      )}
-                    />
-                  </div>
-                  <div className="mt-1">
-                    {eta === undefined || eta === 'loading' ? (
-                      <div
-                        role="status"
-                        aria-label={translate(locale, 'status.loading')}
-                        className="py-2"
-                      >
-                        <div className="h-4 w-24 animate-pulse rounded bg-surface-muted" />
-                      </div>
-                    ) : (
-                      <EtaDisplay
-                        result={localizeMtrEtaResult(eta, route.operator, mtrLookup, locale)}
-                        locale={locale}
-                        onRetry={() => void refreshOne(route)}
+                <li key={route.id}>
+                  <TransitArrivalRow
+                    operator={route.operator}
+                    mode={route.mode}
+                    routeNumber={route.routeNumber}
+                    dest={route.dest}
+                    entry={eta}
+                    locale={locale}
+                    onSelect={() => setExpandedId(expanded ? null : route.id)}
+                    trailing={
+                      <FavoriteStarButton
+                        active={favoriteActive}
+                        onToggle={() => toggleRouteFavorite(route)}
+                        label={translate(
+                          locale,
+                          favoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
+                        )}
                       />
-                    )}
-                  </div>
+                    }
+                  />
+                  {expanded ? (
+                    <div className="border-t border-[var(--color-divider)] bg-[var(--color-surface-subtle)] px-4 pt-1 pb-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11.5px] font-semibold text-[var(--color-text-muted)]">
+                          {translate(locale, 'eta.realtimeTitle')}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={translate(locale, 'common.refresh')}
+                          onClick={() => void refreshOne(route)}
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                        >
+                          <RefreshIcon className="h-4 w-4" />
+                        </button>
+                      </div>
+                      {eta === undefined || eta === 'loading' ? (
+                        <div
+                          role="status"
+                          aria-label={translate(locale, 'status.loading')}
+                          className="py-2"
+                        >
+                          <div className="h-4 w-24 animate-pulse rounded bg-[var(--color-divider)]" />
+                        </div>
+                      ) : (
+                        <EtaDisplay
+                          result={localizeMtrEtaResult(eta, route.operator, mtrLookup, locale)}
+                          locale={locale}
+                          onRetry={() => void refreshOne(route)}
+                        />
+                      )}
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
