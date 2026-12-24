@@ -324,6 +324,12 @@ export function NearbyPage({ geo }: NearbyPageProps) {
     [loadStopCard, stopsById],
   );
 
+  const hasLoadedCards = Object.keys(cardEta).length > 0;
+  usePolling(() => refreshLoadedCards(true), {
+    intervalMs: 45_000,
+    enabled: hasLoadedCards,
+  });
+
   const handleRefreshLive = (): void => {
     clearEtaCache();
     refreshLoadedCards(true);
