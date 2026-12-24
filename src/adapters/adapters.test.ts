@@ -383,9 +383,21 @@ describe('MTR 适配器', () => {
     expect(first?.platform).toBe('2');
     expect(first?.direction).toBe('CEN');
     expect(first?.remark?.en).toBe('Service is delayed');
+    expect(first?.remark?.zhHans).toBe('Service is delayed');
     expect(second?.seq).toBe(2);
     expect(second?.minutesLeft).toBe(10);
     expect(second?.isScheduled).toBe(false);
+  });
+
+  it('延误 message 为繁体中文时，同时生成繁体原文与标准简体 remark', () => {
+    const result = parseMtrEta(
+      { ...mtrRaw, message: '服務延誤' },
+      { line: 'TWL', sta: 'TSW', direction: 'DOWN', nowMs: NOW },
+    );
+    expect(result.status).toBe('ok');
+    expect(result.items[0]?.remark?.zhHant).toBe('服務延誤');
+    expect(result.items[0]?.remark?.zhHans).toBe('服务延误');
+    expect(result.items[0]?.remark?.en).toBe('服務延誤');
   });
 
   it('UP 方向只返回 UP 班次', () => {
@@ -543,11 +555,14 @@ describe('LRT 适配器', () => {
     expect(first?.routeNumber).toBe('610');
     expect(first?.platform).toBe('1');
     expect(first?.destination?.en).toBe('Tuen Mun Ferry Pier');
+    expect(first?.destination?.zhHant).toBe('屯門碼頭');
+    expect(first?.destination?.zhHans).toBe('屯门码头');
     expect(first?.etaTimestamp).toBeNull();
     const last = result.items[3];
     expect(last?.routeNumber).toBe('751');
     expect(last?.minutesLeft).toBe(3);
     expect(last?.destination?.zhHant).toBe('天逸');
+    expect(last?.destination?.zhHans).toBe('天逸');
   });
 
   it('按 routeNo 过滤（751 两条：3 分钟与 departing 0 分钟）', () => {
@@ -695,6 +710,7 @@ describe('MTR Bus 适配器', () => {
     expect(first?.minutesLeft).toBe(9);
     expect(first?.isScheduled).toBe(true);
     expect(first?.remark?.zhHant).toBe('特別班次');
+    expect(first?.remark?.zhHans).toBe('特别班次');
     expect(first?.routeNumber).toBe('K51');
     expect(second?.minutesLeft).toBe(24);
     expect(second?.isScheduled).toBe(false);

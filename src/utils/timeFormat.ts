@@ -1,12 +1,13 @@
 import { parseHkTimestamp } from '../adapters/core/time';
 import type { Locale, LocalizedText } from '../types/transit';
+import { toSimplified } from './hantToHans';
 
 const HKT_OFFSET_MS = 8 * 60 * 60 * 1000;
 
-/** 按界面语言取三语文本（缺失时回退繁体） */
+/** 按界面语言取三语文本（简体优先 zhHans，并兜底转换残留繁体；缺失时回退繁体） */
 export function pickLocalized(text: LocalizedText | undefined, locale: Locale): string {
   if (!text) return '';
-  if (locale === 'zh-CN') return text.zhHans || text.zhHant;
+  if (locale === 'zh-CN') return toSimplified(text.zhHans || text.zhHant);
   if (locale === 'en') return text.en || text.zhHant;
   return text.zhHant;
 }

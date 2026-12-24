@@ -9,7 +9,7 @@
  *   绝不写入任何缓存，避免把过期到站时间冒充实时数据。
  */
 const CACHE_PREFIX = 'hk-transit-eta-';
-const CACHE_NAME = `${CACHE_PREFIX}shell-v1`;
+const CACHE_NAME = `${CACHE_PREFIX}shell-v2`;
 const ETA_HOSTS = new Set(['data.etabus.gov.hk', 'rt.data.gov.hk', 'data.etagmb.gov.hk']);
 
 const SCOPE_URL = new URL('./', self.location.href).href;

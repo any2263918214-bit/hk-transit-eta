@@ -66,7 +66,8 @@ export function parseMtrEta(raw: unknown, params: MtrParseParams): EtaFetchResul
   }
 
   const isDelayed = asString(raw.isdelay).toUpperCase() === 'Y';
-  const delayRemark = isDelayed && message ? makeLocalized(message, message, message) : undefined;
+  // 官方仅返回单一 message 文本（无独立 sc 字段），简体由 makeLocalized 转换补全
+  const delayRemark = isDelayed && message ? makeLocalized(message, '', message) : undefined;
 
   const allowedDestCodes = new Set(
     (params.destCodes ?? []).map((code) => code.trim().toUpperCase()).filter((code) => code.length > 0),

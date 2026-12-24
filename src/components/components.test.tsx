@@ -83,6 +83,14 @@ describe('香港时间格式化（无设备时区偏差）', () => {
     expect(pickLocalized(text, 'zh-HK')).toBe('香港');
     expect(pickLocalized(text, 'en')).toBe('Hong Kong');
     expect(pickLocalized(undefined, 'en')).toBe('');
+
+    const mixed = { zhHant: '中環', zhHans: '中環', en: 'Central' };
+    expect(pickLocalized(mixed, 'zh-CN')).toBe('中环');
+    expect(pickLocalized(mixed, 'zh-HK')).toBe('中環');
+    expect(pickLocalized(mixed, 'en')).toBe('Central');
+    expect(pickLocalized({ zhHant: '荃灣', zhHans: '', en: 'Tsuen Wan' }, 'zh-CN')).toBe('荃湾');
+    expect(pickLocalized({ zhHant: '中環', zhHans: '中环', en: 'Central' }, 'zh-CN')).toBe('中环');
+
     expect(isDelayedRemark({ zhHant: '服務延誤', zhHans: '服务延误', en: 'Delay' })).toBe(true);
     expect(isDelayedRemark({ zhHant: '原定班次', zhHans: '原定班次', en: 'Scheduled' })).toBe(false);
   });

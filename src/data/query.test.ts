@@ -189,6 +189,15 @@ describe('searchTransitIndex 检索与排序优先级', () => {
     expect(english.stops.map((stop) => stop.id)).toEqual(['KMB:S2']);
   });
 
+  it('简体「中环」与繁体「中環」均可命中同一路线与站点', () => {
+    const simplified = searchTransitIndex(index, '中环', 'all', 30);
+    const traditional = searchTransitIndex(index, '中環', 'all', 30);
+    expect(simplified.routes.map((route) => route.id)).toEqual(['MTR:TWL:DOWN:DT']);
+    expect(simplified.stops.map((stop) => stop.id)).toEqual(['KMB:S2']);
+    expect(traditional.routes.map((route) => route.id)).toEqual(['MTR:TWL:DOWN:DT']);
+    expect(traditional.stops.map((stop) => stop.id)).toEqual(['KMB:S2']);
+  });
+
   it('制式筛选与 limit 截断、totalMatches 保留截断前数量', () => {
     const busOnly = searchTransitIndex(index, '荃灣', 'bus', 30);
     expect(busOnly.routes).toEqual([]);

@@ -1,7 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { StaticIndexManifest } from '../types/transit';
+import type { LocalizedText, StaticIndexManifest } from '../types/transit';
+import { hasTraditionalChars } from '../utils/hantToHans';
+import type { SearchIndex } from './loader';
+import { searchTransitIndex } from './query';
 
 /**
  * 静态索引产物契约测试（配合 scripts/build-transit-index.mjs）。
@@ -104,5 +107,115 @@ describe('public/data 静态索引', () => {
     for (const route of searchIndex.routes) {
       expect(Object.keys(route)).not.toContain('stopIds');
     }
+  });
+
+  it('8/8 运营商均为 ok，所有路线/站点 sc 字段已补齐且无繁体残留', () => {
+    const value = manifest as StaticIndexManifest;
+    interface StopRecord {
+      id: string;
+      name: LocalizedText;
+    }
+    interface RouteRecord {
+      id: string;
+      origin: LocalizedText;
+      dest: LocalizedText;
+    }
+    const assertSimplified = (label: string, text: LocalizedText): void => {
+      expect(text.zhHans.trim().length, `${label} zhHans 为空`).toBeGreaterThan(0);
+      expect(hasTraditionalChars(text.zhHans), `${label} zhHans 残留繁体: ${text.zhHans}`).toBe(false);
+    };
+
+    for (const code of OPERATOR_CODES) {
+      const summary = value.operators[code];
+      expect(summary.status, `${code} 应为 ok`).toBe('ok');
+      const slug = code.toLowerCase().replace('_', '-');
+      const stops = JSON.parse(
+        readFileSync(resolve(DATA_DIR, `stops-${slug}.json`), 'utf8'),
+      ) as StopRecord[];
+      const routes = JSON.parse(
+        readFileSync(resolve(DATA_DIR, `routes-${slug}.json`), 'utf8'),
+      ) as RouteRecord[];
+      expect(stops.length).toBe(summary.stops);
+      expect(routes.length).toBe(summary.routes);
+      for (const stop of stops) assertSimplified(`${code}/${stop.id}`, stop.name);
+      for (const route of routes) {
+        assertSimplified(`${code}/${route.id} origin`, route.origin);
+        assertSimplified(`${code}/${route.id} dest`, route.dest);
+      }
+    }
+
+    const searchIndex = JSON.parse(
+      readFileSync(resolve(DATA_DIR, 'search-index.json'), 'utf8'),
+    ) as SearchIndex;
+    for (const stop of searchIndex.stops) assertSimplified(`search/${stop.id}`, stop.name);
+    for (const route of searchIndex.routes) {
+      assertSimplified(`search/${route.id} origin`, route.origin);
+      assertSimplified(`search/${route.id} dest`, route.dest);
+    }
+  });
+
+  it('MTR / KMB / CTB / GMB 代表性路线与站点在 zh-CN 下输出标准简体，zh-HK 仍保留繁体原文', () => {
+    const load = <T,>(name: string): T =>
+      JSON.parse(readFileSync(resolve(DATA_DIR, name), 'utf8')) as T;
+    interface StopRecord {
+      id: string;
+      name: LocalizedText;
+    }
+    interface RouteRecord {
+      id: string;
+      origin: LocalizedText;
+      dest: LocalizedText;
+    }
+
+    const mtrStops = load<StopRecord[]>('stops-mtr.json');
+    expect(mtrStops.find((stop) => stop.id === 'MTR:CEN')?.name).toEqual({
+      zhHant: '中環',
+      zhHans: '中环',
+      en: 'Central',
+    });
+    expect(mtrStops.find((stop) => stop.id === 'MTR:TSW')?.name).toEqual({
+      zhHant: '荃灣',
+      zhHans: '荃湾',
+      en: 'Tsuen Wan',
+    });
+    const mtrRoutes = load<RouteRecord[]>('routes-mtr.json');
+    const twl = mtrRoutes.find((route) => route.id === 'MTR:TWL:DOWN:DT');
+    expect(twl?.origin.zhHant).toBe('荃灣');
+    expect(twl?.origin.zhHans).toBe('荃湾');
+    expect(twl?.dest.zhHant).toBe('中環');
+    expect(twl?.dest.zhHans).toBe('中环');
+
+    const kmb = load<RouteRecord[]>('routes-kmb.json').find((route) => route.id === 'KMB:1:I:1');
+    expect(kmb?.origin.zhHans).toBe('尖沙咀码头');
+    expect(kmb?.dest.zhHans).toBe('竹园邨');
+
+    const ctb = load<RouteRecord[]>('routes-ctb.json').find((route) => route.id === 'CTB:1:I');
+    expect(ctb?.origin.zhHans).toBe('跑马地 (上)');
+    expect(ctb?.dest.zhHans).toBe('中环 (港澳码头)');
+
+    const gmb = load<RouteRecord[]>('routes-gmb.json').find(
+      (route) => route.id === 'GMB:2000410:O',
+    );
+    expect(gmb?.origin.zhHans).toBe('数码港');
+    expect(gmb?.dest.zhHans).toBe('鲗鱼涌(船坞里)(循环线)');
+  });
+
+  it('搜索「中环」与「中環」命中同一批路线与站点，并包含 MTR TWL 与中环站', () => {
+    const searchIndex = JSON.parse(
+      readFileSync(resolve(DATA_DIR, 'search-index.json'), 'utf8'),
+    ) as SearchIndex;
+    const simplified = searchTransitIndex(searchIndex, '中环', 'all', 30);
+    const traditional = searchTransitIndex(searchIndex, '中環', 'all', 30);
+    expect(simplified.routes.map((route) => route.id)).toEqual(
+      traditional.routes.map((route) => route.id),
+    );
+    expect(simplified.stops.map((stop) => stop.id)).toEqual(
+      traditional.stops.map((stop) => stop.id),
+    );
+    expect(simplified.routes.length + simplified.stops.length).toBeGreaterThan(0);
+
+    const mtrOnly = searchTransitIndex(searchIndex, '中环', 'mtr', 30);
+    expect(mtrOnly.routes.some((route) => route.id === 'MTR:TWL:DOWN:DT')).toBe(true);
+    expect(mtrOnly.stops.some((stop) => stop.id === 'MTR:CEN')).toBe(true);
   });
 });

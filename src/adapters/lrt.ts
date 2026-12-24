@@ -101,8 +101,9 @@ export function parseLrtEta(raw: unknown, params: LrtParseParams = {}): EtaFetch
       }
       if (minutesLeft === null) continue;
 
-      const destination = makeLocalized(destCh, destCh, destEn);
-      const remark = makeLocalized(route.routeRemarkChi2, route.routeRemarkChi2, route.routeRemarkEng2);
+      // 官方轻铁接口仅返回 dest_ch / dest_en，无简体字段：sc 留空交由 makeLocalized 做确定性繁简转换
+      const destination = makeLocalized(destCh, '', destEn);
+      const remark = makeLocalized(route.routeRemarkChi2, '', route.routeRemarkEng2);
       predictions.push({
         seq: 0,
         etaTimestamp: null,

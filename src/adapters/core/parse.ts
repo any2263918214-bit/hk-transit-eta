@@ -3,6 +3,7 @@
  * 适配器层禁止 any，所有外部响应先通过这里收窄后再解析。
  */
 import type { EtaPrediction, LocalizedText } from '../../types/transit';
+import { toSimplified } from '../../utils/hantToHans';
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -33,8 +34,10 @@ export function asFlag(value: unknown): boolean {
 }
 
 /**
- * 构造三语文本；任一语言缺失时回退到已有文本（不编造翻译）。
- * 三个值都为空时返回 undefined。
+ * 构造三语文本：
+ * - 官方 sc 完整且不含繁体字 → 直接保留
+ * - sc 缺失或仍混入繁体 → 由繁体原文做确定性繁简转换补全
+ * - 三个值都为空时返回 undefined
  */
 export function makeLocalized(zhHant: unknown, zhHans: unknown, en: unknown): LocalizedText | undefined {
   const tc = asString(zhHant);
@@ -42,9 +45,10 @@ export function makeLocalized(zhHant: unknown, zhHans: unknown, en: unknown): Lo
   const enText = asString(en);
   const base = tc || sc || enText;
   if (!base) return undefined;
+  const simplified = sc && toSimplified(sc) === sc ? sc : toSimplified(base);
   return {
     zhHant: tc || base,
-    zhHans: sc || tc || enText,
+    zhHans: simplified,
     en: enText || tc || sc,
   };
 }

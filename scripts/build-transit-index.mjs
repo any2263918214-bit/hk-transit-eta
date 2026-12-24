@@ -27,6 +27,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hasTraditionalChars, toSimplified } from './lib/hant-to-hans.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -110,13 +111,22 @@ function cleanText(value) {
     .trim();
 }
 
-/** 三语文本：缺失简体/英文时回退繁体原文，不编造翻译 */
+/**
+ * 三语文本：
+ * - 官方 sc 完整且不含繁体字 → 直接保留（尊重官方简体用词）
+ * - 官方缺失 sc 或 sc 仍混入繁体 → 用繁体原文做确定性繁简转换补全
+ * - 缺失英文时回退繁体原文，不编造翻译
+ */
 function localized(zhHant, zhHans, en) {
   const tc = cleanText(zhHant);
+  const sc = cleanText(zhHans);
+  const enText = cleanText(en);
+  const base = tc || sc || enText;
+  const hans = sc && !hasTraditionalChars(sc) ? sc : toSimplified(base);
   return {
-    zhHant: tc,
-    zhHans: cleanText(zhHans) || tc,
-    en: cleanText(en) || tc,
+    zhHant: tc || base,
+    zhHans: hans,
+    en: enText || tc || sc,
   };
 }
 
@@ -975,7 +985,7 @@ async function buildMtrBus() {
       lat: stop.lat,
       lng: stop.lng,
     }));
-  report.note = '官方 CSV 无简体站名与路线简体名，zhHans 回退 zhHant';
+  report.note = '官方 CSV 无简体站名与路线简体名，zhHans 由构建期确定性繁简转换补全';
   setStatusFromData(report);
   return report;
 }
@@ -1421,7 +1431,7 @@ async function buildMtr() {
   report.routes = routesOut.sort((a, b) => a.id.localeCompare(b.id));
   appendNote(
     report,
-    '坐标来源：地政总署 CSDI 三维室内地图 Index(trainstation) 多边形质心 WGS84；官方 CSV 无简体字段，zhHans 回退 zhHant；多线换乘站不写 lineCode（线路见 routes-mtr.json）',
+    '坐标来源：地政总署 CSDI 三维室内地图 Index(trainstation) 多边形质心 WGS84；官方 CSV 无简体字段，zhHans 由构建期确定性繁简转换补全；多线换乘站不写 lineCode（线路见 routes-mtr.json）',
   );
   setStatusFromData(report);
   return report;
@@ -1617,7 +1627,7 @@ async function buildLrt() {
   appendNote(report, cacheSummaryNote(cache));
   appendNote(
     report,
-    '坐标来源：地政总署「地理位置搜寻」API（HK1980 网格）+ 官方 Geodetic Transform API 转 WGS84；官方 CSV 的 Direction 为 1/2 且无上下行语义，bound 记 UNKNOWN、原始方向存 serviceType；官方 CSV 无简体字段，zhHans 回退 zhHant',
+    '坐标来源：地政总署「地理位置搜寻」API（HK1980 网格）+ 官方 Geodetic Transform API 转 WGS84；官方 CSV 的 Direction 为 1/2 且无上下行语义，bound 记 UNKNOWN、原始方向存 serviceType；官方 CSV 无简体字段，zhHans 由构建期确定性繁简转换补全',
   );
   setStatusFromData(report);
   return report;

@@ -62,7 +62,8 @@ export function parseMtrBusEta(raw: unknown, params: MtrBusParseParams): EtaFetc
     if (minutesLeft === null) continue;
 
     const remarkText = asString(bus.busRemark);
-    const remark = remarkText ? makeLocalized(remarkText, remarkText, remarkText) : undefined;
+    // 官方 busRemark 只有单一文本，无 zhHans 字段：由 makeLocalized 做确定性繁简转换
+    const remark = remarkText ? makeLocalized(remarkText, '', remarkText) : undefined;
     predictions.push({
       seq: 0,
       etaTimestamp: null,

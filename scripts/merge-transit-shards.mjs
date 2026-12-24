@@ -22,6 +22,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { normalizeSimplified } from './lib/hant-to-hans.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -444,6 +445,30 @@ for (const code of OPERATOR_CODES) {
     };
   }
   console.log(`[merge] ${code}: 无可用数据 → skipped`);
+}
+
+/** 兜底归一化旧分片中的简体字段，保证失败回退沿用上一版分片时也不会残留繁体 */
+function normalizeLocalizedText(value) {
+  if (!value || typeof value !== 'object') return value;
+  const tc = typeof value.zhHant === 'string' ? value.zhHant : '';
+  const sc = typeof value.zhHans === 'string' ? value.zhHans : '';
+  const en = typeof value.en === 'string' ? value.en : '';
+  const zhHans = normalizeSimplified(tc, sc, en);
+  return zhHans === sc ? value : { ...value, zhHans };
+}
+
+for (const code of OPERATOR_CODES) {
+  const entry = merged[code];
+  if (!entry) continue;
+  entry.stops = entry.stops.map((stop) => ({
+    ...stop,
+    name: normalizeLocalizedText(stop.name),
+  }));
+  entry.routes = entry.routes.map((route) => ({
+    ...route,
+    origin: normalizeLocalizedText(route.origin),
+    dest: normalizeLocalizedText(route.dest),
+  }));
 }
 
 const builtAt = new Date().toISOString();
