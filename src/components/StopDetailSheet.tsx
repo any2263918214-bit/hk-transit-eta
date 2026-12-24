@@ -54,9 +54,19 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
   const [mtrLookup, setMtrLookup] = useState<MtrStopLookup | null>(null);
 
   const routesRef = useRef<NormalizedRoute[]>([]);
+  const routesByIdRef = useRef<Map<string, NormalizedRoute>>(new Map());
   const requestRef = useRef(0);
   /** 单路线按钮刷新独立序号：按 route.id 拦截乱序回包，不影响 refreshAll 的全局序号 */
   const oneSeqRef = useRef<Map<string, number>>(new Map());
+  const abortRef = useRef<AbortController | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
+  /** 当前可见的路线行（IntersectionObserver 维护），供懒加载与刷新使用 */
+  const visibleIdsRef = useRef<Set<string>>(new Set());
+  /** 每个路线当前在途请求数，避免观察器重连时重复发起同一路线 */
+  const inFlightCountsRef = useRef<Map<string, number>>(new Map());
+  const etaStateRef = useRef<Record<string, ArrivalEtaEntry>>({});
+  const pendingUpdatesRef = useRef<Record<string, ArrivalEtaEntry>>({});
+  const flushHandleRef = useRef<number | null>(null);
 
   const favorites = useFavoritesStore((state) => state.favorites);
   const addFavorite = useFavoritesStore((state) => state.addFavorite);
@@ -74,17 +84,54 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
     [stop.id, stop.operator, stop.rawStopId, stop.stationCode],
   );
 
+  /** 把逐条 ETA 回包合并到下一帧统一写入 state，避免 42 次整表重渲染 */
+  const flushEtaUpdates = useCallback((): void => {
+    const pending = pendingUpdatesRef.current;
+    pendingUpdatesRef.current = {};
+    if (Object.keys(pending).length === 0) return;
+    setEtaState((previous) => {
+      const next = { ...previous, ...pending };
+      etaStateRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const queueEtaUpdate = useCallback(
+    (routeId: string, entry: ArrivalEtaEntry): void => {
+      pendingUpdatesRef.current[routeId] = entry;
+      if (flushHandleRef.current !== null) return;
+      const run = (): void => {
+        flushHandleRef.current = null;
+        flushEtaUpdates();
+      };
+      flushHandleRef.current =
+        typeof requestAnimationFrame === 'function'
+          ? requestAnimationFrame(run)
+          : window.setTimeout(run, 16);
+    },
+    [flushEtaUpdates],
+  );
+
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setRoutes(null);
     setLoadError(null);
     setEtaState({});
     setExpandedId(null);
     routesRef.current = [];
+    routesByIdRef.current = new Map();
+    etaStateRef.current = {};
+    visibleIdsRef.current = new Set();
+    inFlightCountsRef.current = new Map();
+    oneSeqRef.current = new Map();
+    pendingUpdatesRef.current = {};
     getRoutesForStop(stop.operator, stop.id)
       .then((list) => {
         if (cancelled) return;
         routesRef.current = list;
+        routesByIdRef.current = new Map(list.map((route) => [route.id, route]));
         setRoutes(list);
       })
       .catch((error: unknown) => {
@@ -93,7 +140,19 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
       });
     return () => {
       cancelled = true;
+      controller.abort();
+      if (abortRef.current === controller) abortRef.current = null;
       requestRef.current += 1;
+      visibleIdsRef.current.clear();
+      pendingUpdatesRef.current = {};
+      if (flushHandleRef.current !== null) {
+        if (typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(flushHandleRef.current);
+        } else {
+          window.clearTimeout(flushHandleRef.current);
+        }
+        flushHandleRef.current = null;
+      }
     };
   }, [stop.operator, stop.id, reloadToken]);
 
@@ -111,40 +170,67 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
     };
   }, [stop.operator]);
 
+  const fetchRouteEntry = useCallback(
+    async (
+      route: NormalizedRoute,
+      bypassCache: boolean,
+      requestId: number,
+      token?: number,
+    ): Promise<void> => {
+      const controller = abortRef.current;
+      if (!controller || controller.signal.aborted) return;
+      const counts = inFlightCountsRef.current;
+      counts.set(route.id, (counts.get(route.id) ?? 0) + 1);
+      if (token === undefined && etaStateRef.current[route.id] === undefined) {
+        queueEtaUpdate(route.id, 'loading');
+      }
+      const isCurrent = (): boolean =>
+        requestRef.current === requestId &&
+        (token === undefined || oneSeqRef.current.get(route.id) === token);
+      let entry: ArrivalEtaEntry;
+      try {
+        const query = routeToEtaQuery(route, queryTarget, routesRef.current);
+        entry = query
+          ? await fetchEta(query, { bypassCache, signal: controller.signal })
+          : createErrorResult('error', 'client', '', Date.now());
+      } catch (error) {
+        const message = error instanceof Error && error.message ? error.message : 'ETA 请求异常';
+        entry = createErrorResult('error', 'client', message, Date.now());
+      } finally {
+        const remaining = (counts.get(route.id) ?? 1) - 1;
+        if (remaining <= 0) counts.delete(route.id);
+        else counts.set(route.id, remaining);
+      }
+      if (!isCurrent()) return;
+      queueEtaUpdate(route.id, entry);
+    },
+    [queryTarget, queueEtaUpdate],
+  );
+
   const refreshAll = useCallback(
     (bypassCache: boolean): Promise<void> => {
       const list = routesRef.current;
       if (list.length === 0) return Promise.resolve();
+      const targets = list.filter(
+        (route) =>
+          etaStateRef.current[route.id] !== undefined || visibleIdsRef.current.has(route.id),
+      );
+      if (targets.length === 0) return Promise.resolve();
       const requestId = ++requestRef.current;
+      pendingUpdatesRef.current = {};
       setEtaState((previous) => {
         const next = { ...previous };
-        for (const route of list) {
+        for (const route of targets) {
           if (next[route.id] === undefined) next[route.id] = 'loading';
         }
+        etaStateRef.current = next;
         return next;
       });
       return Promise.all(
-        list.map(async (route) => {
-          try {
-            const query = routeToEtaQuery(route, queryTarget, list);
-            const result = query
-              ? await fetchEta(query, { bypassCache })
-              : createErrorResult('error', 'client', '', Date.now());
-            if (requestRef.current !== requestId) return;
-            setEtaState((previous) => ({ ...previous, [route.id]: result }));
-          } catch (error) {
-            if (requestRef.current !== requestId) return;
-            const message =
-              error instanceof Error && error.message ? error.message : 'ETA 请求异常';
-            setEtaState((previous) => ({
-              ...previous,
-              [route.id]: createErrorResult('error', 'client', message, Date.now()),
-            }));
-          }
-        }),
+        targets.map((route) => fetchRouteEntry(route, bypassCache, requestId)),
       ).then(() => undefined);
     },
-    [queryTarget],
+    [fetchRouteEntry],
   );
 
   const refreshOne = useCallback(
@@ -152,51 +238,73 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
       const requestId = requestRef.current;
       const token = (oneSeqRef.current.get(route.id) ?? 0) + 1;
       oneSeqRef.current.set(route.id, token);
-      const isCurrent = (): boolean =>
-        requestRef.current === requestId && oneSeqRef.current.get(route.id) === token;
-
-      setEtaState((previous) => ({ ...previous, [route.id]: 'loading' }));
-      try {
-        const query = routeToEtaQuery(route, queryTarget, routesRef.current);
-        const result = query
-          ? await fetchEta(query, { bypassCache: true })
-          : createErrorResult('error', 'client', '', Date.now());
-        if (!isCurrent()) return;
-        setEtaState((previous) => ({ ...previous, [route.id]: result }));
-      } catch (error) {
-        if (!isCurrent()) return;
-        const message =
-          error instanceof Error && error.message ? error.message : 'ETA 请求异常';
-        setEtaState((previous) => ({
-          ...previous,
-          [route.id]: createErrorResult('error', 'client', message, Date.now()),
-        }));
-      } finally {
-        // 保证无论成功/失败/过期都能退出 loading（失败态已写入 error，可点击重试）
-        if (isCurrent()) {
-          setEtaState((previous) =>
-            previous[route.id] === 'loading'
-              ? {
-                  ...previous,
-                  [route.id]: createErrorResult('error', 'client', 'ETA 请求已中断', Date.now()),
-                }
-              : previous,
-          );
-        }
-      }
+      delete pendingUpdatesRef.current[route.id];
+      setEtaState((previous) => {
+        const next: Record<string, ArrivalEtaEntry> = { ...previous, [route.id]: 'loading' };
+        etaStateRef.current = next;
+        return next;
+      });
+      await fetchRouteEntry(route, true, requestId, token);
     },
-    [queryTarget],
+    [fetchRouteEntry],
   );
 
-
-  useEffect(() => {
-    if (routes && routes.length > 0) void refreshAll(false);
-  }, [routes, refreshAll]);
+  const toggleExpanded = useCallback(
+    (route: NormalizedRoute): void => {
+      setExpandedId((previous) => (previous === route.id ? null : route.id));
+      if (etaStateRef.current[route.id] === undefined) {
+        void fetchRouteEntry(route, false, requestRef.current);
+      }
+    },
+    [fetchRouteEntry],
+  );
 
   const sortedRoutes = useMemo(
     () => sortRoutesByLiveEta(routes ?? [], (route) => etaState[route.id]),
     [routes, etaState],
   );
+
+  // 仅加载当前视口内可见路线；滚动时由观察器按需补拉，绝不一打开枢纽站就全量发包
+  useEffect(() => {
+    if (routes === null || routes.length === 0) return;
+    const list = listRef.current;
+    if (!list) return;
+    const elements = Array.from(list.querySelectorAll<HTMLElement>('[data-route-id]'));
+    const counts = inFlightCountsRef.current;
+    const requestVisible = (routeId: string): void => {
+      if (etaStateRef.current[routeId] !== undefined) return;
+      if ((counts.get(routeId) ?? 0) > 0) return;
+      const route = routesByIdRef.current.get(routeId);
+      if (route) void fetchRouteEntry(route, false, requestRef.current);
+    };
+
+    if (typeof IntersectionObserver === 'undefined') {
+      for (const element of elements.slice(0, 10)) {
+        const routeId = element.getAttribute('data-route-id');
+        if (routeId) requestVisible(routeId);
+      }
+      return;
+    }
+
+    visibleIdsRef.current.clear();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const routeId = entry.target.getAttribute('data-route-id');
+          if (!routeId) continue;
+          if (entry.isIntersecting) {
+            visibleIdsRef.current.add(routeId);
+            requestVisible(routeId);
+          } else {
+            visibleIdsRef.current.delete(routeId);
+          }
+        }
+      },
+      { rootMargin: '0px' },
+    );
+    for (const element of elements) observer.observe(element);
+    return () => observer.disconnect();
+  }, [routes, sortedRoutes, fetchRouteEntry]);
 
   usePolling(() => refreshAll(true), {
     intervalMs: 45_000,
@@ -269,14 +377,17 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
           <h3 className="px-1 pb-2 text-[12px] font-semibold text-[var(--color-text-muted)]">
             {translate(locale, 'nearby.routesAtStop')}
           </h3>
-          <ul className="divide-y divide-[var(--color-divider)] overflow-hidden rounded-[22px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
+          <ul
+            ref={listRef}
+            className="divide-y divide-[var(--color-divider)] overflow-hidden rounded-[22px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]"
+          >
             {sortedRoutes.map((route) => {
               const eta = etaState[route.id];
               const expanded = expandedId === route.id;
               const favoriteId = routeStopFavoriteId(route.id, stop.id);
               const favoriteActive = favorites.some((item) => item.id === favoriteId);
               return (
-                <li key={route.id}>
+                <li key={route.id} data-route-id={route.id}>
                   {expanded ? (
                     <div className="border-t border-[var(--color-divider)] bg-[var(--color-surface)] px-4 pt-3 pb-4">
                       {eta === undefined || eta === 'loading' ? (
@@ -353,7 +464,7 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
                       locale={locale}
                       onSelect={() => {
                         if (onOpenRoute) onOpenRoute(route);
-                        else setExpandedId(expanded ? null : route.id);
+                        else toggleExpanded(route);
                       }}
                       trailing={
                         <div className="flex items-center gap-0.5">
@@ -361,7 +472,7 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
                             type="button"
                             aria-label={translate(locale, 'search.tapStopForEta')}
                             aria-expanded={expanded}
-                            onClick={() => setExpandedId(expanded ? null : route.id)}
+                            onClick={() => toggleExpanded(route)}
                             className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                           >
                             <ChevronDownIcon
