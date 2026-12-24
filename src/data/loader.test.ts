@@ -7,7 +7,15 @@ import type {
   StaticIndexManifest,
 } from '../types/transit';
 import type { FetchLike, SearchIndex } from './loader';
-import { StaticIndexLoader, buildStaticDataUrl, operatorFileSlug } from './loader';
+import {
+  StaticIndexHttpError,
+  StaticIndexLoader,
+  StaticIndexTimeoutError,
+  buildStaticDataUrl,
+  isRetryableHttpStatus,
+  isRetryableStaticIndexError,
+  operatorFileSlug,
+} from './loader';
 
 const text = (value: string) => ({ zhHant: value, zhHans: value, en: value });
 
@@ -201,5 +209,236 @@ describe('StaticIndexLoader', () => {
     loader.clear();
     await loader.loadManifest();
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe('Step 7.5 静态索引弱网/503 自动重试', () => {
+  /** 注入零延迟 sleep 并记录退避序列（random 固定 0 → 无抖动） */
+  const fastRetry = (waits: number[] = []) => ({
+    sleep: async (ms: number) => {
+      waits.push(ms);
+    },
+    random: () => 0,
+  });
+
+  it('可重试错误分类：502/503/504/429 与 TypeError/超时可重试；404/400/非法 JSON 不重试', () => {
+    for (const status of [429, 502, 503, 504]) {
+      expect(isRetryableHttpStatus(status)).toBe(true);
+      expect(isRetryableStaticIndexError(new StaticIndexHttpError('/data/x.json', status))).toBe(true);
+    }
+    for (const status of [400, 401, 404, 500]) {
+      expect(isRetryableHttpStatus(status)).toBe(false);
+      expect(isRetryableStaticIndexError(new StaticIndexHttpError('/data/x.json', status))).toBe(false);
+    }
+    expect(isRetryableStaticIndexError(new TypeError('Failed to fetch'))).toBe(true);
+    expect(isRetryableStaticIndexError(new StaticIndexTimeoutError('/data/x.json', 10_000))).toBe(true);
+    expect(isRetryableStaticIndexError(new SyntaxError('Unexpected token'))).toBe(false);
+  });
+
+  it('503 两次后第 3 次返回 200 → 成功解析且不报错（退避 300 / 800ms）', async () => {
+    const manifest = manifestFixture();
+    const waits: number[] = [];
+    let stopCalls = 0;
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(manifest), { status: 200 });
+      if (url.endsWith('/stops-kmb.json')) {
+        stopCalls += 1;
+        if (stopCalls <= 2) return new Response('unavailable', { status: 503 });
+        return new Response(JSON.stringify(kmbStops), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    const loader = new StaticIndexLoader({ baseUrl: '/repo/', fetchImpl, retry: fastRetry(waits) });
+
+    await expect(loader.loadOperatorStops('KMB')).resolves.toEqual(kmbStops);
+    expect(stopCalls).toBe(3);
+    expect(waits).toEqual([300, 800]);
+  });
+
+  it('同样适用于 manifest.json 的 503 重试', async () => {
+    const manifest = manifestFixture();
+    let manifestCalls = 0;
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/manifest.json')) {
+        manifestCalls += 1;
+        if (manifestCalls === 1) return new Response('unavailable', { status: 503 });
+        return new Response(JSON.stringify(manifest), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    const loader = new StaticIndexLoader({ baseUrl: '/repo/', fetchImpl, retry: fastRetry() });
+    const loaded = await loader.loadManifest();
+    expect(loaded.schemaVersion).toBe(1);
+    expect(manifestCalls).toBe(2);
+  });
+
+  it('404 不重试 → 直接快速失败，仅请求 1 次', async () => {
+    const manifest = manifestFixture();
+    const waits: number[] = [];
+    let stopCalls = 0;
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(manifest), { status: 200 });
+      if (url.endsWith('/stops-kmb.json')) {
+        stopCalls += 1;
+        return new Response('gone', { status: 404 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    const loader = new StaticIndexLoader({ baseUrl: '/repo/', fetchImpl, retry: fastRetry(waits) });
+
+    await expect(loader.loadOperatorStops('KMB')).rejects.toMatchObject({ status: 404 });
+    expect(stopCalls).toBe(1);
+    expect(waits).toEqual([]);
+  });
+
+  it('非法 JSON（SyntaxError）不重试 → 直接失败，仅请求 1 次', async () => {
+    const manifest = manifestFixture();
+    let stopCalls = 0;
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(manifest), { status: 200 });
+      if (url.endsWith('/stops-kmb.json')) {
+        stopCalls += 1;
+        return new Response('<html>gateway page</html>', { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    const loader = new StaticIndexLoader({ baseUrl: '/repo/', fetchImpl, retry: fastRetry() });
+
+    await expect(loader.loadOperatorStops('KMB')).rejects.toBeInstanceOf(SyntaxError);
+    expect(stopCalls).toBe(1);
+  });
+
+  it('网络 TypeError 重试后可恢复', async () => {
+    const manifest = manifestFixture();
+    let stopCalls = 0;
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(manifest), { status: 200 });
+      if (url.endsWith('/stops-kmb.json')) {
+        stopCalls += 1;
+        if (stopCalls === 1) throw new TypeError('Failed to fetch');
+        return new Response(JSON.stringify(kmbStops), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    const loader = new StaticIndexLoader({ baseUrl: '/repo/', fetchImpl, retry: fastRetry() });
+    await expect(loader.loadOperatorStops('KMB')).resolves.toEqual(kmbStops);
+    expect(stopCalls).toBe(2);
+  });
+
+  it('请求超时视为可恢复错误并重试', async () => {
+    const manifest = manifestFixture();
+    let stopCalls = 0;
+    const fetchImpl: FetchLike = (input) => {
+      const url = String(input);
+      if (url.endsWith('/manifest.json')) {
+        return Promise.resolve(new Response(JSON.stringify(manifest), { status: 200 }));
+      }
+      if (url.endsWith('/stops-kmb.json')) {
+        stopCalls += 1;
+        if (stopCalls === 1) return new Promise<Response>(() => undefined);
+        return Promise.resolve(new Response(JSON.stringify(kmbStops), { status: 200 }));
+      }
+      return Promise.resolve(new Response('not found', { status: 404 }));
+    };
+    const loader = new StaticIndexLoader({
+      baseUrl: '/repo/',
+      fetchImpl,
+      retry: { ...fastRetry(), timeoutMs: 20 },
+    });
+    await expect(loader.loadOperatorStops('KMB')).resolves.toEqual(kmbStops);
+    expect(stopCalls).toBe(2);
+  });
+
+  it('全部重试失败（1 次 + 3 次重试，退避 300/800/1800）后清理缓存，下次调用可重新请求并成功', async () => {
+    const manifest = manifestFixture();
+    const waits: number[] = [];
+    let stopCalls = 0;
+    let healthy = false;
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(manifest), { status: 200 });
+      if (url.endsWith('/stops-kmb.json')) {
+        stopCalls += 1;
+        if (!healthy) return new Response('unavailable', { status: 503 });
+        return new Response(JSON.stringify(kmbStops), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    const loader = new StaticIndexLoader({ baseUrl: '/repo/', fetchImpl, retry: fastRetry(waits) });
+
+    await expect(loader.loadOperatorStops('KMB')).rejects.toThrow('HTTP 503');
+    expect(stopCalls).toBe(4);
+    expect(waits).toEqual([300, 800, 1800]);
+
+    healthy = true;
+    await expect(loader.loadOperatorStops('KMB')).resolves.toEqual(kmbStops);
+    expect(stopCalls).toBe(5);
+  });
+
+  it('并发请求共享同一次重试链路，不重复发包', async () => {
+    const manifest = manifestFixture();
+    let stopCalls = 0;
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(manifest), { status: 200 });
+      if (url.endsWith('/stops-kmb.json')) {
+        stopCalls += 1;
+        if (stopCalls === 1) return new Response('unavailable', { status: 503 });
+        return new Response(JSON.stringify(kmbStops), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    const loader = new StaticIndexLoader({ baseUrl: '/repo/', fetchImpl, retry: fastRetry() });
+
+    const [first, second, third] = await Promise.all([
+      loader.loadOperatorStops('KMB'),
+      loader.loadOperatorStops('KMB'),
+      loader.loadOperatorStops('KMB'),
+    ]);
+    expect(first).toBe(second);
+    expect(second).toBe(third);
+    expect(first).toEqual(kmbStops);
+    // 首次 503 + 重试 200，3 个并发调用合计只发 2 次包
+    expect(stopCalls).toBe(2);
+  });
+
+  it('loadAllAvailableStops 用 Promise.allSettled 做运营商级容错：单个分片失败不拖垮其余运营商', async () => {
+    const manifest = manifestFixture();
+    manifest.operators.CTB = { routes: 1, stops: 1, status: 'ok' };
+    manifest.files.push({ name: 'stops-ctb.json', bytes: 10 });
+    const ctbStops: NormalizedStop[] = [
+      { id: 'CTB:S9', operator: 'CTB', mode: 'bus', rawStopId: 'S9', name: text('城巴站'), lat: 22.3, lng: 114.1 },
+    ];
+    let ctbCalls = 0;
+    let ctbHealthy = false;
+    const fetchImpl: FetchLike = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/manifest.json')) return new Response(JSON.stringify(manifest), { status: 200 });
+      if (url.endsWith('/stops-kmb.json')) return new Response(JSON.stringify(kmbStops), { status: 200 });
+      if (url.endsWith('/stops-ctb.json')) {
+        ctbCalls += 1;
+        if (!ctbHealthy) return new Response('unavailable', { status: 503 });
+        return new Response(JSON.stringify(ctbStops), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    const loader = new StaticIndexLoader({ baseUrl: '/repo/', fetchImpl, retry: fastRetry() });
+
+    const first = await loader.loadAllAvailableStops();
+    expect(first.failedOperators).toEqual(['CTB']);
+    expect(first.stops).toEqual(kmbStops);
+    expect(ctbCalls).toBe(4); // 1 次 + 3 次重试均 503
+
+    // 失败缓存已清理：再次调用（用户点「重试」）会重新请求 CTB 并成功
+    ctbHealthy = true;
+    const second = await loader.loadAllAvailableStops();
+    expect(second.failedOperators).toEqual([]);
+    expect(second.stops.map((stop) => stop.id)).toEqual(['KMB:S1', 'CTB:S9']);
+    expect(ctbCalls).toBe(5);
   });
 });
