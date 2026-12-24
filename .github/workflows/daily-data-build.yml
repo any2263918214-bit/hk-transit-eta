@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: daily-transit-index
@@ -155,6 +155,8 @@ jobs:
       changed: ${{ steps.changes.outputs.changed }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
       - name: Ensure core build succeeded
         if: needs.build-core.result != 'success'
