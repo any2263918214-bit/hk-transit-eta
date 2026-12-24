@@ -51,6 +51,8 @@ export function releaseBodyScrollLock(): void {
 export function BottomSheet({ open, onClose, title, locale, children, header }: BottomSheetProps) {
   const titleId = useId();
   const onCloseRef = useRef(onClose);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -58,14 +60,74 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
 
   useEffect(() => {
     if (!open || typeof document === 'undefined') return;
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onCloseRef.current();
+    const previouslyFocused = document.activeElement;
+    restoreFocusRef.current =
+      typeof HTMLElement !== 'undefined' && previouslyFocused instanceof HTMLElement
+        ? previouslyFocused
+        : null;
+
+    const getFocusable = (): HTMLElement[] => {
+      const dialog = dialogRef.current;
+      if (!dialog) return [];
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.getClientRects().length > 0);
     };
+
+    const focusInitial = (): void => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const preferred = dialog.querySelector<HTMLElement>('[data-sheet-autofocus="true"]');
+      const target = preferred ?? getFocusable()[0] ?? dialog;
+      target.focus({ preventScroll: true });
+    };
+    focusInitial();
+
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusable = getFocusable();
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog.focus({ preventScroll: true });
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) {
+        event.preventDefault();
+        dialog.focus({ preventScroll: true });
+        return;
+      }
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !dialog.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
     document.addEventListener('keydown', handleKeyDown);
     acquireBodyScrollLock();
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
       releaseBodyScrollLock();
+      const previous = restoreFocusRef.current;
+      restoreFocusRef.current = null;
+      if (previous?.isConnected && typeof previous.focus === 'function') {
+        previous.focus({ preventScroll: true });
+      }
     };
   }, [open]);
 
@@ -81,10 +143,12 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
         className="absolute inset-0 bg-black/40"
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 flex max-h-[86dvh] w-full max-w-lg flex-col rounded-t-[28px] bg-[var(--color-bg)] shadow-[0_-8px_30px_rgba(17,24,39,0.16)]"
+        tabIndex={-1}
+        className="relative z-10 flex max-h-[86dvh] w-full max-w-lg flex-col rounded-t-[28px] bg-[var(--color-bg)] shadow-[0_-8px_30px_rgba(17,24,39,0.16)] focus:outline-none"
       >
         {header ? (
           <div className="border-b border-[var(--color-divider)] px-4 pt-2 pb-3">
@@ -98,6 +162,7 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
               titleId,
               <button
                 type="button"
+                data-sheet-autofocus="true"
                 onClick={onClose}
                 aria-label={translate(locale, 'common.close')}
                 title={translate(locale, 'common.close')}
@@ -114,6 +179,7 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
             </h2>
             <button
               type="button"
+              data-sheet-autofocus="true"
               onClick={onClose}
               aria-label={translate(locale, 'common.close')}
               className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
