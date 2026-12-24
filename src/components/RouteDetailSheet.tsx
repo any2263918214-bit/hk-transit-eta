@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createErrorResult } from '../adapters/core/http';
 import { fetchEta } from '../adapters/registry';
 import {
@@ -15,6 +15,7 @@ import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
 import { useFavoritesStore } from '../stores/favoritesStore';
 import type {
   EtaFetchResult,
+  EtaPrediction,
   Locale,
   NormalizedRoute,
   NormalizedStop,
@@ -23,21 +24,198 @@ import type {
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
 import {
   collectRouteVariants,
+  etaCardColumnsClass,
   INITIAL_OBSERVER_SETTLE_MS,
   isCircularRoute,
   limitEtaTrips,
   selectEtaWindowIndices,
   shouldShowDirectionSwitch,
 } from '../utils/routeDetail';
-import { pickLocalized } from '../utils/timeFormat';
+import { formatHkClock, formatHkClockFromMs, pickLocalized } from '../utils/timeFormat';
 import { BottomSheet } from './BottomSheet';
-import { EtaDisplay } from './EtaDisplay';
 import { FavoriteStarButton } from './FavoriteStarButton';
-import { ChevronDownIcon, RefreshIcon, RoutePathIcon } from './icons';
+import { ChevronDownIcon, RefreshIcon, RoutePathIcon, StarIcon } from './icons';
 import { RouteBadge } from './RouteBadge';
 import { EmptyState, ErrorState, LoadingSkeleton } from './StatusViews';
 
 type EtaEntry = EtaFetchResult | 'loading';
+
+const CARD_SHELL_CLASS =
+  'overflow-hidden rounded-[20px] border border-black/[0.05] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)] dark:border-white/[0.08]';
+
+function EtaCell({
+  item,
+  index,
+  locale,
+}: {
+  item: EtaPrediction;
+  index: number;
+  locale: Locale;
+}) {
+  const departed = item.isDeparted === true;
+  const minutes = item.minutesLeft;
+  const arriving = !departed && minutes !== null && minutes <= 0;
+  const blue = 'text-[var(--color-eta-primary)]';
+
+  return (
+    <div className="flex min-w-0 flex-col items-center justify-center gap-1.5 px-1.5 py-3 text-center">
+      <div className="flex max-w-full min-w-0 items-center justify-center gap-1 whitespace-nowrap">
+        {index === 0 ? (
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#10B981]"
+          />
+        ) : null}
+        <span className="tabular-nums text-[12px] leading-none font-bold text-[var(--color-text)]">
+          {formatHkClock(item.etaTimestamp)}
+        </span>
+        <span
+          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+            item.isScheduled
+              ? 'bg-[#F3F4F6] text-[#6B7280] dark:bg-white/10 dark:text-[#D1D5DB]'
+              : 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#14351F] dark:text-[#4ADE80]'
+          }`}
+        >
+          {translate(locale, item.isScheduled ? 'eta.scheduledShort' : 'eta.liveBadge')}
+        </span>
+      </div>
+      {departed ? (
+        <span className="text-[13px] leading-none font-semibold text-[var(--color-text-muted)]">
+          {translate(locale, 'eta.departedShort')}
+        </span>
+      ) : arriving ? (
+        <span className={`text-[15px] leading-none font-extrabold whitespace-nowrap ${blue}`}>
+          {translate(locale, 'eta.arriving')}
+        </span>
+      ) : minutes === null ? (
+        <span className={`text-[26px] leading-none font-extrabold tabular-nums ${blue}`}>--</span>
+      ) : (
+        <span className={`flex items-baseline justify-center whitespace-nowrap ${blue}`}>
+          <span className="text-[26px] leading-none font-extrabold tabular-nums">{minutes}</span>
+          <span className="ml-0.5 text-[11px] font-semibold">{translate(locale, 'eta.unit')}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+export interface StopEtaCardProps {
+  eta: EtaEntry | undefined;
+  locale: Locale;
+  favoriteActive: boolean;
+  onToggleFavorite: () => void;
+  onRetry: () => void;
+}
+
+/**
+ * 沿途站展开面板：全宽纯白圆角卡片
+ * - 上半区：横向 1/2/3 列等分网格（时刻 + 实时/计划小标，大号皇家蓝倒计时）
+ * - 下半区：统一底栏（更新时间 + ☆ 收藏此站 / ★ 已收藏 胶囊）
+ */
+export function StopEtaCard({
+  eta,
+  locale,
+  favoriteActive,
+  onToggleFavorite,
+  onRetry,
+}: StopEtaCardProps) {
+  const favoriteLabel = translate(
+    locale,
+    favoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
+  );
+  const updatedText = translate(locale, 'eta.timelineUpdated', {
+    time: eta && eta !== 'loading' ? formatHkClockFromMs(eta.fetchedAt) : '--:--',
+    n: 45,
+  });
+
+  let body: ReactNode;
+  if (eta === undefined || eta === 'loading') {
+    body = (
+      <p
+        role="status"
+        aria-label={translate(locale, 'status.loading')}
+        className="flex min-h-[76px] items-center justify-center px-4 py-5 text-[13px] font-medium text-[var(--color-text-muted)]"
+      >
+        {translate(locale, 'status.loading')}
+      </p>
+    );
+  } else if (
+    (eta.status === 'ok' || eta.status === 'stale') &&
+    eta.items.length > 0
+  ) {
+    const items = eta.items.slice(0, 3);
+    body = (
+      <div className={`grid ${etaCardColumnsClass(items.length)} divide-x divide-[var(--color-divider)]`}>
+        {items.map((item, index) => (
+          <EtaCell key={`${item.seq}-${index}`} item={item} index={index} locale={locale} />
+        ))}
+      </div>
+    );
+  } else if (eta.status === 'ended') {
+    body = (
+      <p
+        role="status"
+        className="flex min-h-[76px] items-center justify-center px-4 py-5 text-center text-[13px] font-medium text-[var(--color-text-muted)]"
+      >
+        {translate(locale, 'eta.ended')}
+      </p>
+    );
+  } else if (eta.status === 'empty') {
+    body = (
+      <p
+        role="status"
+        className="flex min-h-[76px] items-center justify-center px-4 py-5 text-center text-[13px] font-medium text-[var(--color-text-muted)]"
+      >
+        {translate(locale, 'eta.empty')}
+      </p>
+    );
+  } else {
+    // error / timeout / cors_blocked 等异常：居中提示 + 克制的重试按钮，保持卡片外形不变
+    body = (
+      <div
+        role="alert"
+        className="flex min-h-[76px] flex-col items-center justify-center gap-2 px-4 py-4 text-center"
+      >
+        <p className="text-[13px] font-medium text-[var(--color-text-muted)]">
+          {translate(locale, 'eta.unavailable')}
+        </p>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="inline-flex h-7 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-3 text-[12px] font-semibold text-[var(--color-text)]"
+        >
+          {translate(locale, 'common.retry')}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className={CARD_SHELL_CLASS}>
+      {body}
+      <div className="flex items-center justify-between gap-2 border-t border-[var(--color-divider)] bg-[var(--color-surface-subtle)] px-3 py-2">
+        <span className="min-w-0 truncate text-[11.5px] text-[var(--color-text-muted)] tabular-nums">
+          {updatedText}
+        </span>
+        <button
+          type="button"
+          aria-pressed={favoriteActive}
+          aria-label={favoriteLabel}
+          title={favoriteLabel}
+          onClick={onToggleFavorite}
+          className={`inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[12px] font-semibold transition-colors ${
+            favoriteActive
+              ? 'border-[#FCD34D] bg-[#FEF3C7] text-[#B45309] dark:border-[#5B4416] dark:bg-[#3A2C12] dark:text-[#F4C469]'
+              : 'border-black/[0.08] bg-[var(--color-surface)] text-[var(--color-text)] dark:border-white/10'
+          }`}
+        >
+          <StarIcon filled={favoriteActive} className="h-3.5 w-3.5 shrink-0" />
+          {translate(locale, favoriteActive ? 'eta.favorited' : 'eta.favoriteStop')}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export interface RouteDetailTarget {
   id: string;
@@ -305,11 +483,11 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
   const headerFavoriteActive =
     headerFavoriteId !== null && favorites.some((item) => item.id === headerFavoriteId);
 
-  const header = (titleId: string) =>
+  const header = (titleId: string, closeButton: ReactNode) =>
     activeRoute ? (
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 pt-1">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <RouteBadge
               operator={activeRoute.operator}
               mode={activeRoute.mode}
@@ -322,11 +500,12 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
               {translate(locale, 'eta.towards')} {pickLocalized(activeRoute.dest, locale) || '—'}
             </h2>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-2">
             {headerFavoriteId && headerStopId ? (
               <FavoriteStarButton
                 active={headerFavoriteActive}
-                className="h-9 w-9 border border-black/[0.06] bg-[var(--color-surface)] dark:border-white/10"
+                size="sm"
+                className="border border-black/[0.06] bg-[var(--color-surface)] dark:border-white/10"
                 label={translate(
                   locale,
                   headerFavoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
@@ -345,10 +524,11 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
               aria-label={translate(locale, 'common.refresh')}
               title={translate(locale, 'common.refresh')}
               onClick={() => refreshVisible(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-black/[0.06] bg-[var(--color-surface)] text-[var(--color-text)] dark:border-white/10"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-[var(--color-surface)] text-[var(--color-text)] dark:border-white/10"
             >
               <RefreshIcon className="h-4 w-4" />
             </button>
+            {closeButton}
           </div>
         </div>
         <p className="flex items-center gap-1.5 text-[13px] text-[var(--color-text-muted)]">
@@ -551,47 +731,25 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                 </div>
                 {expanded ? (
                   <div className="py-2 pr-2 pl-7">
-                    <div className="flex items-start gap-1">
-                      {eta === undefined || eta === 'loading' ? (
-                        <div
-                          role="status"
-                          aria-label={translate(locale, 'status.loading')}
-                          className="min-w-0 flex-1 rounded-[24px] border border-black/[0.03] bg-[var(--color-surface)] px-4 py-5"
-                        >
-                          <div className="h-4 w-24 animate-pulse rounded bg-[var(--color-divider)]" />
-                        </div>
-                      ) : (
-                        <EtaDisplay
-                          result={limitEtaTrips(
-                            localizeMtrEtaResult(
-                              eta,
-                              activeRoute.operator,
-                              mtrLookup,
-                              locale,
-                            ),
-                          )}
-                          locale={locale}
-                          showHeader={false}
-                          pollIntervalSec={45}
-                          className="min-w-0 flex-1"
-                        />
-                      )}
-                      <FavoriteStarButton
-                        active={favoriteActive}
-                        className="h-9 w-9"
-                        label={translate(
-                          locale,
-                          favoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
-                        )}
-                        onToggle={() => {
-                          if (favoriteActive) {
-                            removeFavorite(favoriteId);
-                          } else {
-                            addFavorite(createRouteStopFavorite(activeRoute, stopRef));
-                          }
-                        }}
-                      />
-                    </div>
+                    <StopEtaCard
+                      eta={
+                        eta === undefined || eta === 'loading'
+                          ? eta
+                          : limitEtaTrips(
+                              localizeMtrEtaResult(eta, activeRoute.operator, mtrLookup, locale),
+                            )
+                      }
+                      locale={locale}
+                      favoriteActive={favoriteActive}
+                      onToggleFavorite={() => {
+                        if (favoriteActive) {
+                          removeFavorite(favoriteId);
+                        } else {
+                          addFavorite(createRouteStopFavorite(activeRoute, stopRef));
+                        }
+                      }}
+                      onRetry={() => void loadStopEta(stopRef, activeRoute, true)}
+                    />
                   </div>
                 ) : null}
               </li>
