@@ -7,6 +7,10 @@ const VALID_OPERATORS: readonly string[] = OPERATOR_CODES;
 const VALID_MODES: readonly string[] = ['bus', 'minibus', 'mtr', 'lrt'];
 const VALID_BOUNDS: readonly string[] = ['O', 'I', 'CIRCULAR', 'UP', 'DOWN', 'UNKNOWN'];
 
+export const MAX_FAVORITES_IMPORT_BYTES = 512_000;
+export const MAX_FAVORITES_IMPORT_ITEMS = 500;
+export const MAX_FAVORITE_LABEL_LENGTH = 24;
+
 function isLocalizedText(value: unknown): value is LocalizedText {
   if (!isPlainRecord(value)) return false;
   return (['zhHant', 'zhHans', 'en'] as const).every(
@@ -23,7 +27,11 @@ export function isValidFavoriteItem(value: unknown): value is FavoriteItem {
   if (!isPlainRecord(value)) return false;
   if (!isNonEmptyString(value.id)) return false;
   if (typeof value.createdAt !== 'number' || !Number.isFinite(value.createdAt)) return false;
-  if (value.label !== undefined && typeof value.label !== 'string') return false;
+  if (value.label !== undefined) {
+    if (typeof value.label !== 'string' || value.label.length > MAX_FAVORITE_LABEL_LENGTH) {
+      return false;
+    }
+  }
   if (!VALID_OPERATORS.includes(String(value.operator))) return false;
   if (!VALID_MODES.includes(String(value.mode))) return false;
   if (!isNonEmptyString(value.stopId)) return false;
@@ -91,7 +99,7 @@ export const useFavoritesStore = create<FavoritesState>()(
         set((state) => ({
           favorites: state.favorites.map((item) => {
             if (item.id !== id) return item;
-            const trimmed = label.trim();
+            const trimmed = label.trim().slice(0, MAX_FAVORITE_LABEL_LENGTH);
             if (!trimmed) {
               const next = { ...item };
               delete next.label;
@@ -125,6 +133,9 @@ export const useFavoritesStore = create<FavoritesState>()(
           2,
         ),
       importJson: (raw) => {
+        if (raw.length > MAX_FAVORITES_IMPORT_BYTES) {
+          return { ok: false, error: 'TOO_LARGE' };
+        }
         let parsed: unknown;
         try {
           parsed = JSON.parse(raw);
@@ -133,6 +144,9 @@ export const useFavoritesStore = create<FavoritesState>()(
         }
         const items = extractImportItems(parsed);
         if (!items) return { ok: false, error: 'INVALID_FORMAT' };
+        if (items.length > MAX_FAVORITES_IMPORT_ITEMS) {
+          return { ok: false, error: 'TOO_MANY_ITEMS' };
+        }
 
         const seen = new Set<string>();
         const incoming: FavoriteItem[] = [];
