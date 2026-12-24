@@ -148,24 +148,151 @@ function localizedFields(text: LocalizedText): string[] {
   return [text.zhHant, text.zhHans, text.en].map((item) => item.toLowerCase());
 }
 
-function rankRoute(route: SearchIndexRoute, compact: string, normalized: string): number | null {
-  const numberCompact = route.routeNumber.toLowerCase().replace(/\s+/g, '');
+interface PreparedNumberToken {
+  numeric: boolean;
+  numberValue: number;
+  lower: string;
+}
+
+interface PreparedNumberKey {
+  original: string;
+  tokens: PreparedNumberToken[];
+}
+
+function prepareNumberKey(value: string): PreparedNumberKey {
+  return {
+    original: value,
+    tokens: tokenize(value).map((token) => {
+      const numeric = isNumericToken(token);
+      return {
+        numeric,
+        numberValue: numeric ? Number(token) : 0,
+        lower: numeric ? token : token.toLowerCase(),
+      };
+    }),
+  };
+}
+
+/** 与 compareRouteNumbers 完全等价，但复用预分词的路线号 token，避免每次排序重复正则与分配 */
+function comparePreparedNumberKeys(a: PreparedNumberKey, b: PreparedNumberKey): number {
+  const left = a.tokens;
+  const right = b.tokens;
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const x = left[index];
+    const y = right[index];
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    if (x.numeric && y.numeric) {
+      const diff = x.numberValue - y.numberValue;
+      if (diff !== 0) return diff;
+      continue;
+    }
+    if (x.numeric !== y.numeric) return x.numeric ? -1 : 1;
+    const diff = x.lower.localeCompare(y.lower);
+    if (diff !== 0) return diff;
+  }
+  return a.original.localeCompare(b.original);
+}
+
+interface PreparedSearchRoute {
+  route: SearchIndexRoute;
+  numberCompact: string;
+  numberKey: PreparedNumberKey;
+  placeFields: readonly string[];
+  placeText: string;
+}
+
+interface PreparedSearchStop {
+  stop: SearchIndexStop;
+  fields: readonly string[];
+  nameText: string;
+}
+
+const SEARCH_FIELD_SEPARATOR = '\u0000';
+
+interface PreparedSearchIndex {
+  routes: PreparedSearchRoute[];
+  stops: PreparedSearchStop[];
+}
+
+const preparedSearchIndexCache = new WeakMap<SearchIndex, PreparedSearchIndex>();
+
+function getPreparedSearchIndex(index: SearchIndex): PreparedSearchIndex {
+  const cached = preparedSearchIndexCache.get(index);
+  if (cached) return cached;
+  const prepared: PreparedSearchIndex = {
+    routes: index.routes.map((route) => {
+      const placeFields = [...localizedFields(route.origin), ...localizedFields(route.dest)];
+      return {
+        route,
+        numberCompact: route.routeNumber.toLowerCase().replace(/\s+/g, ''),
+        numberKey: prepareNumberKey(route.routeNumber),
+        placeFields,
+        placeText: placeFields.join(SEARCH_FIELD_SEPARATOR),
+      };
+    }),
+    stops: index.stops.map((stop) => {
+      const fields = localizedFields(stop.name);
+      return {
+        stop,
+        fields,
+        nameText: fields.join(SEARCH_FIELD_SEPARATOR),
+      };
+    }),
+  };
+  // 预先把路线与站点分别按原始排序键排好；检索时只需按 rank 分桶，
+  // 避免每次输入都对数千/上万条匹配项重复 localeCompare 排序。
+  prepared.routes.sort(
+    (a, b) =>
+      comparePreparedNumberKeys(a.numberKey, b.numberKey) ||
+      a.route.id.localeCompare(b.route.id),
+  );
+  prepared.stops.sort(
+    (a, b) =>
+      a.stop.name.zhHant.localeCompare(b.stop.name.zhHant) ||
+      a.stop.id.localeCompare(b.stop.id),
+  );
+  preparedSearchIndexCache.set(index, prepared);
+  return prepared;
+}
+
+/** 首次加载 search-index 后主动预计算归一化字段；未调用时 searchTransitIndex 也会按需初始化 */
+export function prepareSearchIndex(index: SearchIndex): void {
+  getPreparedSearchIndex(index);
+}
+
+function rankPreparedRoute(
+  prepared: PreparedSearchRoute,
+  compact: string,
+  normalized: string,
+): number | null {
+  const numberCompact = prepared.numberCompact;
   if (numberCompact.length > 0) {
     if (numberCompact === compact) return 0;
     if (numberCompact.startsWith(compact)) return 1;
     if (numberCompact.includes(compact)) return 2;
   }
-  const placeFields = [...localizedFields(route.origin), ...localizedFields(route.dest)];
-  if (normalized.length > 0 && placeFields.some((field) => field.includes(normalized))) return 4;
+  if (normalized.length > 0) {
+    const matched =
+      !normalized.includes(SEARCH_FIELD_SEPARATOR) && prepared.placeText.includes(normalized)
+        ? true
+        : prepared.placeFields.some((field) => field.includes(normalized));
+    if (matched) return 4;
+  }
   return null;
 }
 
-function rankStop(stop: SearchIndexStop, normalized: string): number | null {
+function rankPreparedStop(prepared: PreparedSearchStop, normalized: string): number | null {
   if (normalized.length === 0) return null;
-  const fields = localizedFields(stop.name);
+  const fields = prepared.fields;
   if (fields.some((field) => field === normalized)) return 0;
   if (fields.some((field) => field.startsWith(normalized))) return 1;
-  if (fields.some((field) => field.includes(normalized))) return 2;
+  const included =
+    !normalized.includes(SEARCH_FIELD_SEPARATOR) && prepared.nameText.includes(normalized)
+      ? true
+      : fields.some((field) => field.includes(normalized));
+  if (included) return 2;
   return null;
 }
 
@@ -173,6 +300,7 @@ function rankStop(stop: SearchIndexStop, normalized: string): number | null {
  * 在轻量 search-index 中检索。
  * 排序优先级：路线号精确 > 路线号前缀 > 路线号子串 > 站名 > 起讫点；
  * 每类结果按 limit 截断，totalMatches 为截断前总数。
+ * 首次使用某个 index 引用时一次性预计算小写归一化字段与路线号分词，后续检索直接复用。
  */
 export function searchTransitIndex(
   index: SearchIndex,
@@ -184,37 +312,44 @@ export function searchTransitIndex(
   const compact = compactQuery(query);
   if (!normalized) return { routes: [], stops: [], totalMatches: 0 };
 
+  const prepared = getPreparedSearchIndex(index);
   const safeLimit = Math.max(0, Math.floor(limit));
-  const routeMatches: Array<{ route: SearchIndexRoute; rank: number }> = [];
-  for (const route of index.routes) {
-    if (!matchesModeFilter(route.mode, modeFilter)) continue;
-    const rank = rankRoute(route, compact, normalized);
-    if (rank !== null) routeMatches.push({ route, rank });
+  const exactRoutes: SearchIndexRoute[] = [];
+  const prefixRoutes: SearchIndexRoute[] = [];
+  const substringRoutes: SearchIndexRoute[] = [];
+  const placeRoutes: SearchIndexRoute[] = [];
+  let routeMatchCount = 0;
+  for (const preparedRoute of prepared.routes) {
+    if (!matchesModeFilter(preparedRoute.route.mode, modeFilter)) continue;
+    const rank = rankPreparedRoute(preparedRoute, compact, normalized);
+    if (rank === null) continue;
+    routeMatchCount += 1;
+    if (rank === 0) exactRoutes.push(preparedRoute.route);
+    else if (rank === 1) prefixRoutes.push(preparedRoute.route);
+    else if (rank === 2) substringRoutes.push(preparedRoute.route);
+    else placeRoutes.push(preparedRoute.route);
   }
-  routeMatches.sort(
-    (a, b) =>
-      a.rank - b.rank ||
-      compareRouteNumbers(a.route.routeNumber, b.route.routeNumber) ||
-      a.route.id.localeCompare(b.route.id),
-  );
+  const routeMatches = [...exactRoutes, ...prefixRoutes, ...substringRoutes, ...placeRoutes];
 
-  const stopMatches: Array<{ stop: SearchIndexStop; rank: number }> = [];
-  for (const stop of index.stops) {
-    if (!matchesModeFilter(stop.mode, modeFilter)) continue;
-    const rank = rankStop(stop, normalized);
-    if (rank !== null) stopMatches.push({ stop, rank });
+  const exactStops: SearchIndexStop[] = [];
+  const prefixStops: SearchIndexStop[] = [];
+  const substringStops: SearchIndexStop[] = [];
+  let stopMatchCount = 0;
+  for (const preparedStop of prepared.stops) {
+    if (!matchesModeFilter(preparedStop.stop.mode, modeFilter)) continue;
+    const rank = rankPreparedStop(preparedStop, normalized);
+    if (rank === null) continue;
+    stopMatchCount += 1;
+    if (rank === 0) exactStops.push(preparedStop.stop);
+    else if (rank === 1) prefixStops.push(preparedStop.stop);
+    else substringStops.push(preparedStop.stop);
   }
-  stopMatches.sort(
-    (a, b) =>
-      a.rank - b.rank ||
-      a.stop.name.zhHant.localeCompare(b.stop.name.zhHant) ||
-      a.stop.id.localeCompare(b.stop.id),
-  );
+  const stopMatches = [...exactStops, ...prefixStops, ...substringStops];
 
   return {
-    routes: routeMatches.slice(0, safeLimit).map((entry) => entry.route),
-    stops: stopMatches.slice(0, safeLimit).map((entry) => entry.stop),
-    totalMatches: routeMatches.length + stopMatches.length,
+    routes: routeMatches.slice(0, safeLimit),
+    stops: stopMatches.slice(0, safeLimit),
+    totalMatches: routeMatchCount + stopMatchCount,
   };
 }
 

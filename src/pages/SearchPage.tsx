@@ -7,7 +7,7 @@ import { RouteDetailSheet, type RouteDetailTarget } from '../components/RouteDet
 import { StopDetailSheet } from '../components/StopDetailSheet';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../components/StatusViews';
 import { loadManifest, loadSearchIndex, type SearchIndex } from '../data/loader';
-import { searchTransitIndex, stopRefFromSearchStop, type StopRef } from '../data/query';
+import { prepareSearchIndex, searchTransitIndex, stopRefFromSearchStop, type StopRef } from '../data/query';
 import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
 import { useFilterStore } from '../stores/filterStore';
 import { useLocaleStore } from '../stores/localeStore';
@@ -44,6 +44,7 @@ export function SearchPage() {
     Promise.all([loadManifest(), loadSearchIndex()])
       .then(([nextManifest, nextIndex]) => {
         if (cancelled) return;
+        prepareSearchIndex(nextIndex);
         setManifest(nextManifest);
         setIndex(nextIndex);
         setLoadState('ready');
