@@ -331,6 +331,7 @@ describe('routeToEtaQuery 安全构造', () => {
       operator: 'LRT',
       stationId: '920',
       routeNo: '505',
+      expectedDest: '終點',
     });
 
     const busStop = makeStop('MTR_BUS', '506-D010');
@@ -418,6 +419,115 @@ describe('收藏项构造与收藏 → EtaQuery', () => {
     expect(ref.rawStopId).toBe('S1');
     expect(rawStopIdFromGlobalId('MTR:TSW', 'MTR')).toBe('TSW');
     expect(rawStopIdFromGlobalId('TSW', 'MTR')).toBe('TSW');
+  });
+
+  it('MTR 支线变体按同向兄弟路线推导 destCodes（TKL 寶琳/康城隔离用例）', () => {
+    const tko = makeStop('MTR', 'TKO', { stationCode: 'TKO' });
+    const lhp = makeStop('MTR', 'LHP', { stationCode: 'LHP' });
+    const poa = makeStop('MTR', 'POA', { stationCode: 'POA' });
+    const tik = makeStop('MTR', 'TIK', { stationCode: 'TIK' });
+    const nop = makeStop('MTR', 'NOP', { stationCode: 'NOP' });
+    const base = { operator: 'MTR' as const, mode: 'mtr' as const, routeNumber: 'TKL' };
+    const dt = makeRoute({
+      ...base,
+      id: 'MTR:TKL:DOWN:DT',
+      bound: 'DOWN',
+      serviceType: 'DT',
+      origin: text('寶琳'),
+      dest: text('北角'),
+      stopIds: [poa.id, tko.id, tik.id, nop.id],
+    });
+    const tksDown = makeRoute({
+      ...base,
+      id: 'MTR:TKL:DOWN:TKS-DT',
+      bound: 'DOWN',
+      serviceType: 'TKS-DT',
+      origin: text('康城'),
+      dest: text('調景嶺'),
+      stopIds: [lhp.id, tko.id, tik.id],
+    });
+    const ut = makeRoute({
+      ...base,
+      id: 'MTR:TKL:UP:UT',
+      bound: 'UP',
+      serviceType: 'UT',
+      origin: text('北角'),
+      dest: text('寶琳'),
+      stopIds: [nop.id, tik.id, tko.id, poa.id],
+    });
+    const tksUp = makeRoute({
+      ...base,
+      id: 'MTR:TKL:UP:TKS-UT',
+      bound: 'UP',
+      serviceType: 'TKS-UT',
+      origin: text('調景嶺'),
+      dest: text('康城'),
+      stopIds: [tik.id, tko.id, lhp.id],
+    });
+    const all = [dt, tksDown, ut, tksUp];
+    expect(routeToEtaQuery(dt, tko, all)).toEqual({
+      operator: 'MTR',
+      line: 'TKL',
+      sta: 'TKO',
+      direction: 'DOWN',
+      destCodes: ['NOP'],
+    });
+    expect(routeToEtaQuery(tksDown, tko, all)).toEqual({
+      operator: 'MTR',
+      line: 'TKL',
+      sta: 'TKO',
+      direction: 'DOWN',
+      destCodes: ['TIK', 'NOP'],
+    });
+    expect(routeToEtaQuery(ut, tko, all)).toEqual({
+      operator: 'MTR',
+      line: 'TKL',
+      sta: 'TKO',
+      direction: 'UP',
+      destCodes: ['POA'],
+    });
+    expect(routeToEtaQuery(tksUp, tko, all)).toEqual({
+      operator: 'MTR',
+      line: 'TKL',
+      sta: 'TKO',
+      direction: 'UP',
+      destCodes: ['LHP'],
+    });
+    // 无路线列表上下文时不过滤（保持兼容）
+    expect(routeToEtaQuery(ut, tko)).toEqual({
+      operator: 'MTR',
+      line: 'TKL',
+      sta: 'TKO',
+      direction: 'UP',
+    });
+
+    const fav: FavoriteRouteStop = {
+      id: 'route_stop:MTR:TKL:UP:TKS-UT@MTR:TKO',
+      kind: 'route_stop',
+      createdAt: 1,
+      operator: 'MTR',
+      mode: 'mtr',
+      routeId: 'MTR:TKL:UP:TKS-UT',
+      routeNumber: 'TKL',
+      stopId: 'MTR:TKO',
+      serviceType: 'TKS-UT',
+      bound: 'UP',
+      dest: text('康城'),
+      stopName: text('將軍澳'),
+    };
+    expect(favoriteToEtaQuery(fav, all)).toEqual({
+      operator: 'MTR',
+      line: 'TKL',
+      sta: 'TKO',
+      direction: 'UP',
+      destCodes: ['LHP'],
+    });
+    expect(favoriteToEtaQuery(fav)).toEqual({
+      operator: 'MTR',
+      line: 'TKL',
+      sta: 'TKO',
+      direction: 'UP',
+    });
   });
 
   it('favoriteToEtaQuery 为常见运营商还原查询，GMB 需路线站序', () => {
