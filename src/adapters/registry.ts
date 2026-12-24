@@ -5,6 +5,7 @@
  */
 import type { EtaFetchResult } from '../types/transit';
 import { getOrFetchEta } from './core/cache';
+import { createErrorResult } from './core/http';
 import type { CtbDirection, CtbEtaParams } from './ctb';
 import { fetchCtbEta } from './ctb';
 import { fetchGmbEta, type GmbEtaParams } from './gmb';
@@ -25,8 +26,8 @@ export type EtaQuery =
     }
   | { operator: 'CTB'; stopId: string; route: string; direction: CtbDirection }
   | { operator: 'NLB'; routeId: string; stopId: string }
-  | { operator: 'MTR'; line: string; sta: string; direction: MtrDirection }
-  | { operator: 'LRT'; stationId: string; routeNo?: string }
+  | { operator: 'MTR'; line: string; sta: string; direction: MtrDirection; destCodes?: string[] }
+  | { operator: 'LRT'; stationId: string; routeNo?: string; expectedDest?: string }
   | { operator: 'MTR_BUS'; routeName: string; stopId: string }
   | { operator: 'GMB'; routeId: string; routeSeq: string; stopSeq: string };
 
@@ -52,9 +53,9 @@ export function buildEtaCacheKey(query: EtaQuery): string {
     case 'NLB':
       return `NLB|${query.routeId}|${query.stopId}`;
     case 'MTR':
-      return `MTR|${query.line}|${query.sta}|${query.direction}`;
+      return `MTR|${query.line}|${query.sta}|${query.direction}|${query.destCodes && query.destCodes.length > 0 ? query.destCodes.join(',') : '*'}`;
     case 'LRT':
-      return `LRT|${query.stationId}|${query.routeNo ?? '*'}`;
+      return `LRT|${query.stationId}|${query.routeNo ?? '*'}|${query.expectedDest ?? '*'}`;
     case 'MTR_BUS':
       return `MTR_BUS|${query.routeName}|${query.stopId}`;
     case 'GMB':
@@ -92,13 +93,19 @@ async function executeEtaQuery(query: EtaQuery, nowMs?: number): Promise<EtaFetc
       return fetchNlbEta(params, options);
     }
     case 'MTR': {
-      const params: MtrEtaParams = { line: query.line, sta: query.sta, direction: query.direction };
+      const params: MtrEtaParams = {
+        line: query.line,
+        sta: query.sta,
+        direction: query.direction,
+        ...(query.destCodes && query.destCodes.length > 0 ? { destCodes: query.destCodes } : {}),
+      };
       return fetchMtrEta(params, options);
     }
     case 'LRT': {
       const params: LrtEtaParams = {
         stationId: query.stationId,
         ...(query.routeNo ? { routeNo: query.routeNo } : {}),
+        ...(query.expectedDest ? { expectedDest: query.expectedDest } : {}),
       };
       return fetchLrtEta(params, options);
     }
@@ -124,9 +131,19 @@ async function executeEtaQuery(query: EtaQuery, nowMs?: number): Promise<EtaFetc
  * 永远 resolve 为 EtaFetchResult（错误映射为 status），不向调用方抛异常。
  */
 export function fetchEta(query: EtaQuery, options: FetchEtaOptions = {}): Promise<EtaFetchResult> {
-  const key = buildEtaCacheKey(query);
-  return getOrFetchEta(key, () => executeEtaQuery(query, options.nowMs), {
-    ...(options.bypassCache !== undefined ? { bypassCache: options.bypassCache } : {}),
-    ...(options.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
-  });
+  try {
+    const key = buildEtaCacheKey(query);
+    return getOrFetchEta(key, () => executeEtaQuery(query, options.nowMs), {
+      ...(options.bypassCache !== undefined ? { bypassCache: options.bypassCache } : {}),
+      ...(options.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
+    }).catch((error: unknown) => {
+      const message = error instanceof Error && error.message ? error.message : 'ETA 请求异常';
+      return createErrorResult('error', 'client', message, options.nowMs ?? Date.now());
+    });
+  } catch (error) {
+    const message = error instanceof Error && error.message ? error.message : 'ETA 查询构造异常';
+    return Promise.resolve(
+      createErrorResult('error', 'client', message, options.nowMs ?? Date.now()),
+    );
+  }
 }
