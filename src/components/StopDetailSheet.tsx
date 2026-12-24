@@ -122,12 +122,22 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
       });
       return Promise.all(
         list.map(async (route) => {
-          const query = routeToEtaQuery(route, queryTarget);
-          const result = query
-            ? await fetchEta(query, { bypassCache })
-            : createErrorResult('error', 'client', '', Date.now());
-          if (requestRef.current !== requestId) return;
-          setEtaState((previous) => ({ ...previous, [route.id]: result }));
+          try {
+            const query = routeToEtaQuery(route, queryTarget, list);
+            const result = query
+              ? await fetchEta(query, { bypassCache })
+              : createErrorResult('error', 'client', '', Date.now());
+            if (requestRef.current !== requestId) return;
+            setEtaState((previous) => ({ ...previous, [route.id]: result }));
+          } catch (error) {
+            if (requestRef.current !== requestId) return;
+            const message =
+              error instanceof Error && error.message ? error.message : 'ETA 请求异常';
+            setEtaState((previous) => ({
+              ...previous,
+              [route.id]: createErrorResult('error', 'client', message, Date.now()),
+            }));
+          }
         }),
       ).then(() => undefined);
     },
@@ -138,12 +148,34 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
     async (route: NormalizedRoute): Promise<void> => {
       const requestId = requestRef.current;
       setEtaState((previous) => ({ ...previous, [route.id]: 'loading' }));
-      const query = routeToEtaQuery(route, queryTarget);
-      const result = query
-        ? await fetchEta(query, { bypassCache: true })
-        : createErrorResult('error', 'client', '', Date.now());
-      if (requestRef.current !== requestId) return;
-      setEtaState((previous) => ({ ...previous, [route.id]: result }));
+      try {
+        const query = routeToEtaQuery(route, queryTarget, routesRef.current);
+        const result = query
+          ? await fetchEta(query, { bypassCache: true })
+          : createErrorResult('error', 'client', '', Date.now());
+        if (requestRef.current !== requestId) return;
+        setEtaState((previous) => ({ ...previous, [route.id]: result }));
+      } catch (error) {
+        if (requestRef.current !== requestId) return;
+        const message =
+          error instanceof Error && error.message ? error.message : 'ETA 请求异常';
+        setEtaState((previous) => ({
+          ...previous,
+          [route.id]: createErrorResult('error', 'client', message, Date.now()),
+        }));
+      } finally {
+        // 保证无论成功/失败/过期都能退出 loading（失败态已写入 error，可点击重试）
+        if (requestRef.current === requestId) {
+          setEtaState((previous) =>
+            previous[route.id] === 'loading'
+              ? {
+                  ...previous,
+                  [route.id]: createErrorResult('error', 'client', 'ETA 请求已中断', Date.now()),
+                }
+              : previous,
+          );
+        }
+      }
     },
     [queryTarget],
   );
