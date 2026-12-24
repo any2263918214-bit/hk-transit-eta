@@ -203,6 +203,52 @@ describe('searchTransitIndex 检索与排序优先级', () => {
     expect(truncated.totalMatches).toBe(4);
   });
 
+  it('统一 bus 筛选同时返回巴士与专线小巴路线/站点，mtr 不混入小巴', () => {
+    const mixedIndex: SearchIndex = {
+      schemaVersion: 1,
+      builtAt: '2026-12-23T00:00:00.000Z',
+      routes: [
+        ...index.routes,
+        makeIndexRoute({
+          id: 'GMB:101M:I:1',
+          routeNumber: '101M',
+          operator: 'GMB',
+          mode: 'minibus',
+          bound: 'I',
+          origin: text('荃灣', '荃湾', 'Tsuen Wan'),
+          dest: text('將軍澳', '将军澳', 'Tseung Kwan O'),
+        }),
+      ],
+      stops: [
+        ...index.stops,
+        {
+          id: 'GMB:S1',
+          operator: 'GMB',
+          mode: 'minibus',
+          name: text('荃灣小巴站', '荃湾小巴站', 'Tsuen Wan Minibus Stop'),
+        },
+      ],
+    };
+
+    const busRoutes = searchTransitIndex(mixedIndex, '1', 'bus', 30);
+    expect(busRoutes.routes.map((route) => route.routeNumber)).toEqual([
+      '1',
+      '10',
+      '101',
+      '101M',
+      '21',
+    ]);
+    expect(busRoutes.routes.some((route) => route.mode === 'bus')).toBe(true);
+    expect(busRoutes.routes.some((route) => route.mode === 'minibus')).toBe(true);
+
+    const busStops = searchTransitIndex(mixedIndex, '荃灣', 'bus', 30);
+    expect(busStops.stops.map((stop) => stop.mode).sort()).toEqual(['bus', 'minibus']);
+    expect(busStops.routes.map((route) => route.id)).toEqual(['GMB:101M:I:1']);
+
+    const mtrRoutes = searchTransitIndex(mixedIndex, '1', 'mtr', 30);
+    expect(mtrRoutes.routes.every((route) => route.mode === 'mtr')).toBe(true);
+  });
+
   it('空查询返回空结果', () => {
     expect(searchTransitIndex(index, '   ', 'all', 30)).toEqual({
       routes: [],
