@@ -6,6 +6,7 @@
  * - 静态路线/站点/收藏 → EtaQuery 的安全构造（参数缺失返回 null）
  * 本文件不包含任何虚假数据与网络请求。
  */
+import { normalizeDestinationLabel } from '../adapters/core/parse';
 import type { EtaQuery } from '../adapters/registry';
 import type {
   FavoriteRouteStop,
@@ -261,11 +262,57 @@ export function stopRefFromFavorite(favorite: FavoriteStop | FavoriteRouteStop):
   };
 }
 
+function expectedDestFromLocalized(dest: LocalizedText | undefined): string | undefined {
+  const normalized =
+    normalizeDestinationLabel(dest?.zhHant) || normalizeDestinationLabel(dest?.en);
+  return normalized || undefined;
+}
+
+/**
+ * 推导 MTR 支线变体的允许终点站码（大写）。
+ * 仅当同线同方向存在多个变体（如 EAL 羅湖/落馬洲、TKL 寶琳/康城）时生效：
+ * - 主线（无同向兄弟变体）返回 undefined，不过滤短途/特别班次
+ * - 若本路线终点站也是兄弟变体的停靠站（即兄弟线路越过本终点继续行驶），
+ *   兄弟终点码一并放行（例：TKL DOWN 康城变体终点 TIK，北角方向 NOP 班次同可用）
+ */
+export function deriveMtrDestCodes(
+  route: NormalizedRoute,
+  allRoutes?: readonly NormalizedRoute[],
+): string[] | undefined {
+  if (route.operator !== 'MTR' || !allRoutes) return undefined;
+  const lastStopId = route.stopIds[route.stopIds.length - 1];
+  if (!lastStopId) return undefined;
+  const terminalCode = rawStopIdFromGlobalId(lastStopId, 'MTR').trim().toUpperCase();
+  if (!terminalCode) return undefined;
+  const siblings = allRoutes.filter(
+    (item) =>
+      item.operator === 'MTR' &&
+      item.routeNumber === route.routeNumber &&
+      item.bound === route.bound &&
+      item.id !== route.id,
+  );
+  if (siblings.length === 0) return undefined;
+  const codes = new Set<string>([terminalCode]);
+  for (const sibling of siblings) {
+    if (!sibling.stopIds.includes(lastStopId)) continue;
+    const siblingLast = sibling.stopIds[sibling.stopIds.length - 1];
+    if (!siblingLast) continue;
+    const siblingCode = rawStopIdFromGlobalId(siblingLast, 'MTR').trim().toUpperCase();
+    if (siblingCode) codes.add(siblingCode);
+  }
+  return [...codes];
+}
+
 /**
  * 根据静态路线与站点构造统一 EtaQuery。
  * 任何运营商必填参数缺失、方向无法判定或站点不属于该路线时返回 null（不发非法请求）。
+ * 可传入同运营者路线列表（用于推导 MTR 支线终点码并隔离同向变体）。
  */
-export function routeToEtaQuery(route: NormalizedRoute, stop: RouteStopRef): EtaQuery | null {
+export function routeToEtaQuery(
+  route: NormalizedRoute,
+  stop: RouteStopRef,
+  allRoutes?: readonly NormalizedRoute[],
+): EtaQuery | null {
   if (route.operator !== stop.operator) return null;
   if (!route.stopIds.includes(stop.id)) return null;
   const rawStopId = stop.rawStopId.trim();
@@ -300,10 +347,24 @@ export function routeToEtaQuery(route: NormalizedRoute, stop: RouteStopRef): Eta
       const sta = (stop.stationCode ?? rawStopId).trim();
       if (!line || !sta) return null;
       if (route.bound !== 'UP' && route.bound !== 'DOWN') return null;
-      return { operator: 'MTR', line, sta, direction: route.bound };
+      const destCodes = deriveMtrDestCodes(route, allRoutes);
+      return {
+        operator: 'MTR',
+        line,
+        sta,
+        direction: route.bound,
+        ...(destCodes ? { destCodes } : {}),
+      };
     }
-    case 'LRT':
-      return { operator: 'LRT', stationId: rawStopId, routeNo: routeNumber };
+    case 'LRT': {
+      const expectedDest = expectedDestFromLocalized(route.dest);
+      return {
+        operator: 'LRT',
+        stationId: rawStopId,
+        routeNo: routeNumber,
+        ...(expectedDest ? { expectedDest } : {}),
+      };
+    }
     case 'MTR_BUS':
       return { operator: 'MTR_BUS', routeName: routeNumber, stopId: rawStopId };
     case 'GMB': {
@@ -326,7 +387,7 @@ export function routeToEtaQuery(route: NormalizedRoute, stop: RouteStopRef): Eta
 
 /**
  * 收藏的 route_stop → EtaQuery。
- * GMB 需要路线站序才能推导 stopSeq，因此可传入该运营商的路线列表（仅 GMB 使用）。
+ * GMB 需要路线站序才能推导 stopSeq、MTR 支线需要终点码推导 destCodes，因此可传入对应运营商路线列表。
  */
 export function favoriteToEtaQuery(
   favorite: FavoriteRouteStop,
@@ -361,10 +422,25 @@ export function favoriteToEtaQuery(
     }
     case 'MTR': {
       if (favorite.bound !== 'UP' && favorite.bound !== 'DOWN') return null;
-      return { operator: 'MTR', line: routeNumber, sta: rawStopId, direction: favorite.bound };
+      const route = routes?.find((item) => item.id === favorite.routeId);
+      const destCodes = route ? deriveMtrDestCodes(route, routes) : undefined;
+      return {
+        operator: 'MTR',
+        line: routeNumber,
+        sta: rawStopId,
+        direction: favorite.bound,
+        ...(destCodes ? { destCodes } : {}),
+      };
     }
-    case 'LRT':
-      return { operator: 'LRT', stationId: rawStopId, routeNo: routeNumber };
+    case 'LRT': {
+      const expectedDest = expectedDestFromLocalized(favorite.dest);
+      return {
+        operator: 'LRT',
+        stationId: rawStopId,
+        routeNo: routeNumber,
+        ...(expectedDest ? { expectedDest } : {}),
+      };
+    }
     case 'MTR_BUS':
       return { operator: 'MTR_BUS', routeName: routeNumber, stopId: rawStopId };
     case 'GMB': {
