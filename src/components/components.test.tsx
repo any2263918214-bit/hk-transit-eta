@@ -10,6 +10,8 @@ import { ModeBadge } from './ModeBadge';
 import { ModeFilterPills } from './ModeFilterPills';
 import { ModeSegmentedControl } from './ModeSegmentedControl';
 import { RouteBadge } from './RouteBadge';
+import { StopEtaCard } from './RouteDetailSheet';
+import { etaCardColumnsClass } from '../utils/routeDetail';
 import { TransitArrivalRow, type ArrivalEtaEntry } from './TransitArrivalRow';
 import {
   EmptyState,
@@ -332,6 +334,174 @@ describe('BottomSheet', () => {
     expect(open).toContain('路線站序');
     expect(open).toContain('內容');
     expect(open).toContain('aria-label="關閉"');
+  });
+
+  it('自定义 header 时关闭按钮交由调用方内联渲染，不再绝对定位压在右上角', () => {
+    const html = renderToStaticMarkup(
+      <BottomSheet
+        open
+        onClose={() => undefined}
+        title="路線站序"
+        locale="zh-HK"
+        header={(titleId, closeButton) => (
+          <div>
+            <h2 id={titleId}>往 石籬</h2>
+            {closeButton}
+          </div>
+        )}
+      >
+        <p>內容</p>
+      </BottomSheet>,
+    );
+    expect(html).toContain('aria-label="關閉"');
+    expect(html).toContain('h-9 w-9');
+    expect(html).not.toContain('absolute -top-1 -right-1');
+  });
+});
+
+describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收藏）', () => {
+  const noop = () => undefined;
+  const threeTrips = result({
+    fetchedAt: NOW,
+    items: [
+      prediction(),
+      prediction({
+        seq: 2,
+        minutesLeft: 20,
+        etaTimestamp: '2026-12-23T22:20:00+08:00',
+        isScheduled: true,
+      }),
+      prediction({ seq: 3, minutesLeft: 35, etaTimestamp: '2026-12-23T22:35:00+08:00' }),
+    ],
+  });
+
+  it('列数按实际班次动态等分：1 → 1 列、2 → 2 列、3 → 3 列', () => {
+    expect(etaCardColumnsClass(0)).toBe('grid-cols-1');
+    expect(etaCardColumnsClass(1)).toBe('grid-cols-1');
+    expect(etaCardColumnsClass(2)).toBe('grid-cols-2');
+    expect(etaCardColumnsClass(3)).toBe('grid-cols-3');
+    expect(etaCardColumnsClass(5)).toBe('grid-cols-3');
+  });
+
+  it('3 班：grid-cols-3 + 细竖线分隔 + 首班唯一绿点 + 时刻/徽章 + 大号皇家蓝 + 底栏', () => {
+    const html = renderToStaticMarkup(
+      <StopEtaCard eta={threeTrips} locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />,
+    );
+    expect(html).toContain('rounded-[20px]');
+    expect(html).toContain('grid-cols-3');
+    expect(html).toContain('divide-x divide-[var(--color-divider)]');
+    expect(html).toContain('22:05');
+    expect(html).toContain('22:20');
+    expect(html).toContain('22:35');
+    expect((html.match(/bg-\[#10B981\]/g) ?? []).length).toBe(1);
+    expect(html).toContain('實時');
+    expect(html).toContain('計劃');
+    expect(html).toContain('bg-[#DCFCE7]');
+    expect(html).toContain('text-[26px]');
+    expect((html.match(/text-\[var\(--color-eta-primary\)\]/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    expect(html).toContain('更新 22:00 · 45秒自動更新');
+    expect(html).toContain('收藏此站');
+    expect(html).toContain('aria-pressed="false"');
+    // 底栏为统一卡片底栏；不再出现旧的独立收藏列/旧脚注文案
+    expect(html).toContain('border-t border-[var(--color-divider)]');
+    expect(html).not.toContain('最後更新 22:00');
+  });
+
+  it('2 班 / 1 班 边界：列数随之收缩，空班次不补造', () => {
+    const two = renderToStaticMarkup(
+      <StopEtaCard
+        eta={result({ items: [prediction(), prediction({ seq: 2, minutesLeft: 20 })] })}
+        locale="zh-HK"
+        favoriteActive={false}
+        onToggleFavorite={noop}
+        onRetry={noop}
+      />,
+    );
+    expect(two).toContain('grid-cols-2');
+    expect(two).not.toContain('grid-cols-3');
+    expect((two.match(/text-\[26px\]/g) ?? []).length).toBe(2);
+
+    const one = renderToStaticMarkup(
+      <StopEtaCard
+        eta={result({ items: [prediction()] })}
+        locale="zh-HK"
+        favoriteActive={false}
+        onToggleFavorite={noop}
+        onRetry={noop}
+      />,
+    );
+    expect(one).toContain('grid-cols-1');
+    expect((one.match(/text-\[26px\]/g) ?? []).length).toBe(1);
+  });
+
+  it('已收藏态胶囊显示「已收藏」并保留 aria-pressed / aria-label', () => {
+    const html = renderToStaticMarkup(
+      <StopEtaCard eta={threeTrips} locale="zh-HK" favoriteActive onToggleFavorite={noop} onRetry={noop} />,
+    );
+    expect(html).toContain('已收藏');
+    expect(html).not.toContain('>收藏此站<');
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('aria-label="取消收藏路線"');
+    expect(html).toContain('bg-[#FEF3C7]');
+  });
+
+  it('即将到站 / loading / empty / ended / error 状态均保持卡片外形与底栏', () => {
+    const arriving = renderToStaticMarkup(
+      <StopEtaCard
+        eta={result({ items: [prediction({ minutesLeft: 0 })] })}
+        locale="zh-HK"
+        favoriteActive={false}
+        onToggleFavorite={noop}
+        onRetry={noop}
+      />,
+    );
+    expect(arriving).toContain('即將到站');
+    expect(arriving).toContain('grid-cols-1');
+    expect(arriving).toContain('收藏此站');
+
+    const loading = renderToStaticMarkup(
+      <StopEtaCard eta="loading" locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />,
+    );
+    expect(loading).toContain('正在載入…');
+    expect(loading).toContain('更新 --:-- · 45秒自動更新');
+    expect(loading).toContain('收藏此站');
+
+    const empty = renderToStaticMarkup(
+      <StopEtaCard
+        eta={result({ status: 'empty', items: [] })}
+        locale="zh-HK"
+        favoriteActive={false}
+        onToggleFavorite={noop}
+        onRetry={noop}
+      />,
+    );
+    expect(empty).toContain('暫無班次');
+
+    const ended = renderToStaticMarkup(
+      <StopEtaCard
+        eta={result({ status: 'ended', items: [] })}
+        locale="zh-HK"
+        favoriteActive={false}
+        onToggleFavorite={noop}
+        onRetry={noop}
+      />,
+    );
+    expect(ended).toContain('今日服務已結束');
+
+    for (const status of ['error', 'timeout', 'cors_blocked'] as const) {
+      const failed = renderToStaticMarkup(
+        <StopEtaCard
+          eta={result({ status, items: [] })}
+          locale="zh-HK"
+          favoriteActive={false}
+          onToggleFavorite={noop}
+          onRetry={noop}
+        />,
+      );
+      expect(failed).toContain('暫時無法取得實時到站資料');
+      expect(failed).toContain('重試');
+      expect(failed).toContain('rounded-[20px]');
+    }
   });
 });
 
