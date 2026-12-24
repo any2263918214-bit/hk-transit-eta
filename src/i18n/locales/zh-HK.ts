@@ -136,6 +136,9 @@ export const zhHK = {
   'eta.liveBadge': '實時',
   'eta.footer': '最後更新 {time} · 每 {n} 秒自動更新',
   'eta.footerNoPoll': '最後更新 {time}',
+  'route.viewStops': '查看沿途各站',
+  'route.circular': '循環線',
+  'route.minutesShort': '{n} 分',
 
   'nearby.recentBadge': '最近',
   'nearby.stationCount': '最近的 {n} 個車站',

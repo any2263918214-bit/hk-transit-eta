@@ -32,6 +32,8 @@ export interface StopDetailSheetProps {
   stop: StopRef;
   locale: Locale;
   onClose: () => void;
+  /** 点击路线行时打开沿途各站时间轴（自动带上当前站点高亮） */
+  onOpenRoute?: (route: NormalizedRoute) => void;
 }
 
 /**
@@ -42,7 +44,7 @@ export interface StopDetailSheetProps {
  * - 打开期间每 45s 自动刷新（仅页面可见且在线时，由 usePolling 保证）
  * - 支持一键刷新全部 ETA、整站收藏与单条 route_stop 收藏
  */
-export function StopDetailSheet({ stop, locale, onClose }: StopDetailSheetProps) {
+export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDetailSheetProps) {
   const [routes, setRoutes] = useState<NormalizedRoute[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
@@ -304,16 +306,32 @@ export function StopDetailSheet({ stop, locale, onClose }: StopDetailSheetProps)
                       dest={route.dest}
                       entry={eta}
                       locale={locale}
-                      onSelect={() => setExpandedId(route.id)}
+                      onSelect={() => {
+                        if (onOpenRoute) onOpenRoute(route);
+                        else setExpandedId(expanded ? null : route.id);
+                      }}
                       trailing={
-                        <FavoriteStarButton
-                          active={favoriteActive}
-                          onToggle={() => toggleRouteFavorite(route)}
-                          label={translate(
-                            locale,
-                            favoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
-                          )}
-                        />
+                        <div className="flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            aria-label={translate(locale, 'search.tapStopForEta')}
+                            aria-expanded={expanded}
+                            onClick={() => setExpandedId(expanded ? null : route.id)}
+                            className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                          >
+                            <ChevronDownIcon
+                              className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`}
+                            />
+                          </button>
+                          <FavoriteStarButton
+                            active={favoriteActive}
+                            onToggle={() => toggleRouteFavorite(route)}
+                            label={translate(
+                              locale,
+                              favoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
+                            )}
+                          />
+                        </div>
                       }
                     />
                   )}

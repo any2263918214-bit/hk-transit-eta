@@ -136,6 +136,9 @@ export const en = {
   'eta.liveBadge': 'Live',
   'eta.footer': 'Updated {time} · auto-refresh every {n}s',
   'eta.footerNoPoll': 'Updated {time}',
+  'route.viewStops': 'View stops',
+  'route.circular': 'Circular',
+  'route.minutesShort': '{n} min',
 
   'nearby.recentBadge': 'Nearest',
   'nearby.stationCount': '{n} stops nearby',

@@ -28,6 +28,8 @@ export interface NearbyStopCardProps {
   lazyLoad: boolean;
   onRequestEta: (stop: NormalizedStop) => void;
   onOpenStop: (stop: NormalizedStop) => void;
+  /** 点击卡片内路线行时打开沿途各站时间轴 */
+  onOpenRoute?: (route: NormalizedRoute, stop: NormalizedStop) => void;
   favoriteActive: boolean;
   onToggleFavorite: () => void;
 }
@@ -68,6 +70,7 @@ export function NearbyStopCard({
   lazyLoad,
   onRequestEta,
   onOpenStop,
+  onOpenRoute,
   favoriteActive,
   onToggleFavorite,
 }: NearbyStopCardProps) {
@@ -186,7 +189,10 @@ export function NearbyStopCard({
                 dest={route.dest}
                 entry={entry}
                 locale={locale}
-                onSelect={() => onOpenStop(stop)}
+                onSelect={() => {
+                  if (onOpenRoute) onOpenRoute(route, stop);
+                  else onOpenStop(stop);
+                }}
               />
             </li>
           ))}

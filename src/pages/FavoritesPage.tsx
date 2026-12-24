@@ -14,6 +14,7 @@ import { EtaDisplay } from '../components/EtaDisplay';
 import { ArchiveIcon, ChevronRightIcon, MoreIcon, RefreshIcon } from '../components/icons';
 import { ModeBadge } from '../components/ModeBadge';
 import { RouteBadge } from '../components/RouteBadge';
+import { RouteDetailSheet, type RouteDetailTarget } from '../components/RouteDetailSheet';
 import { StopDetailSheet } from '../components/StopDetailSheet';
 import { EmptyState } from '../components/StatusViews';
 import { TransitArrivalRow, type ArrivalEtaEntry } from '../components/TransitArrivalRow';
@@ -63,6 +64,7 @@ export function FavoritesPage() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [labelDraft, setLabelDraft] = useState('');
   const [selectedStop, setSelectedStop] = useState<StopRef | null>(null);
+  const [selectedRoute, setSelectedRoute] = useState<RouteDetailTarget | null>(null);
   const [backupOpen, setBackupOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const [backupMessage, setBackupMessage] = useState<BackupMessage | null>(null);
@@ -415,6 +417,15 @@ export function FavoritesPage() {
           stop={selectedStop}
           locale={locale}
           onClose={() => setSelectedStop(null)}
+          onOpenRoute={(route) => {
+            setSelectedStop(null);
+            setSelectedRoute({
+              id: route.id,
+              operator: route.operator,
+              routeNumber: route.routeNumber,
+              highlightedStopId: selectedStop.id,
+            });
+          }}
         />
       ) : null}
 
@@ -633,7 +644,23 @@ export function FavoritesPage() {
                 >
                   {translate(locale, 'favorites.openStopEta')}
                 </button>
-              ) : null}
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedRoute({
+                      id: activeItem.routeId,
+                      operator: activeItem.operator,
+                      routeNumber: activeItem.routeNumber,
+                      highlightedStopId: activeItem.stopId,
+                    });
+                    setActiveId(null);
+                  }}
+                  className="inline-flex min-h-11 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-[13px] font-semibold text-[var(--color-text)]"
+                >
+                  {translate(locale, 'route.viewStops')}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -648,6 +675,15 @@ export function FavoritesPage() {
           </div>
         ) : null}
       </BottomSheet>
+
+      {selectedRoute ? (
+        <RouteDetailSheet
+          key={selectedRoute.id + (selectedRoute.highlightedStopId ?? '')}
+          target={selectedRoute}
+          locale={locale}
+          onClose={() => setSelectedRoute(null)}
+        />
+      ) : null}
     </section>
   );
 }

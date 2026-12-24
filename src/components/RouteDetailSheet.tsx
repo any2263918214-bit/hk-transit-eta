@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createErrorResult } from '../adapters/core/http';
 import { fetchEta } from '../adapters/registry';
 import {
@@ -10,6 +10,7 @@ import {
 } from '../data/query';
 import { loadOperatorRoutes, loadOperatorStops } from '../data/loader';
 import { loadMtrStopLookup } from '../data/mtrStops';
+import { usePolling } from '../hooks/usePolling';
 import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
 import { useFavoritesStore } from '../stores/favoritesStore';
 import type {
@@ -20,12 +21,12 @@ import type {
   OperatorCode,
 } from '../types/transit';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
-import { showOperatorLabel } from '../utils/operatorLabel';
+import { isCircularRoute, selectEtaWindowIndices } from '../utils/routeDetail';
 import { pickLocalized } from '../utils/timeFormat';
 import { BottomSheet } from './BottomSheet';
 import { EtaDisplay } from './EtaDisplay';
 import { FavoriteStarButton } from './FavoriteStarButton';
-import { ChevronDownIcon } from './icons';
+import { ChevronDownIcon, RefreshIcon, RoutePathIcon } from './icons';
 import { RouteBadge } from './RouteBadge';
 import { EmptyState, ErrorState, LoadingSkeleton } from './StatusViews';
 
@@ -35,6 +36,8 @@ export interface RouteDetailTarget {
   id: string;
   operator: OperatorCode;
   routeNumber: string;
+  /** 当前上下文站点：用于高亮、自动滚动定位与首屏 ±4 窗口 */
+  highlightedStopId?: string;
 }
 
 export interface RouteDetailSheetProps {
@@ -54,7 +57,10 @@ function fallbackStopRef(route: NormalizedRoute, stopId: string): StopRef {
 }
 
 /**
- * 路线站序抽屉：方向/变体切换 + 完整站序 + 点击任意站展开实时 ETA 与收藏。
+ * 沿途各站实时到站时间轴抽屉：
+ * - 仅当索引实际存在 >= 2 个方向/变体时渲染方向切换条
+ * - 首屏仅拉取高亮站 ±4（最多 9 站）首班 ETA，其余随滚动或点击展开按需拉取
+ * - 方向切换与关闭时递增代际 token，丢弃过期响应
  */
 export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetProps) {
   const [variants, setVariants] = useState<NormalizedRoute[] | null>(null);
@@ -65,14 +71,34 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
   const [expandedStopId, setExpandedStopId] = useState<string | null>(null);
   const [etaByStop, setEtaByStop] = useState<Record<string, EtaEntry>>({});
   const [mtrLookup, setMtrLookup] = useState<MtrStopLookup | null>(null);
+
   const generationRef = useRef(0);
+  const pendingRef = useRef<Set<string>>(new Set());
+  const loadedStopIdsRef = useRef<Set<string>>(new Set());
+  const visibleStopIdsRef = useRef<Set<string>>(new Set());
+  const etaByStopRef = useRef<Record<string, EtaEntry>>({});
+  const stopElsRef = useRef<Map<string, HTMLLIElement>>(new Map());
+  const initialLoadUntilRef = useRef(0);
 
   const favorites = useFavoritesStore((state) => state.favorites);
   const addFavorite = useFavoritesStore((state) => state.addFavorite);
   const removeFavorite = useFavoritesStore((state) => state.removeFavorite);
 
   useEffect(() => {
+    etaByStopRef.current = etaByStop;
+  }, [etaByStop]);
+
+  const resetEtaState = useCallback(() => {
+    generationRef.current += 1;
+    pendingRef.current.clear();
+    loadedStopIdsRef.current.clear();
+    visibleStopIdsRef.current.clear();
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
+    resetEtaState();
+    stopElsRef.current.clear();
     setVariants(null);
     setStopsById(null);
     setLoadError(null);
@@ -105,18 +131,18 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
       });
     return () => {
       cancelled = true;
-      generationRef.current += 1;
+      resetEtaState();
     };
-  }, [target.operator, target.routeNumber, target.id, reloadToken]);
+  }, [target.operator, target.routeNumber, target.id, reloadToken, resetEtaState]);
 
   useEffect(() => {
-    generationRef.current += 1;
+    resetEtaState();
     setExpandedStopId(null);
     setEtaByStop({});
     return () => {
-      generationRef.current += 1;
+      resetEtaState();
     };
-  }, [activeId]);
+  }, [activeId, resetEtaState]);
 
   useEffect(() => {
     let cancelled = false;
@@ -134,20 +160,113 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
 
   const activeRoute = (variants ? variants.find((route) => route.id === activeId) : null) ?? (variants ? variants[0] : null) ?? null;
 
-  const loadStopEta = async (
-    stop: StopRef,
-    route: NormalizedRoute,
-    bypassCache: boolean,
-  ): Promise<void> => {
-    const generation = generationRef.current;
-    setEtaByStop((previous) => ({ ...previous, [stop.id]: 'loading' }));
-    const query = routeToEtaQuery(route, stop);
-    const result = query
-      ? await fetchEta(query, { bypassCache })
-      : createErrorResult('error', 'client', '', Date.now());
-    if (generationRef.current !== generation) return;
-    setEtaByStop((previous) => ({ ...previous, [stop.id]: result }));
-  };
+  const loadStopEta = useCallback(
+    async (stop: StopRef, route: NormalizedRoute, bypassCache: boolean): Promise<void> => {
+      const stopId = stop.id;
+      if (pendingRef.current.has(stopId)) return;
+      const generation = generationRef.current;
+      pendingRef.current.add(stopId);
+      setEtaByStop((previous) =>
+        previous[stopId] === undefined ? { ...previous, [stopId]: 'loading' } : previous,
+      );
+      const query = routeToEtaQuery(route, stop);
+      const result = query
+        ? await fetchEta(query, { bypassCache })
+        : createErrorResult('error', 'client', '', Date.now());
+      if (generationRef.current !== generation) return;
+      pendingRef.current.delete(stopId);
+      loadedStopIdsRef.current.add(stopId);
+      setEtaByStop((previous) => ({ ...previous, [stopId]: result }));
+    },
+    [],
+  );
+
+  const stopRefFor = useCallback(
+    (route: NormalizedRoute, stopId: string): StopRef => {
+      const normalized = stopsById?.get(stopId);
+      return normalized ?? fallbackStopRef(route, stopId);
+    },
+    [stopsById],
+  );
+
+  const highlightedIndex = useMemo(() => {
+    if (!activeRoute || !target.highlightedStopId) return null;
+    const index = activeRoute.stopIds.indexOf(target.highlightedStopId);
+    return index >= 0 ? index : null;
+  }, [activeRoute, target.highlightedStopId]);
+
+  const windowIndices = useMemo(
+    () => selectEtaWindowIndices(activeRoute?.stopIds.length ?? 0, highlightedIndex),
+    [activeRoute, highlightedIndex],
+  );
+
+  // 首屏仅自动拉取高亮站 ±4（最多 9 站）的首班 ETA
+  useEffect(() => {
+    if (!activeRoute || !stopsById || windowIndices.length === 0) return;
+    for (const index of windowIndices) {
+      const stopId = activeRoute.stopIds[index];
+      if (!stopId) continue;
+      void loadStopEta(stopRefFor(activeRoute, stopId), activeRoute, false);
+    }
+  }, [activeRoute, stopsById, windowIndices, loadStopEta, stopRefFor]);
+
+  // 打开抽屉后自动滚动到高亮站
+  useEffect(() => {
+    if (!activeRoute || highlightedIndex === null || !target.highlightedStopId) return;
+    const stopId = target.highlightedStopId;
+    const frame = requestAnimationFrame(() => {
+      stopElsRef.current.get(stopId)?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeRoute, highlightedIndex, target.highlightedStopId]);
+
+  // 其余站随滚动可见按需拉取，并记录当前可见站供轮询/手动刷新使用
+  useEffect(() => {
+    if (!activeRoute || !stopsById || typeof IntersectionObserver === 'undefined') return;
+    const route = activeRoute;
+    // 首屏只由 ±4 窗口发起请求；观察器初始可见批次不额外发包，避免超过 ~9 个请求
+    initialLoadUntilRef.current = Date.now() + 500;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const stopId = entry.target.getAttribute('data-stop-id');
+          if (!stopId) continue;
+          if (entry.isIntersecting) visibleStopIdsRef.current.add(stopId);
+          else visibleStopIdsRef.current.delete(stopId);
+          if (!entry.isIntersecting) continue;
+          if (Date.now() < initialLoadUntilRef.current) continue;
+          if (etaByStopRef.current[stopId] !== undefined) continue;
+          void loadStopEta(stopRefFor(route, stopId), route, false);
+        }
+      },
+      { rootMargin: '80px 0px' },
+    );
+    for (const element of stopElsRef.current.values()) observer.observe(element);
+    const visible = visibleStopIdsRef.current;
+    return () => {
+      observer.disconnect();
+      visible.clear();
+    };
+  }, [activeRoute, stopsById, loadStopEta, stopRefFor]);
+
+  const refreshVisible = useCallback(
+    (bypassCache: boolean): void => {
+      if (!activeRoute || !stopsById) return;
+      const ids =
+        visibleStopIdsRef.current.size > 0
+          ? Array.from(visibleStopIdsRef.current).filter((id) => loadedStopIdsRef.current.has(id))
+          : windowIndices.map((index) => activeRoute.stopIds[index]).filter((id): id is string => Boolean(id));
+      for (const stopId of ids) {
+        void loadStopEta(stopRefFor(activeRoute, stopId), activeRoute, bypassCache);
+      }
+    },
+    [activeRoute, stopsById, windowIndices, loadStopEta, stopRefFor],
+  );
+
+  usePolling(() => refreshVisible(true), {
+    intervalMs: 45_000,
+    enabled: Object.keys(etaByStop).length > 0,
+  });
 
   const handleToggleStop = (stop: StopRef): void => {
     if (!activeRoute) return;
@@ -156,15 +275,180 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
       return;
     }
     setExpandedStopId(stop.id);
-    if (etaByStop[stop.id] === undefined) void loadStopEta(stop, activeRoute, false);
+    if (etaByStopRef.current[stop.id] === undefined) {
+      void loadStopEta(stop, activeRoute, false);
+    }
   };
 
-  const title = activeRoute
-    ? `${activeRoute.routeNumber} · ${pickLocalized(activeRoute.dest, locale)}`
-    : target.routeNumber;
+  const headerStopId =
+    activeRoute && target.highlightedStopId && activeRoute.stopIds.includes(target.highlightedStopId)
+      ? target.highlightedStopId
+      : activeRoute?.stopIds[0];
+  const headerFavoriteId =
+    activeRoute && headerStopId ? routeStopFavoriteId(activeRoute.id, headerStopId) : null;
+  const headerFavoriteActive =
+    headerFavoriteId !== null && favorites.some((item) => item.id === headerFavoriteId);
+
+  const header = (titleId: string) =>
+    activeRoute ? (
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <RouteBadge
+              operator={activeRoute.operator}
+              mode={activeRoute.mode}
+              routeNumber={activeRoute.routeNumber}
+            />
+            <h2
+              id={titleId}
+              className="min-w-0 truncate text-[20px] leading-tight font-bold text-[var(--color-text)]"
+            >
+              {translate(locale, 'eta.towards')} {pickLocalized(activeRoute.dest, locale) || '—'}
+            </h2>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {headerFavoriteId && headerStopId ? (
+              <FavoriteStarButton
+                active={headerFavoriteActive}
+                className="h-9 w-9 border border-black/[0.06] bg-[var(--color-surface)] dark:border-white/10"
+                label={translate(
+                  locale,
+                  headerFavoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
+                )}
+                onToggle={() => {
+                  if (headerFavoriteActive) {
+                    removeFavorite(headerFavoriteId);
+                  } else {
+                    addFavorite(createRouteStopFavorite(activeRoute, stopRefFor(activeRoute, headerStopId)));
+                  }
+                }}
+              />
+            ) : null}
+            <button
+              type="button"
+              aria-label={translate(locale, 'common.refresh')}
+              title={translate(locale, 'common.refresh')}
+              onClick={() => refreshVisible(true)}
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-black/[0.06] bg-[var(--color-surface)] text-[var(--color-text)] dark:border-white/10"
+            >
+              <RefreshIcon className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+        <p className="flex items-center gap-1.5 text-[13px] text-[var(--color-text-muted)]">
+          <RoutePathIcon className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 truncate">
+            {translate(locale, OPERATOR_LABEL_KEYS[activeRoute.operator])} ·{' '}
+            {isCircularRoute(activeRoute, locale)
+              ? `${translate(locale, 'route.circular')} / ${pickLocalized(activeRoute.origin, locale) || pickLocalized(activeRoute.dest, locale)}`
+              : `${pickLocalized(activeRoute.origin, locale)} ⇄ ${pickLocalized(activeRoute.dest, locale)}`}
+          </span>
+        </p>
+        {variants && variants.length >= 2 ? (
+          <div
+            role="group"
+            aria-label={translate(locale, 'search.direction')}
+            className="flex h-[38px] items-center gap-1 rounded-full border border-black/[0.04] bg-[var(--color-surface-subtle)] p-1"
+          >
+            {variants.map((variant) => {
+              const destination = pickLocalized(variant.dest, locale);
+              const duplicateDest =
+                variants.filter((item) => pickLocalized(item.dest, locale) === destination).length > 1;
+              const label =
+                duplicateDest && variant.serviceType ? `${destination} · ${variant.serviceType}` : destination;
+              const active = variant.id === activeRoute.id;
+              return (
+                <button
+                  key={variant.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setActiveId(variant.id)}
+                  className={`h-full min-w-0 flex-1 truncate rounded-full px-2 text-[12.5px] transition-colors ${
+                    active
+                      ? 'bg-[var(--color-segment-active)] font-bold text-[var(--color-surface)]'
+                      : 'font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+    ) : null;
+
+  const summaryNode = (
+    eta: EtaEntry | undefined,
+    highlighted: boolean,
+    onRetry: () => void,
+  ) => {
+    if (eta === undefined || eta === 'loading') {
+      return (
+        <span
+          aria-hidden="true"
+          className="h-3.5 w-8 animate-pulse rounded bg-[var(--color-divider)]"
+        />
+      );
+    }
+    if (eta.status === 'ended') {
+      return (
+        <span className="text-[12px] font-medium text-[var(--color-text-muted)]">
+          {translate(locale, 'eta.endedShort')}
+        </span>
+      );
+    }
+    const first = eta.items[0];
+    if (!first || eta.status === 'empty') {
+      return <span className="text-[12px] font-medium text-[var(--color-text-muted)]">—</span>;
+    }
+    if (eta.status !== 'ok' && eta.status !== 'stale') {
+      return (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="text-[12px] font-semibold text-[var(--color-text-muted)] underline decoration-dotted"
+        >
+          {translate(locale, 'common.retry')}
+        </button>
+      );
+    }
+    if (first.isDeparted) {
+      return <span className="text-[12px] font-medium text-[var(--color-text-muted)]">—</span>;
+    }
+    const minutes = first.minutesLeft;
+    const arriving = minutes !== null && minutes <= 0;
+    const tone = arriving
+      ? 'text-[#DC2626] dark:text-[#F87171]'
+      : highlighted
+        ? 'text-[#0F766E] dark:text-[#2DD4BF]'
+        : 'text-[var(--color-text)]';
+    return (
+      <>
+        <span className={`tabular-nums text-[15px] font-bold ${tone}`}>
+          {arriving
+            ? translate(locale, 'eta.arriving')
+            : minutes === null
+              ? '—'
+              : translate(locale, 'route.minutesShort', { n: minutes })}
+        </span>
+        {first.isScheduled ? (
+          <span className="rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-semibold text-[#B45309]">
+            {translate(locale, 'eta.scheduled')}
+          </span>
+        ) : null}
+      </>
+    );
+  };
 
   return (
-    <BottomSheet open onClose={onClose} title={title} locale={locale}>
+    <BottomSheet
+      open
+      onClose={onClose}
+      title={activeRoute ? translate(locale, 'eta.towards') + ' ' + pickLocalized(activeRoute.dest, locale) : target.routeNumber}
+      locale={locale}
+      header={header}
+    >
       {loadError ? (
         <ErrorState locale={locale} onRetry={() => setReloadToken((value) => value + 1)} />
       ) : variants === null || stopsById === null ? (
@@ -176,101 +460,87 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
           description={translate(locale, 'search.noResults')}
         />
       ) : (
-        <div>
-          <div className="rounded-[22px] border border-black/[0.03] bg-[var(--color-surface)] p-4 shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
-            <div className="flex items-center gap-2.5">
-              <RouteBadge
-                operator={activeRoute.operator}
-                mode={activeRoute.mode}
-                routeNumber={activeRoute.routeNumber}
-              />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[16px] leading-snug font-bold text-[var(--color-text)]">
-                  {pickLocalized(activeRoute.origin, locale)} → {pickLocalized(activeRoute.dest, locale)}
-                </p>
-                {showOperatorLabel(activeRoute.operator, activeRoute.mode) ? (
-                  <p className="mt-0.5 text-[12px] text-[var(--color-text-muted)]">
-                    {translate(locale, OPERATOR_LABEL_KEYS[activeRoute.operator])}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-
-            {variants.length > 1 ? (
-              <div
-                role="group"
-                aria-label={translate(locale, 'search.direction')}
-                className="no-scrollbar -mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1"
+        <ol className="overflow-hidden rounded-[24px] bg-[var(--color-surface)] p-2 shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
+          {activeRoute.stopIds.map((stopId, index) => {
+            const stopRef = stopRefFor(activeRoute, stopId);
+            const highlighted = target.highlightedStopId === stopId;
+            const expanded = expandedStopId === stopId;
+            const eta = etaByStop[stopId];
+            const favoriteId = routeStopFavoriteId(activeRoute.id, stopRef.id);
+            const favoriteActive = favorites.some((item) => item.id === favoriteId);
+            const isFirst = index === 0;
+            const isLast = index === activeRoute.stopIds.length - 1;
+            return (
+              <li
+                key={`${activeRoute.id}-${stopId}`}
+                data-stop-id={stopId}
+                ref={(node) => {
+                  if (node) stopElsRef.current.set(stopId, node);
+                  else stopElsRef.current.delete(stopId);
+                }}
+                className="relative"
               >
-                {variants.map((variant) => {
-                  const destination = pickLocalized(variant.dest, locale);
-                  const duplicateDest =
-                    variants.filter((item) => pickLocalized(item.dest, locale) === destination)
-                      .length > 1;
-                  const label =
-                    duplicateDest && variant.serviceType
-                      ? `${destination} · ${variant.serviceType}`
-                      : destination;
-                  const active = variant.id === activeRoute.id;
-                  return (
-                    <button
-                      key={variant.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setActiveId(variant.id)}
-                      className={`min-h-11 shrink-0 rounded-full border px-3.5 text-[12.5px] font-semibold transition-colors ${
-                        active
-                          ? 'border-transparent bg-[var(--color-segment-active)] text-[var(--color-surface)]'
-                          : 'border-[var(--color-divider)] bg-[var(--color-surface)] text-[var(--color-text)]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-          </div>
-
-          <p className="mt-3 px-1 text-[12px] font-medium text-[var(--color-text-muted)]">
-            {translate(locale, 'search.tapStopForEta')}
-          </p>
-
-          <ol className="mt-2 divide-y divide-[var(--color-divider)] overflow-hidden rounded-[22px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
-            {activeRoute.stopIds.map((stopId, index) => {
-              const normalized = stopsById.get(stopId);
-              const stopRef = normalized ? normalized : fallbackStopRef(activeRoute, stopId);
-              const expanded = expandedStopId === stopId;
-              const eta = etaByStop[stopId];
-              const favoriteId = routeStopFavoriteId(activeRoute.id, stopRef.id);
-              const favoriteActive = favorites.some((item) => item.id === favoriteId);
-              return (
-                <li key={`${stopId}-${index}`}>
+                {!isFirst ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 left-[13px] h-[26px] w-[2px] bg-[#E5E2DA] dark:bg-[#33373D]"
+                  />
+                ) : null}
+                {!isLast ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-[26px] bottom-0 left-[13px] w-[2px] bg-[#E5E2DA] dark:bg-[#33373D]"
+                  />
+                ) : null}
+                <div
+                  className={`relative flex items-center rounded-2xl ${
+                    highlighted ? 'bg-[#E5F3F0] dark:bg-[#12332E]' : ''
+                  }`}
+                >
+                  <div className="relative flex h-[52px] w-7 shrink-0 justify-center">
+                    <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                      {highlighted ? (
+                        <span className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[#0F766E]/20">
+                          <span className="block h-3 w-3 rounded-full bg-[#0F766E]" />
+                        </span>
+                      ) : (
+                        <span className="block h-[10px] w-[10px] rounded-full border-[2.5px] border-[#6B7280] bg-[var(--color-surface)]" />
+                      )}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     aria-expanded={expanded}
                     onClick={() => handleToggleStop(stopRef)}
-                    className="flex min-h-[50px] w-full items-center gap-3 px-4 py-2.5 text-left"
+                    className="flex min-h-[52px] min-w-0 flex-1 items-center gap-2 py-2 pr-2 text-left"
                   >
-                    <span className="w-5 shrink-0 text-right text-[12px] font-semibold tabular-nums text-[var(--color-text-muted)]">
-                      {index + 1}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-[var(--color-text)]">
+                    <span
+                      className={`min-w-0 flex-1 truncate text-[16px] font-bold ${
+                        highlighted
+                          ? 'text-[#0F766E] dark:text-[#2DD4BF]'
+                          : 'text-[var(--color-text)]'
+                      }`}
+                    >
                       {pickLocalized(stopRef.name, locale)}
                     </span>
-                    <ChevronDownIcon
-                      className={`h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-transform ${
-                        expanded ? 'rotate-180' : ''
-                      }`}
-                    />
+                    <span className="flex shrink-0 items-center gap-2">
+                      {summaryNode(eta, highlighted, () => void loadStopEta(stopRef, activeRoute, true))}
+                      <ChevronDownIcon
+                        className={`h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-transform ${
+                          expanded ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </span>
                   </button>
-                  {expanded ? (
-                    <div className="border-t border-[var(--color-divider)] bg-[var(--color-surface)] px-4 pt-3 pb-4">
+                </div>
+                {expanded ? (
+                  <div className="py-2 pr-2 pl-7">
+                    <div className="flex items-start gap-1">
                       {eta === undefined || eta === 'loading' ? (
                         <div
                           role="status"
                           aria-label={translate(locale, 'status.loading')}
-                          className="py-2"
+                          className="min-w-0 flex-1 rounded-[24px] border border-black/[0.03] bg-[var(--color-surface)] px-4 py-5"
                         >
                           <div className="h-4 w-24 animate-pulse rounded bg-[var(--color-divider)]" />
                         </div>
@@ -283,38 +553,33 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                             locale,
                           )}
                           locale={locale}
-                          header={{
-                            operator: activeRoute.operator,
-                            mode: activeRoute.mode,
-                            routeNumber: activeRoute.routeNumber,
-                            dest: activeRoute.dest,
-                          }}
-                          onRefresh={() => void loadStopEta(stopRef, activeRoute, true)}
-                          headerAction={
-                            <FavoriteStarButton
-                              active={favoriteActive}
-                              label={translate(
-                                locale,
-                                favoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
-                              )}
-                              onToggle={() => {
-                                if (favoriteActive) {
-                                  removeFavorite(favoriteId);
-                                } else {
-                                  addFavorite(createRouteStopFavorite(activeRoute, stopRef));
-                                }
-                              }}
-                            />
-                          }
+                          showHeader={false}
+                          pollIntervalSec={45}
+                          className="min-w-0 flex-1"
                         />
                       )}
+                      <FavoriteStarButton
+                        active={favoriteActive}
+                        className="h-9 w-9"
+                        label={translate(
+                          locale,
+                          favoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
+                        )}
+                        onToggle={() => {
+                          if (favoriteActive) {
+                            removeFavorite(favoriteId);
+                          } else {
+                            addFavorite(createRouteStopFavorite(activeRoute, stopRef));
+                          }
+                        }}
+                      />
                     </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ol>
-        </div>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
       )}
     </BottomSheet>
   );

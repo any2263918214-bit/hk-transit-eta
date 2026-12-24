@@ -5,6 +5,7 @@ import { fetchEta } from '../adapters/registry';
 import { RefreshIcon } from '../components/icons';
 import { ModeSegmentedControl } from '../components/ModeSegmentedControl';
 import { NearbyStopCard, type StopCardEta } from '../components/NearbyStopCard';
+import { RouteDetailSheet, type RouteDetailTarget } from '../components/RouteDetailSheet';
 import { StopDetailSheet } from '../components/StopDetailSheet';
 import {
   EmptyState,
@@ -60,6 +61,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   const [loadError, setLoadError] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [selectedStop, setSelectedStop] = useState<StopRef | null>(null);
+  const [selectedRoute, setSelectedRoute] = useState<RouteDetailTarget | null>(null);
   const [quickStationId, setQuickStationId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [cardEta, setCardEta] = useState<Record<string, StopCardEta>>({});
@@ -402,6 +404,15 @@ export function NearbyPage({ geo }: NearbyPageProps) {
                           lazyLoad={index >= AUTO_ETA_CARDS}
                           onRequestEta={requestCardEta}
                           onOpenStop={handleOpenStop}
+                          onOpenRoute={(route, stop) => {
+                            setSelectedStop(null);
+                            setSelectedRoute({
+                              id: route.id,
+                              operator: route.operator,
+                              routeNumber: route.routeNumber,
+                              highlightedStopId: stop.id,
+                            });
+                          }}
                           favoriteActive={favoriteActive}
                           onToggleFavorite={() => {
                             if (favoriteActive) {
@@ -437,6 +448,24 @@ export function NearbyPage({ geo }: NearbyPageProps) {
           stop={selectedStop}
           locale={locale}
           onClose={() => setSelectedStop(null)}
+          onOpenRoute={(route) => {
+            setSelectedStop(null);
+            setSelectedRoute({
+              id: route.id,
+              operator: route.operator,
+              routeNumber: route.routeNumber,
+              highlightedStopId: selectedStop.id,
+            });
+          }}
+        />
+      ) : null}
+
+      {selectedRoute ? (
+        <RouteDetailSheet
+          key={selectedRoute.id + (selectedRoute.highlightedStopId ?? '')}
+          target={selectedRoute}
+          locale={locale}
+          onClose={() => setSelectedRoute(null)}
         />
       ) : null}
     </section>

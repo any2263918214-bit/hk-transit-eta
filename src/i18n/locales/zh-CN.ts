@@ -136,6 +136,9 @@ export const zhCN = {
   'eta.liveBadge': '实时',
   'eta.footer': '最后更新 {time} · 每 {n} 秒自动更新',
   'eta.footerNoPoll': '最后更新 {time}',
+  'route.viewStops': '查看沿途各站',
+  'route.circular': '循环线',
+  'route.minutesShort': '{n} 分',
 
   'nearby.recentBadge': '最近',
   'nearby.stationCount': '最近的 {n} 个车站',

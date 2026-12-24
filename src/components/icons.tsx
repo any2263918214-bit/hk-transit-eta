@@ -156,3 +156,14 @@ export function LocateIcon(props: IconProps) {
     </IconFrame>
   );
 }
+
+/** 路线 — 起讫点连线（详情副标题小图标） */
+export function RoutePathIcon(props: IconProps) {
+  return (
+    <IconFrame {...props}>
+      <circle cx="5.5" cy="18.5" r="2.5" />
+      <circle cx="18.5" cy="5.5" r="2.5" />
+      <path d="M8 18.5h4.5a4 4 0 0 0 4-4V8" />
+    </IconFrame>
+  );
+}

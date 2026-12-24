@@ -9,13 +9,15 @@ export interface BottomSheetProps {
   title: string;
   locale: Locale;
   children: ReactNode;
+  /** 自定义顶部区域（替代默认标题栏）；回调参数须挂到主标题元素的 id 上 */
+  header?: (titleId: string) => ReactNode;
 }
 
 /**
  * 当前 Tab 内的底部详情抽屉（站点详情 / 路线站序 / 单站全路线 ETA）。
  * 暖米白抽屉 + 圆角顶部；支持点击遮罩与 ESC 关闭；打开时锁定背景滚动。
  */
-export function BottomSheet({ open, onClose, title, locale, children }: BottomSheetProps) {
+export function BottomSheet({ open, onClose, title, locale, children, header }: BottomSheetProps) {
   const titleId = useId();
 
   useEffect(() => {
@@ -49,19 +51,39 @@ export function BottomSheet({ open, onClose, title, locale, children }: BottomSh
         aria-labelledby={titleId}
         className="relative z-10 flex max-h-[86dvh] w-full max-w-lg flex-col rounded-t-[28px] bg-[var(--color-bg)] shadow-[0_-8px_30px_rgba(17,24,39,0.16)]"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--color-divider)] px-5 py-3">
-          <h2 id={titleId} className="min-w-0 truncate text-[17px] font-extrabold text-[var(--color-text)]">
-            {title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={translate(locale, 'common.close')}
-            className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-          >
-            <CloseIcon className="h-5 w-5" />
-          </button>
-        </div>
+        {header ? (
+          <div className="border-b border-[var(--color-divider)] px-4 pt-2 pb-3">
+            <div className="relative flex h-3 items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="h-1 w-10 rounded-full bg-black/15 dark:bg-white/20"
+              />
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={translate(locale, 'common.close')}
+                className="absolute -top-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+              >
+                <CloseIcon className="h-4 w-4" />
+              </button>
+            </div>
+            {header(titleId)}
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-3 border-b border-[var(--color-divider)] px-5 py-3">
+            <h2 id={titleId} className="min-w-0 truncate text-[17px] font-extrabold text-[var(--color-text)]">
+              {title}
+            </h2>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={translate(locale, 'common.close')}
+              className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+            >
+              <CloseIcon className="h-5 w-5" />
+            </button>
+          </div>
+        )}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
           {children}
         </div>
