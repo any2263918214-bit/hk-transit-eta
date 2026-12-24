@@ -22,6 +22,8 @@ export interface MtrEtaParams {
   line: string;
   sta: string;
   direction: MtrDirection;
+  /** 可选：支线变体允许的终点站码（大写，如 ['LHP'] / ['TIK','NOP']）；不传或为空表示不过滤 */
+  destCodes?: string[];
 }
 
 export interface MtrParseParams extends MtrEtaParams {
@@ -65,9 +67,13 @@ export function parseMtrEta(raw: unknown, params: MtrParseParams): EtaFetchResul
   const isDelayed = asString(raw.isdelay).toUpperCase() === 'Y';
   const delayRemark = isDelayed && message ? makeLocalized(message, message, message) : undefined;
 
+  const allowedDestCodes = new Set(
+    (params.destCodes ?? []).map((code) => code.trim().toUpperCase()).filter((code) => code.length > 0),
+  );
   const predictions: EtaPrediction[] = [];
   for (const row of rows) {
     if (asString(row.valid).toUpperCase() === 'N') continue;
+    if (allowedDestCodes.size > 0 && !allowedDestCodes.has(asString(row.dest).toUpperCase())) continue;
     const etaIso = parseHkTimestamp(asString(row.time));
     const ttnt = asNumber(row.ttnt);
     const minutesLeft = etaIso ? computeMinutesLeft(etaIso, nowMs) : ttnt;
