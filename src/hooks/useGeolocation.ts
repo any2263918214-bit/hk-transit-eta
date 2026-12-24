@@ -48,6 +48,7 @@ export function useGeolocation(): GeolocationState {
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        if (!requestSeqRef.current !== seq) return;
         if (!mountedRef.current || requestSeqRef.current !== seq) return;
         setCoords({
           lat: position.coords.latitude,
