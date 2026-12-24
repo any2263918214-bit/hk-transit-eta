@@ -1,6 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { dictionaries, translate, LOCALES } from '../i18n';
+import { dictionaries, LOCALE_LABEL_KEYS, translate, LOCALES } from '../i18n';
+import { FavoritesPage } from '../pages/FavoritesPage';
+import { NearbyPage } from '../pages/NearbyPage';
+import { SearchPage } from '../pages/SearchPage';
 import type { EtaFetchResult, EtaPrediction } from '../types/transit';
 import { formatHkClock, formatHkClockFromMs, isDelayedRemark, pickLocalized } from '../utils/timeFormat';
 import { BottomSheet } from './BottomSheet';
@@ -192,34 +195,74 @@ describe('EtaDisplay', () => {
 });
 
 describe('TopBar / BottomTabBar', () => {
-  it('TopBar 显示当前页标题与繁/简/EN 三个切换按钮', () => {
+  it('TopBar 默认不渲染语言切换，统一 64px 高顶栏 + 28px 标题 + 可选副标题', () => {
     const html = renderToStaticMarkup(
-      <TopBar title="搜索" locale="zh-HK" onLocaleChange={() => undefined} />,
+      <TopBar title="收藏" subtitle="2 項 · 更新於 08:30" locale="zh-HK" />,
     );
-    expect(html).toContain('搜索');
-    expect((html.match(/aria-pressed=/g) ?? []).length).toBe(3);
-    expect(html).toContain('繁');
-    expect(html).toContain('简');
-    expect(html).toContain('EN');
-    expect(html).not.toContain('香港公共交通到站</h1>');
+    expect(html).toContain('min-h-[64px]');
+    expect(html).toContain('gap-3');
+    expect(html).toContain('px-4');
+    expect(html).toContain('text-[28px]');
+    expect(html).toContain('收藏');
+    expect(html).toContain('2 項 · 更新於 08:30');
+    expect(html).not.toContain('aria-haspopup="menu"');
+    expect(html).not.toContain('語言切換');
   });
 
-  it('TopBar 仅在传入 onRelocate 时显示紧凑重新定位按钮', () => {
-    const without = renderToStaticMarkup(
-      <TopBar title="收藏" locale="zh-HK" onLocaleChange={() => undefined} />,
-    );
-    expect(without).not.toContain('aria-label="重新定位"');
-    const withRelocate = renderToStaticMarkup(
-      <TopBar
-        title="附近"
-        locale="zh-HK"
-        onLocaleChange={() => undefined}
-        onRelocate={() => undefined}
-        locating
-      />,
-    );
-    expect(withRelocate).toContain('aria-label="重新定位"');
-    expect(withRelocate).toContain('animate-spin');
+  it('TopBar 启用 showLanguageSwitcher 时渲染紧凑语言胶囊与繁/简/EN 三语菜单', () => {
+    for (const locale of LOCALES) {
+      const html = renderToStaticMarkup(
+        <TopBar
+          title="附近"
+          locale={locale}
+          onLocaleChange={() => undefined}
+          showLanguageSwitcher
+        />,
+      );
+      expect(html).toContain(`aria-label="${translate(locale, 'locale.switchLabel')}"`);
+      expect(html).toContain('aria-haspopup="menu"');
+      expect(html).toContain('🌐');
+      expect(html).toContain(translate(locale, LOCALE_LABEL_KEYS[locale]));
+      expect(html).toContain('▾');
+      expect((html.match(/role="menuitemradio"/g) ?? []).length).toBe(3);
+      expect((html.match(/aria-checked="true"/g) ?? []).length).toBe(1);
+      expect(html).toContain('lang="zh-HK"');
+      expect(html).toContain('lang="zh-CN"');
+      expect(html).toContain('lang="en"');
+    }
+  });
+
+  it('三个页面顶栏：附近启用语言切换，收藏/搜索不渲染语言切换', () => {
+    const geo = {
+      status: 'idle' as const,
+      coords: null,
+      errorMessage: null,
+      requestLocation: () => undefined,
+    };
+
+    const nearby = renderToStaticMarkup(<NearbyPage geo={geo} />);
+    const nearbyHeader = nearby.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
+    expect(nearbyHeader).toContain('附近');
+    expect(nearbyHeader).toContain('aria-label="語言切換"');
+    expect((nearbyHeader.match(/role="menuitemradio"/g) ?? []).length).toBe(3);
+    expect(nearbyHeader).toContain('aria-label="重新定位"');
+    expect(nearbyHeader).toContain('h-9 w-9');
+
+    const favorites = renderToStaticMarkup(<FavoritesPage />);
+    const favoritesHeader = favorites.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
+    expect(favoritesHeader).toContain('收藏');
+    expect(favoritesHeader).toContain('0 項 · 更新於 --:--');
+    expect(favoritesHeader).toContain('aria-label="全部重新整理"');
+    expect(favoritesHeader).toContain('aria-label="收藏備份"');
+    expect(favoritesHeader).toContain('h-9 w-9');
+    expect(favorites).not.toContain('語言切換');
+
+    const search = renderToStaticMarkup(<SearchPage />);
+    const searchHeader = search.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
+    expect(searchHeader).toContain('搜索');
+    expect(searchHeader).not.toContain('語言切換');
+    expect(searchHeader).not.toContain('重新定位');
+    expect(searchHeader).not.toContain('收藏備份');
   });
 
   it('BottomTabBar 严格只有 3 个 Tab，顺序固定为 附近 / 收藏 / 搜索', () => {
