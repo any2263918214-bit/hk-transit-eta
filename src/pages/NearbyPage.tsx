@@ -4,7 +4,11 @@ import { createErrorResult } from '../adapters/core/http';
 import { fetchEta } from '../adapters/registry';
 import { RefreshIcon } from '../components/icons';
 import { ModeSegmentedControl } from '../components/ModeSegmentedControl';
-import { NearbyStopCard, type StopCardEta } from '../components/NearbyStopCard';
+import {
+  NearbyStopCard,
+  type CardRouteRow,
+  type StopCardEta,
+} from '../components/NearbyStopCard';
 import { RouteDetailSheet, type RouteDetailTarget } from '../components/RouteDetailSheet';
 import { StopDetailSheet } from '../components/StopDetailSheet';
 import {
@@ -28,11 +32,31 @@ import { translate } from '../i18n';
 import { useFavoritesStore } from '../stores/favoritesStore';
 import { useFilterStore } from '../stores/filterStore';
 import { useLocaleStore } from '../stores/localeStore';
-import type { NormalizedStop } from '../types/transit';
+import type { NormalizedRoute, NormalizedStop } from '../types/transit';
+import {
+  CARD_DISPLAY_ROUTES,
+  MAX_PROBED_ROUTES_PER_CARD,
+  PROBE_BATCH_SIZE,
+  probeRoutesInBatches,
+  sortRoutesByLiveEta,
+  type RouteEtaState,
+} from '../utils/etaSort';
 import { pickLocalized } from '../utils/timeFormat';
 
 const PAGE_SIZE = 25;
 const AUTO_ETA_CARDS = 4;
+
+function buildCardRows(
+  routes: readonly NormalizedRoute[],
+  entries: ReadonlyMap<string, RouteEtaState>,
+  fallbackEntries?: ReadonlyMap<string, RouteEtaState>,
+): CardRouteRow[] {
+  const getEntry = (route: NormalizedRoute): RouteEtaState =>
+    entries.get(route.id) ?? fallbackEntries?.get(route.id);
+  return sortRoutesByLiveEta(routes, getEntry)
+    .slice(0, CARD_DISPLAY_ROUTES)
+    .map((route) => ({ route, entry: getEntry(route) }));
+}
 
 /**
  * 定位被拒时的快捷站：仅使用官方 stationCode，坐标从已加载的真实 stops-mtr.json 读取。
@@ -151,8 +175,9 @@ export function NearbyPage({ geo }: NearbyPageProps) {
 
   /**
    * 制式/锚点切换（ranked 变化）时开启新会话并收敛轮询池：
-   * 只保留当前 ranked 首屏范围内、确实可能继续展示的站点，
-   * 历史制式/历史锚点的 loaded/pending/ETA 全部丢弃，避免后台偷刷旧卡片。
+   * - 所有在途卡片任务立刻失效，确保旧的补探批次不再继续、过期回包被丢弃
+   * - 只保留当前 ranked 首屏范围内、确实可能继续展示的站点，
+   *   历史制式/历史锚点的 loaded/pending/ETA 全部丢弃，避免后台偷刷旧卡片。
    */
   useEffect(() => {
     sessionGenerationRef.current += 1;
@@ -161,18 +186,24 @@ export function NearbyPage({ geo }: NearbyPageProps) {
     );
     allowedStopIdsRef.current = allowedIds;
 
+    const bumpedIds = new Set<string>();
+    for (const id of pendingRef.current) {
+      generationRef.current[id] = (generationRef.current[id] ?? 0) + 1;
+      bumpedIds.add(id);
+    }
+    pendingRef.current.clear();
+
     const invalidatedIds = new Set<string>([
       ...loadedStopsRef.current.keys(),
-      ...pendingRef.current,
       ...Object.keys(generationRef.current),
       ...Object.keys(cardEtaRef.current),
     ]);
     for (const id of invalidatedIds) {
       if (allowedIds.has(id)) continue;
-      // 代际自增使在途旧请求无论成功/失败/finally 都无法再写入或误删新任务
-      generationRef.current[id] = (generationRef.current[id] ?? 0) + 1;
+      if (!bumpedIds.has(id)) {
+        generationRef.current[id] = (generationRef.current[id] ?? 0) + 1;
+      }
       loadedStopsRef.current.delete(id);
-      pendingRef.current.delete(id);
     }
 
     const previous = cardEtaRef.current;
@@ -190,9 +221,13 @@ export function NearbyPage({ geo }: NearbyPageProps) {
 
   useEffect(() => {
     const pending = pendingRef.current;
+    const generations = generationRef.current;
     return () => {
       sessionGenerationRef.current += 1;
       allowedStopIdsRef.current = new Set();
+      for (const id of pending) {
+        generations[id] = (generations[id] ?? 0) + 1;
+      }
       pending.clear();
     };
   }, []);
@@ -209,9 +244,9 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   );
 
   /**
-   * 拉取单张车站卡片前 3 条路线的实时 ETA：
-   * - 首次：先标记 loading 占位，再按需加载路由站序分片
-   * - 手动刷新（bypassCache）：保留当前数字避免闪烁，拿到新结果后原地替换
+   * 拉取单张车站卡片的实时 ETA：
+   * - 首次：按自然顺序每批 3 条补探，凑够 3 条有班次或触达 9 条硬上限即停
+   * - 手动刷新（bypassCache）：只刷新该卡已探测路线集合（≤9），保留当前数字避免闪烁
    * - 同一站同时只允许一个在途任务（防重复请求）
    */
   const loadStopCard = useCallback(
@@ -228,6 +263,9 @@ export function NearbyPage({ geo }: NearbyPageProps) {
         return;
       }
 
+      const previousProbedIds = existing?.probedRouteIds ?? [];
+      const refreshProbedOnly = bypassCache && previousProbedIds.length > 0;
+
       pendingRef.current.add(stopId);
       loadedStopsRef.current.set(stopId, stop);
       const session = sessionGenerationRef.current;
@@ -235,7 +273,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
       generationRef.current[stopId] = generation;
       const isCurrent = (): boolean =>
         generationRef.current[stopId] === generation &&
-        (sessionGenerationRef.current === session || allowedStopIdsRef.current.has(stopId));
+        sessionGenerationRef.current === session;
 
       if (!existing || existing.failed) {
         commitCard(stopId, () => ({
@@ -243,44 +281,111 @@ export function NearbyPage({ geo }: NearbyPageProps) {
           failed: false,
           routeTotal: null,
           rows: [],
+          probedRouteIds: [],
+        }));
+      } else if (!refreshProbedOnly) {
+        commitCard(stopId, (previous) => ({
+          ...(previous ?? {
+            failed: false,
+            routeTotal: null,
+            rows: [],
+            probedRouteIds: [],
+          }),
+          loading: true,
+          failed: false,
         }));
       }
 
       try {
         const routes = await getRoutesForStop(stop.operator, stop.id);
         if (!isCurrent()) return;
-        const top = routes.slice(0, 3);
+        const routeById = new Map(routes.map((route) => [route.id, route]));
+        const oldEntries = new Map<string, RouteEtaState>();
+        for (const row of existing?.rows ?? []) {
+          if (row.entry !== undefined) oldEntries.set(row.route.id, row.entry);
+        }
 
-        commitCard(stopId, (previous) => ({
+        if (refreshProbedOnly) {
+          const probedRoutes = previousProbedIds
+            .map((id) => routeById.get(id))
+            .filter((route): route is NormalizedRoute => route !== undefined)
+            .slice(0, MAX_PROBED_ROUTES_PER_CARD);
+          if (probedRoutes.length > 0) {
+            const entries = new Map<string, RouteEtaState>();
+            await Promise.all(
+              probedRoutes.map(async (route) => {
+                const query = routeToEtaQuery(route, stop, routes);
+                const entry = query
+                  ? await fetchEta(query, { bypassCache: true })
+                  : createErrorResult('error', 'client', '', Date.now());
+                entries.set(route.id, entry);
+              }),
+            );
+            if (!isCurrent()) return;
+            commitCard(stopId, () => ({
+              loading: false,
+              failed: false,
+              routeTotal: routes.length,
+              rows: buildCardRows(probedRoutes, entries, oldEntries),
+              probedRouteIds: probedRoutes.map((route) => route.id),
+            }));
+            return;
+          }
+        }
+
+        const initialRows: CardRouteRow[] = routes
+          .slice(0, CARD_DISPLAY_ROUTES)
+          .map((route) => ({
+            route,
+            entry: oldEntries.get(route.id),
+          }));
+        commitCard(stopId, () => ({
+          loading: true,
+          failed: false,
+          routeTotal: routes.length,
+          rows: initialRows,
+          probedRouteIds: [],
+        }));
+
+        const freshEntries = new Map<string, RouteEtaState>();
+        const probe = await probeRoutesInBatches({
+          routes,
+          isCurrent,
+          batchSize: PROBE_BATCH_SIZE,
+          maxProbedRoutes: MAX_PROBED_ROUTES_PER_CARD,
+          requiredLiveRoutes: CARD_DISPLAY_ROUTES,
+          runBatch: async (batch) => {
+            const batchEntries = new Map<string, RouteEtaState>();
+            await Promise.all(
+              batch.map(async (route) => {
+                const query = routeToEtaQuery(route, stop, routes);
+                const entry = query
+                  ? await fetchEta(query, { bypassCache })
+                  : createErrorResult('error', 'client', '', Date.now());
+                batchEntries.set(route.id, entry);
+              }),
+            );
+            if (!isCurrent()) return batchEntries;
+            for (const [id, entry] of batchEntries) freshEntries.set(id, entry);
+            const probedSoFar = routes.filter((route) => freshEntries.has(route.id));
+            commitCard(stopId, () => ({
+              loading: true,
+              failed: false,
+              routeTotal: routes.length,
+              rows: buildCardRows(probedSoFar, freshEntries, oldEntries),
+              probedRouteIds: probedSoFar.map((route) => route.id),
+            }));
+            return batchEntries;
+          },
+        });
+        if (!isCurrent() || probe.stopReason === 'stale') return;
+        commitCard(stopId, () => ({
           loading: false,
           failed: false,
           routeTotal: routes.length,
-          rows: top.map((route) => {
-            const oldRow = previous?.rows.find((row) => row.route.id === route.id);
-            return { route, entry: oldRow?.entry };
-          }),
+          rows: buildCardRows(probe.probedRoutes, probe.entries, oldEntries),
+          probedRouteIds: probe.probedRoutes.map((route) => route.id),
         }));
-
-        await Promise.all(
-          top.map(async (route) => {
-            const query = routeToEtaQuery(route, stop, routes);
-            const result = query
-              ? await fetchEta(query, { bypassCache })
-              : createErrorResult('error', 'client', '', Date.now());
-            if (!isCurrent()) return;
-            commitCard(stopId, (previous) => {
-              if (!previous) {
-                return { loading: false, failed: false, routeTotal: routes.length, rows: [] };
-              }
-              return {
-                ...previous,
-                rows: previous.rows.map((row) =>
-                  row.route.id === route.id ? { ...row, entry: result } : row,
-                ),
-              };
-            });
-          }),
-        );
       } catch {
         if (!isCurrent()) return;
         loadedStopsRef.current.delete(stopId);
@@ -289,9 +394,12 @@ export function NearbyPage({ geo }: NearbyPageProps) {
           failed: true,
           routeTotal: null,
           rows: [],
+          probedRouteIds: [],
         }));
       } finally {
-        if (isCurrent()) pendingRef.current.delete(stopId);
+        if (generationRef.current[stopId] === generation) {
+          pendingRef.current.delete(stopId);
+        }
       }
     },
     [commitCard],
@@ -305,10 +413,25 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   );
 
   useEffect(() => {
+    const targets: NormalizedStop[] = [];
+    const seen = new Set<string>();
     for (const item of ranked.slice(0, AUTO_ETA_CARDS)) {
-      void loadStopCard(item.stop, false);
+      targets.push(item.stop);
+      seen.add(item.stop.id);
     }
-  }, [ranked, loadStopCard]);
+    // 会话切换中断的已加载/懒加载卡片若仍在当前允许范围内，自动续跑其补探任务
+    for (const [id, entry] of Object.entries(cardEtaRef.current)) {
+      if (!entry.loading || seen.has(id) || !allowedStopIdsRef.current.has(id)) continue;
+      const stop = loadedStopsRef.current.get(id) ?? stopsById.get(id);
+      if (stop) {
+        targets.push(stop);
+        seen.add(id);
+      }
+    }
+    for (const stop of targets) {
+      void loadStopCard(stop, false);
+    }
+  }, [ranked, loadStopCard, stopsById]);
 
   const refreshLoadedCards = useCallback(
     (bypassCache: boolean): void => {
