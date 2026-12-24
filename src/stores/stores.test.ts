@@ -292,20 +292,52 @@ describe('searchHistoryStore', () => {
 });
 
 describe('filterStore / localeStore', () => {
-  it('附近页制式默认巴士，非法值回退；搜索页非法值回退 all', () => {
+  it('附近页制式默认巴士，旧 minibus 与非法值回退；搜索页旧 minibus 迁移 bus', () => {
     expect(DEFAULT_NEARBY_MODE).toBe('bus');
     useFilterStore.getState().setNearbyMode('mtr');
-    useFilterStore.getState().setSearchMode('minibus');
+    useFilterStore.getState().setSearchMode('minibus' as unknown as ModeFilter);
     expect(useFilterStore.getState().nearbyMode).toBe('mtr');
-    expect(useFilterStore.getState().searchMode).toBe('minibus');
+    expect(useFilterStore.getState().searchMode).toBe('bus');
+    useFilterStore.getState().setNearbyMode('minibus' as unknown as 'bus');
+    expect(useFilterStore.getState().nearbyMode).toBe('bus');
     useFilterStore.getState().setNearbyMode('bogus' as unknown as 'mtr');
     expect(useFilterStore.getState().nearbyMode).toBe('bus');
     expect(sanitizeNearbyMode('all')).toBe('bus');
+    expect(sanitizeNearbyMode('minibus')).toBe('bus');
     expect(sanitizeNearbyMode('lrt')).toBe('lrt');
     expect(sanitizeNearbyMode(123)).toBe('bus');
     expect(sanitizeModeFilter('lrt')).toBe('lrt');
+    expect(sanitizeModeFilter('minibus')).toBe('bus');
     expect(sanitizeModeFilter(123)).toBe('all');
     expect(sanitizeModeFilter('bogus' as ModeFilter)).toBe('all');
+  });
+
+  it('旧 localStorage 中的 minibus 会自动迁移为 bus，不落入空白筛选', async () => {
+    const memory = new Map<string, string>([
+      [
+        'hk-transit-eta.filters',
+        JSON.stringify({
+          state: { nearbyMode: 'minibus', searchMode: 'minibus' },
+          version: 2,
+        }),
+      ],
+    ]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        memory.set(key, value);
+      },
+      removeItem: (key: string) => {
+        memory.delete(key);
+      },
+      clear: () => memory.clear(),
+      key: () => null,
+      length: 0,
+    });
+    vi.resetModules();
+    const mod = await import('./filterStore');
+    expect(mod.useFilterStore.getState().nearbyMode).toBe('bus');
+    expect(mod.useFilterStore.getState().searchMode).toBe('bus');
   });
 
   it('语言 Store 只接受受支持语言', () => {
