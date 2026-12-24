@@ -32,6 +32,15 @@ export function selectEtaWindowIndices(
 }
 
 /**
+ * 展开面板顶部网格列数：按实际返回班次数 1 / 2 / 3 动态等分（0 班或异常按 1 列占位）。
+ */
+export function etaCardColumnsClass(tripCount: number): string {
+  if (tripCount <= 1) return 'grid-cols-1';
+  if (tripCount === 2) return 'grid-cols-2';
+  return 'grid-cols-3';
+}
+
+/**
  * 收集同一运营商、同一路线号在静态索引中的全部方向/班次变体，按 bound → serviceType → id 稳定排序。
  * 只返回索引真实存在的条目，不臆造对向方向。
  */

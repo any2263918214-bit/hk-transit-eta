@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { EtaFetchResult, EtaPrediction, NormalizedRoute } from '../types/transit';
 import {
   collectRouteVariants,
+  etaCardColumnsClass,
   isCircularRoute,
   limitEtaTrips,
   selectEtaWindowIndices,
@@ -38,6 +39,16 @@ describe('selectEtaWindowIndices', () => {
     expect(selectEtaWindowIndices(30)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
     expect(selectEtaWindowIndices(3)).toEqual([0, 1, 2]);
     expect(selectEtaWindowIndices(0, 0)).toEqual([]);
+  });
+});
+
+describe('etaCardColumnsClass（展开面板 1/2/3 列等分）', () => {
+  it('按实际班次数返回 1 / 2 / 3 列，异常值按 1 列占位', () => {
+    expect(etaCardColumnsClass(0)).toBe('grid-cols-1');
+    expect(etaCardColumnsClass(1)).toBe('grid-cols-1');
+    expect(etaCardColumnsClass(2)).toBe('grid-cols-2');
+    expect(etaCardColumnsClass(3)).toBe('grid-cols-3');
+    expect(etaCardColumnsClass(4)).toBe('grid-cols-3');
   });
 });
 

@@ -9,9 +9,13 @@ export interface BottomSheetProps {
   title: string;
   locale: Locale;
   children: ReactNode;
-  /** 自定义顶部区域（替代默认标题栏）；回调参数须挂到主标题元素的 id 上 */
-  header?: (titleId: string) => ReactNode;
+  /** 自定义顶部区域（替代默认标题栏）；回调参数须挂到主标题元素的 id 上，并自行渲染 closeButton */
+  header?: (titleId: string, closeButton: ReactNode) => ReactNode;
 }
+
+/** 自定义头部共用的圆形关闭按钮：与其他圆形操作钮（收藏/刷新）同尺寸，便于在同一行对齐并留出安全间距 */
+const HEADER_CLOSE_BUTTON_CLASS =
+  'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-[var(--color-surface)] text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)] dark:border-white/10';
 
 /**
  * 当前 Tab 内的底部详情抽屉（站点详情 / 路线站序 / 单站全路线 ETA）。
@@ -53,21 +57,24 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
       >
         {header ? (
           <div className="border-b border-[var(--color-divider)] px-4 pt-2 pb-3">
-            <div className="relative flex h-3 items-center justify-center">
+            <div className="flex h-4 items-center justify-center">
               <span
                 aria-hidden="true"
                 className="h-1 w-10 rounded-full bg-black/15 dark:bg-white/20"
               />
+            </div>
+            {header(
+              titleId,
               <button
                 type="button"
                 onClick={onClose}
                 aria-label={translate(locale, 'common.close')}
-                className="absolute -top-1 -right-1 inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                title={translate(locale, 'common.close')}
+                className={HEADER_CLOSE_BUTTON_CLASS}
               >
                 <CloseIcon className="h-4 w-4" />
-              </button>
-            </div>
-            {header(titleId)}
+              </button>,
+            )}
           </div>
         ) : (
           <div className="flex items-center justify-between gap-3 border-b border-[var(--color-divider)] px-5 py-3">

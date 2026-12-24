@@ -5,11 +5,20 @@ export interface FavoriteStarButtonProps {
   onToggle: () => void;
   /** 无障碍标签（根据当前状态由调用方提供） */
   label: string;
+  /** md = 44×44 触控区（默认）；sm = 36×36，用于与抽屉头部其它圆形操作钮同行对齐 */
+  size?: 'md' | 'sm';
   className?: string;
 }
 
-/** 收藏星标按钮（触控区 44×44，选中态填充） */
-export function FavoriteStarButton({ active, onToggle, label, className = '' }: FavoriteStarButtonProps) {
+/** 收藏星标按钮（默认触控区 44×44，选中态填充） */
+export function FavoriteStarButton({
+  active,
+  onToggle,
+  label,
+  size = 'md',
+  className = '',
+}: FavoriteStarButtonProps) {
+  const sizeClass = size === 'sm' ? 'h-9 w-9' : 'h-11 w-11';
   return (
     <button
       type="button"
@@ -17,11 +26,11 @@ export function FavoriteStarButton({ active, onToggle, label, className = '' }: 
       aria-label={label}
       title={label}
       onClick={onToggle}
-      className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors ${
+      className={`inline-flex ${sizeClass} shrink-0 items-center justify-center rounded-full transition-colors ${
         active ? 'text-warning' : 'text-muted hover:text-ink'
       } ${className}`}
     >
-      <StarIcon filled={active} className="h-5 w-5" />
+      <StarIcon filled={active} className={size === 'sm' ? 'h-[18px] w-[18px]' : 'h-5 w-5'} />
     </button>
   );
 }
