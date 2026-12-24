@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { translate } from '../i18n';
 import type { Locale } from '../types/transit';
 import { CloseIcon } from './icons';
@@ -44,19 +44,232 @@ export function releaseBodyScrollLock(): void {
   }
 }
 
+/** 下滑关闭阈值：位移 >= 96px，或下滑速度 >= 0.5px/ms 且位移 >= 40px */
+export const SHEET_SWIPE_CLOSE_DISTANCE = 96;
+export const SHEET_SWIPE_VELOCITY = 0.5;
+export const SHEET_SWIPE_MIN_DISTANCE = 40;
+export const SHEET_SWIPE_TRANSITION_MS = 200;
+
+// eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证手势判定
+export function shouldCloseSheetAfterSwipe(
+  deltaY: number,
+  deltaX: number,
+  velocityY: number,
+): boolean {
+  if (deltaY <= 0 || deltaY <= Math.abs(deltaX)) return false;
+  return (
+    deltaY >= SHEET_SWIPE_CLOSE_DISTANCE ||
+    (deltaY >= SHEET_SWIPE_MIN_DISTANCE && velocityY >= SHEET_SWIPE_VELOCITY)
+  );
+}
+
+/**
+ * 模块级抽屉 History 栈：
+ * 打开时压入一条同 URL 的空历史记录；popstate（返回键/侧滑）只关闭栈顶；
+ * 主动关闭仅在自身仍为栈顶条目时调用 history.back()，由 popstate 统一同步关闭状态。
+ */
+interface SheetHistoryEntry {
+  id: string;
+  onClose: () => void;
+  closed: boolean;
+  closedByPopstate: boolean;
+  closingByHistory: boolean;
+}
+
+const sheetHistoryStack: SheetHistoryEntry[] = [];
+let sheetHistorySequence = 0;
+let pendingHistoryCloseId: string | null = null;
+let listeningWindow: Window | null = null;
+
+function getActiveWindow(): Window | null {
+  return typeof window === 'undefined' ? null : window;
+}
+
+function getHistorySheetId(win: Window): string | undefined {
+  const state = win.history.state as { __hkTransitSheetId?: unknown } | null;
+  return state && typeof state.__hkTransitSheetId === 'string' ? state.__hkTransitSheetId : undefined;
+}
+
+function handleSheetPopState(): void {
+  const win = getActiveWindow();
+  const top = sheetHistoryStack[sheetHistoryStack.length - 1];
+  if (!win || !top) return;
+
+  // 当前 history 状态仍指向栈顶：不是返回动作（例如前进/无关 history 变化），不关闭
+  if (getHistorySheetId(win) === top.id) return;
+
+  const wasPendingActiveClose = pendingHistoryCloseId === top.id;
+  if (wasPendingActiveClose) pendingHistoryCloseId = null;
+
+  const index = sheetHistoryStack.lastIndexOf(top);
+  if (index === -1 || top.closed) return;
+  top.closed = true;
+  top.closedByPopstate = !wasPendingActiveClose;
+  sheetHistoryStack.splice(index, 1);
+  try {
+    top.onClose();
+  } finally {
+    detachPopstateListenerIfIdle();
+  }
+}
+
+function attachPopstateListener(win: Window): void {
+  if (listeningWindow === win) return;
+  if (listeningWindow) {
+    listeningWindow.removeEventListener('popstate', handleSheetPopState);
+  }
+  win.addEventListener('popstate', handleSheetPopState);
+  listeningWindow = win;
+}
+
+function detachPopstateListenerIfIdle(): void {
+  if (sheetHistoryStack.length > 0 || !listeningWindow) return;
+  listeningWindow.removeEventListener('popstate', handleSheetPopState);
+  listeningWindow = null;
+  pendingHistoryCloseId = null;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证 History 栈
+export function createSheetHistoryId(): string {
+  sheetHistorySequence += 1;
+  return `sheet-${Date.now().toString(36)}-${sheetHistorySequence}`;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证 History 栈
+export function openSheetHistory(id: string, onClose: () => void): void {
+  sheetHistoryStack.push({
+    id,
+    onClose,
+    closed: false,
+    closedByPopstate: false,
+    closingByHistory: false,
+  });
+
+  const win = getActiveWindow();
+  if (!win) return;
+  attachPopstateListener(win);
+  const currentState = win.history.state;
+  const baseState =
+    currentState && typeof currentState === 'object'
+      ? (currentState as Record<string, unknown>)
+      : {};
+  try {
+    // 保持当前 hash / URL 完全不变，只追加一条可被返回键弹出的空历史记录
+    win.history.pushState({ ...baseState, __hkTransitSheetId: id }, '', win.location.href);
+  } catch {
+    // 极端环境下 history 不可用：仍保留栈内关闭能力，主动关闭会走直接回调兜底
+  }
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证 History 栈
+export function requestSheetHistoryClose(id: string): void {
+  const entry = sheetHistoryStack.find((item) => item.id === id);
+  if (!entry || entry.closed || entry.closingByHistory) return;
+
+  const win = getActiveWindow();
+  const top = sheetHistoryStack[sheetHistoryStack.length - 1];
+  if (win && top === entry && getHistorySheetId(win) === id) {
+    entry.closingByHistory = true;
+    pendingHistoryCloseId = id;
+    win.history.back();
+    return;
+  }
+
+  // 非栈顶或 history 状态已偏离：不误动历史记录，直接关闭自身，避免误关下层
+  entry.closed = true;
+  const index = sheetHistoryStack.lastIndexOf(entry);
+  if (index !== -1) sheetHistoryStack.splice(index, 1);
+  try {
+    entry.onClose();
+  } finally {
+    detachPopstateListenerIfIdle();
+  }
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证 History 栈
+export function removeSheetHistory(id: string): void {
+  const index = sheetHistoryStack.findIndex((item) => item.id === id);
+  if (index !== -1) {
+    const [entry] = sheetHistoryStack.splice(index, 1);
+    if (entry) entry.closed = true;
+  }
+  if (pendingHistoryCloseId === id) pendingHistoryCloseId = null;
+  detachPopstateListenerIfIdle();
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证 History 栈
+export function getSheetHistoryIds(): string[] {
+  return sheetHistoryStack.map((entry) => entry.id);
+}
+
+function isTopSheetHistory(id: string): boolean {
+  return sheetHistoryStack[sheetHistoryStack.length - 1]?.id === id;
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+const INTERACTIVE_SELECTOR =
+  'button, a, input, select, textarea, [role="button"], [role="tab"], [contenteditable="true"]';
+
+interface DragSession {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  startTime: number;
+}
+
+function pointerTime(event: ReactPointerEvent<HTMLElement>): number {
+  return typeof event.timeStamp === 'number' && event.timeStamp > 0 ? event.timeStamp : Date.now();
+}
+
 /**
  * 当前 Tab 内的底部详情抽屉（站点详情 / 路线站序 / 单站全路线 ETA）。
- * 暖米白抽屉 + 圆角顶部；支持点击遮罩与 ESC 关闭；打开时锁定背景滚动。
+ * 暖米白抽屉 + 圆角顶部；支持点击遮罩、ESC、顶部下滑手势与系统返回键关闭；打开时锁定背景滚动。
  */
 export function BottomSheet({ open, onClose, title, locale, children, header }: BottomSheetProps) {
   const titleId = useId();
   const onCloseRef = useRef(onClose);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const backdropRef = useRef<HTMLButtonElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const sheetIdRef = useRef<string | null>(null);
+  const dragRef = useRef<DragSession | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const snapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closingRef = useRef(false);
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    const id = createSheetHistoryId();
+    sheetIdRef.current = id;
+    openSheetHistory(id, () => onCloseRef.current());
+    // 栈内层级越高 z-index 越大，保证即使页面 DOM 顺序不同，后打开的抽屉始终在最上层
+    if (containerRef.current) {
+      containerRef.current.style.zIndex = String(50 + getSheetHistoryIds().length);
+    }
+    return () => {
+      sheetIdRef.current = null;
+      closingRef.current = false;
+      dragRef.current = null;
+      if (closeTimerRef.current !== null) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      if (snapTimerRef.current !== null) {
+        clearTimeout(snapTimerRef.current);
+        snapTimerRef.current = null;
+      }
+      removeSheetHistory(id);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open || typeof document === 'undefined') return;
@@ -86,11 +299,20 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
     focusInitial();
 
     const handleKeyDown = (event: KeyboardEvent): void => {
+      const id = sheetIdRef.current;
       if (event.key === 'Escape') {
-        onCloseRef.current();
+        if (!id) {
+          onCloseRef.current();
+          return;
+        }
+        if (!isTopSheetHistory(id)) return;
+        event.preventDefault();
+        requestSheetHistoryClose(id);
         return;
       }
       if (event.key !== 'Tab') return;
+      // 多层叠加时仅栈顶抽屉处理焦点循环，避免底层抽屉抢占焦点
+      if (id && !isTopSheetHistory(id)) return;
       const dialog = dialogRef.current;
       if (!dialog) return;
       const focusable = getFocusable();
@@ -131,15 +353,179 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
     };
   }, [open]);
 
+  const clearSnapTimer = (): void => {
+    if (snapTimerRef.current !== null) {
+      clearTimeout(snapTimerRef.current);
+      snapTimerRef.current = null;
+    }
+  };
+
+  const clearCloseTimer = (): void => {
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  const resetDragStyles = (animate: boolean): void => {
+    const dialog = dialogRef.current;
+    const backdrop = backdropRef.current;
+    clearSnapTimer();
+    if (!dialog) return;
+    if (!animate || prefersReducedMotion()) {
+      dialog.style.transition = '';
+      dialog.style.transform = '';
+      if (backdrop) {
+        backdrop.style.transition = '';
+        backdrop.style.opacity = '';
+      }
+      return;
+    }
+    dialog.style.transition = `transform ${SHEET_SWIPE_TRANSITION_MS}ms ease-out`;
+    dialog.style.transform = 'translateY(0px)';
+    if (backdrop) {
+      backdrop.style.transition = `opacity ${SHEET_SWIPE_TRANSITION_MS}ms ease-out`;
+      backdrop.style.opacity = '1';
+    }
+    snapTimerRef.current = setTimeout(() => {
+      snapTimerRef.current = null;
+      dialog.style.transition = '';
+      dialog.style.transform = '';
+      if (backdrop) {
+        backdrop.style.transition = '';
+        backdrop.style.opacity = '';
+      }
+    }, SHEET_SWIPE_TRANSITION_MS);
+  };
+
+  const requestClose = (): void => {
+    const id = sheetIdRef.current;
+    if (!id) {
+      onCloseRef.current();
+      return;
+    }
+    requestSheetHistoryClose(id);
+  };
+
+  const animateCloseAndRequest = (): void => {
+    const dialog = dialogRef.current;
+    const backdrop = backdropRef.current;
+    closingRef.current = true;
+    clearCloseTimer();
+    clearSnapTimer();
+    if (!dialog || prefersReducedMotion()) {
+      requestClose();
+      return;
+    }
+    dialog.style.transition = `transform ${SHEET_SWIPE_TRANSITION_MS}ms ease-out`;
+    dialog.style.transform = 'translateY(100%)';
+    if (backdrop) {
+      backdrop.style.transition = `opacity ${SHEET_SWIPE_TRANSITION_MS}ms ease-out`;
+      backdrop.style.opacity = '0';
+    }
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
+      requestClose();
+    }, SHEET_SWIPE_TRANSITION_MS);
+  };
+
+  const applyDragOffset = (offsetY: number): void => {
+    const dialog = dialogRef.current;
+    const backdrop = backdropRef.current;
+    if (!dialog) return;
+    dialog.style.transform = `translateY(${offsetY}px)`;
+    if (backdrop) {
+      // 遮罩随拖动线性微弱变淡，但保持最低可见度避免完全失去遮罩层次
+      backdrop.style.opacity = String(Math.max(0.35, 1 - offsetY / 360));
+    }
+  };
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (closingRef.current) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest(INTERACTIVE_SELECTOR)) return;
+    if (!dialogRef.current) return;
+    clearCloseTimer();
+    clearSnapTimer();
+    const now = pointerTime(event);
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startTime: now,
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // 某些浏览器/测试环境不支持 pointer capture，退化为普通事件跟踪
+    }
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const session = dragRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    const deltaX = event.clientX - session.startX;
+    const deltaY = event.clientY - session.startY;
+    if (deltaY <= 0 || Math.abs(deltaY) <= Math.abs(deltaX)) {
+      // 仅响应明确的垂直向下拖动；横向/向上拖动不接管页面
+      if (Math.abs(deltaX) > 4 || deltaY < 0) {
+        dragRef.current = null;
+        resetDragStyles(false);
+      }
+      return;
+    }
+    const dialog = dialogRef.current;
+    const backdrop = backdropRef.current;
+    if (dialog) dialog.style.transition = 'none';
+    if (backdrop) backdrop.style.transition = 'none';
+    applyDragOffset(deltaY);
+  };
+
+  const finishDrag = (event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean): void => {
+    const session = dragRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    try {
+      if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // ignore pointer capture release errors
+    }
+    if (closingRef.current) return;
+
+    const deltaX = cancelled ? 0 : event.clientX - session.startX;
+    const deltaY = cancelled ? 0 : Math.max(0, event.clientY - session.startY);
+    const elapsedMs = Math.max(1, pointerTime(event) - session.startTime);
+    const velocityY = cancelled ? 0 : deltaY / elapsedMs;
+
+    if (!cancelled && shouldCloseSheetAfterSwipe(deltaY, deltaX, velocityY)) {
+      animateCloseAndRequest();
+    } else {
+      resetDragStyles(true);
+    }
+  };
+
   if (!open) return null;
 
+  const dragProps = {
+    'data-sheet-drag-region': 'true',
+    onPointerDown: handlePointerDown,
+    onPointerMove: handlePointerMove,
+    onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => finishDrag(event, false),
+    onPointerCancel: (event: ReactPointerEvent<HTMLDivElement>) => finishDrag(event, true),
+    style: { touchAction: 'none' as const },
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center">
+    <div ref={containerRef} className="fixed inset-0 z-50 flex items-end justify-center">
       <button
+        ref={backdropRef}
         type="button"
         tabIndex={-1}
         aria-label={translate(locale, 'common.close')}
-        onClick={onClose}
+        onClick={requestClose}
         className="absolute inset-0 bg-black/40"
       />
       <div
@@ -151,7 +537,10 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
         className="relative z-10 flex max-h-[86dvh] w-full max-w-lg flex-col rounded-t-[28px] bg-[var(--color-bg)] shadow-[0_-8px_30px_rgba(17,24,39,0.16)] focus:outline-none"
       >
         {header ? (
-          <div className="border-b border-[var(--color-divider)] px-4 pt-2 pb-3">
+          <div
+            {...dragProps}
+            className="touch-none border-b border-[var(--color-divider)] px-4 pt-3 pb-2 select-none"
+          >
             <div className="flex h-4 items-center justify-center">
               <span
                 aria-hidden="true"
@@ -163,7 +552,7 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
               <button
                 type="button"
                 data-sheet-autofocus="true"
-                onClick={onClose}
+                onClick={requestClose}
                 aria-label={translate(locale, 'common.close')}
                 title={translate(locale, 'common.close')}
                 className={HEADER_CLOSE_BUTTON_CLASS}
@@ -173,22 +562,39 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
             )}
           </div>
         ) : (
-          <div className="flex items-center justify-between gap-3 border-b border-[var(--color-divider)] px-5 py-3">
-            <h2 id={titleId} className="min-w-0 truncate text-[17px] font-extrabold text-[var(--color-text)]">
-              {title}
-            </h2>
-            <button
-              type="button"
-              data-sheet-autofocus="true"
-              onClick={onClose}
-              aria-label={translate(locale, 'common.close')}
-              className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-            >
-              <CloseIcon className="h-5 w-5" />
-            </button>
+          <div
+            {...dragProps}
+            className="touch-none border-b border-[var(--color-divider)] px-5 pt-3 pb-2 select-none"
+          >
+            <div className="flex h-4 items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="h-1 w-10 rounded-full bg-black/15 dark:bg-white/20"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <h2
+                id={titleId}
+                className="min-w-0 truncate text-[17px] font-extrabold text-[var(--color-text)]"
+              >
+                {title}
+              </h2>
+              <button
+                type="button"
+                data-sheet-autofocus="true"
+                onClick={requestClose}
+                aria-label={translate(locale, 'common.close')}
+                className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+              >
+                <CloseIcon className="h-5 w-5" />
+              </button>
+            </div>
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+        <div
+          className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+          style={{ overscrollBehaviorY: 'contain' }}
+        >
           {children}
         </div>
       </div>

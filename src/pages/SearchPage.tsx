@@ -306,7 +306,6 @@ export function SearchPage() {
           locale={locale}
           onClose={() => setSelectedStop(null)}
           onOpenRoute={(route) => {
-            setSelectedStop(null);
             setSelectedRoute({
               id: route.id,
               operator: route.operator,

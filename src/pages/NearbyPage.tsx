@@ -469,7 +469,6 @@ export function NearbyPage({ geo }: NearbyPageProps) {
 
   const handleOpenRoute = useCallback(
     (route: NormalizedRoute, stop: NormalizedStop): void => {
-      setSelectedStop(null);
       setSelectedRoute({
         id: route.id,
         operator: route.operator,
@@ -684,7 +683,6 @@ export function NearbyPage({ geo }: NearbyPageProps) {
           locale={locale}
           onClose={() => setSelectedStop(null)}
           onOpenRoute={(route) => {
-            setSelectedStop(null);
             setSelectedRoute({
               id: route.id,
               operator: route.operator,

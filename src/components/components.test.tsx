@@ -390,6 +390,10 @@ describe('BottomSheet', () => {
     expect(open).toContain('路線站序');
     expect(open).toContain('內容');
     expect(open).toContain('aria-label="關閉"');
+    expect(open).toContain('data-sheet-drag-region="true"');
+    expect(open).toContain('touch-none');
+    expect(open).toContain('select-none');
+    expect(open).toContain('overscroll-y-contain');
   });
 
   it('自定义 header 时关闭按钮交由调用方内联渲染，不再绝对定位压在右上角', () => {
@@ -412,6 +416,8 @@ describe('BottomSheet', () => {
     expect(html).toContain('aria-label="關閉"');
     expect(html).toContain('h-9 w-9');
     expect(html).not.toContain('absolute -top-1 -right-1');
+    expect(html).toContain('data-sheet-drag-region="true"');
+    expect(html).toContain('touch-none');
   });
 });
 
