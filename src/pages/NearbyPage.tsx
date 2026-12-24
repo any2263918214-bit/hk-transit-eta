@@ -200,7 +200,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
 
         await Promise.all(
           top.map(async (route) => {
-            const query = routeToEtaQuery(route, stop);
+            const query = routeToEtaQuery(route, stop, routes);
             const result = query
               ? await fetchEta(query, { bypassCache })
               : createErrorResult('error', 'client', '', Date.now());
