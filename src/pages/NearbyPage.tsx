@@ -536,7 +536,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
             ) : null}
           </p>
           <div className="flex shrink-0 items-center gap-1">
-            <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#DC2626]">
+            <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--color-live-text)]">
               <span
                 aria-hidden="true"
                 className="h-1.5 w-1.5 rounded-full bg-[var(--color-live-dot)]"

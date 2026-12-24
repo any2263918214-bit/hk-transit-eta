@@ -143,7 +143,7 @@ function NearbyStopCardComponent({
               {pickLocalized(stop.name, locale)}
             </span>
             {rank === 0 ? (
-              <span className="shrink-0 rounded-full bg-[var(--color-accent-teal)] px-2 py-0.5 text-[10.5px] leading-none font-bold text-white">
+              <span className="shrink-0 rounded-full bg-[var(--color-accent-teal)] px-2 py-0.5 text-[10.5px] leading-none font-bold text-[var(--color-accent-ink)]">
                 {translate(locale, 'nearby.recentBadge')}
               </span>
             ) : null}

@@ -32,7 +32,7 @@ export function TopBar({
         <div className="flex shrink-0 items-center gap-1.5">
           <div
             role="group"
-            aria-label={translate(locale, 'app.title')}
+            aria-label={translate(locale, 'locale.switchLabel')}
             className="flex h-8 items-center rounded-full border border-[#E5E2DA] bg-transparent p-0.5 dark:border-[var(--color-divider)]"
           >
             {LOCALES.map((item) => {

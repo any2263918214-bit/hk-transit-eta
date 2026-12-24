@@ -648,7 +648,7 @@ export function FavoritesPage() {
                       aria-label={translate(locale, 'common.refresh')}
                       title={translate(locale, 'common.refresh')}
                       onClick={() => void refreshOne(activeRouteFavorite)}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white text-[var(--color-text)] dark:border-white/10"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-[var(--color-surface)] text-[var(--color-text)] dark:border-white/10"
                     >
                       <RefreshIcon className="h-4 w-4" />
                     </button>

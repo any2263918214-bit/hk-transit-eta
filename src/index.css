@@ -16,7 +16,7 @@
 
   /* 文字 */
   --color-text: #111827;
-  --color-text-muted: #6b7280;
+  --color-text-muted: #5b6270;
 
   /* 分段切换器激活底 */
   --color-segment-active: #0f1e1e;
@@ -31,12 +31,14 @@
   --color-eta-primary: #1d63b8;
   --color-accent-teal: #0f766e;
   --color-live-dot: #dc2626;
+  --color-live-text: #b91c1c;
 
   /* 语义状态（克制） */
   --color-warning: #9a5b08;
   --color-warning-soft: #fbf1dc;
   --color-danger: #b42318;
   --color-accent-soft: #e6f2f0;
+  --color-accent-ink: #ffffff;
 
   /* 旧别名（保持既有组件类名可用） */
   --bg: var(--color-bg);
@@ -75,18 +77,20 @@
     --color-segment-active: #f3f4f6;
 
     --color-badge-bus: #dc2626;
-    --color-badge-minibus: #16a34a;
+    --color-badge-minibus: #15803d;
     --color-badge-lrt: #d97706;
     --color-badge-mtr: #0052a5;
 
     --color-eta-primary: #60a5fa;
     --color-accent-teal: #2dd4bf;
     --color-live-dot: #ef4444;
+    --color-live-text: #fca5a5;
 
     --color-warning: #f4c469;
     --color-warning-soft: #3a2c12;
     --color-danger: #fca5a5;
     --color-accent-soft: #12312c;
+    --color-accent-ink: #111827;
 
     --mode-bus: #8bb8e8;
     --mode-bus-soft: #16283a;
