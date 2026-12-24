@@ -25,7 +25,7 @@ export interface BottomTabBarProps {
 export function BottomTabBar({ activeTab, locale }: BottomTabBarProps) {
   return (
     <nav
-      aria-label="Primary"
+      aria-label={translate(locale, 'nav.label')}
       className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--color-divider)] bg-[var(--color-surface)]/95 backdrop-blur"
     >
       <ul className="mx-auto grid max-w-lg grid-cols-3 pb-[env(safe-area-inset-bottom)]">
