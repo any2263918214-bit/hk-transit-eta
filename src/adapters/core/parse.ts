@@ -65,6 +65,16 @@ export function mentionsEndedService(...texts: string[]): boolean {
   return ENDED_TEXT.test(texts.join(' '));
 }
 
+/**
+ * 归一化目的地名称用于方向匹配：去空白、去常见标点、转小写。
+ * 例：'兆康'、'Tiu Keng Leng'、'中環 (港澳碼頭)' → '兆康' / 'tiukengleng' / '中環港澳碼頭'
+ */
+export function normalizeDestinationLabel(value: unknown): string {
+  return asString(value)
+    .toLowerCase()
+    .replace(/[\s\-–—_.·,，、/\\()（）[\]]/g, '');
+}
+
 /** 按剩余分钟升序排序（null 排最后，其次按 seq）；返回新数组 */
 export function sortPredictions(items: EtaPrediction[]): EtaPrediction[] {
   return items.slice().sort((a, b) => {
