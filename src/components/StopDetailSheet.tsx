@@ -16,6 +16,7 @@ import { usePolling } from '../hooks/usePolling';
 import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
 import { useFavoritesStore } from '../stores/favoritesStore';
 import type { Locale, NormalizedRoute } from '../types/transit';
+import { sortRoutesByLiveEta } from '../utils/etaSort';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
 import { showOperatorLabel } from '../utils/operatorLabel';
 import { pickLocalized } from '../utils/timeFormat';
@@ -192,6 +193,11 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
     if (routes && routes.length > 0) void refreshAll(false);
   }, [routes, refreshAll]);
 
+  const sortedRoutes = useMemo(
+    () => sortRoutesByLiveEta(routes ?? [], (route) => etaState[route.id]),
+    [routes, etaState],
+  );
+
   usePolling(() => refreshAll(true), {
     intervalMs: 45_000,
     enabled: routes !== null && routes.length > 0,
@@ -264,7 +270,7 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
             {translate(locale, 'nearby.routesAtStop')}
           </h3>
           <ul className="divide-y divide-[var(--color-divider)] overflow-hidden rounded-[22px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
-            {routes.map((route) => {
+            {sortedRoutes.map((route) => {
               const eta = etaState[route.id];
               const expanded = expandedId === route.id;
               const favoriteId = routeStopFavoriteId(route.id, stop.id);
