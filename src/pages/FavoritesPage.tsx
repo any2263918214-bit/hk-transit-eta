@@ -247,7 +247,7 @@ export function FavoritesPage() {
             previous[favorite.id] === 'loading'
               ? {
                   ...previous,
-                  [favorite.id]: createErrorResult('error', 'client', 'ETA 請求已中斷', Date.now()),
+                  [favorite.id]: createErrorResult('error', 'client', 'ETA 请求已中断', Date.now()),
                 }
               : previous,
           );
