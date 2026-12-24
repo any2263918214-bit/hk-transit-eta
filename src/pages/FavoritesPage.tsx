@@ -512,22 +512,36 @@ export function FavoritesPage() {
           <div className="space-y-3">
             {activeItem.kind === 'route_stop' ? (
               <section className="rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4">
-                <div className="flex items-center gap-2.5">
-                  <RouteBadge
-                    operator={activeItem.operator}
-                    mode={activeItem.mode}
-                    routeNumber={activeItem.routeNumber}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[17px] leading-snug font-bold text-[var(--color-text)]">
-                      {translate(locale, 'eta.towards')} {pickLocalized(activeItem.dest, locale)}
-                    </p>
-                    <p className="mt-0.5 truncate text-[13px] font-medium text-[var(--color-text-muted)]">
-                      {pickLocalized(activeItem.stopName, locale)}
-                    </p>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <RouteBadge
+                      operator={activeItem.operator}
+                      mode={activeItem.mode}
+                      routeNumber={activeItem.routeNumber}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[20px] leading-tight font-bold text-[var(--color-text)]">
+                        {translate(locale, 'eta.towards')} {pickLocalized(activeItem.dest, locale)}
+                      </p>
+                      <p className="mt-0.5 truncate text-[13px] text-[var(--color-text-muted)]">
+                        {pickLocalized(activeItem.stopName, locale)} ·{' '}
+                        {translate(locale, 'eta.realtimeTitle')}
+                      </p>
+                    </div>
                   </div>
+                  {activeRouteFavorite ? (
+                    <button
+                      type="button"
+                      aria-label={translate(locale, 'common.refresh')}
+                      title={translate(locale, 'common.refresh')}
+                      onClick={() => void refreshOne(activeRouteFavorite)}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white text-[var(--color-text)] dark:border-white/10"
+                    >
+                      <RefreshIcon className="h-4 w-4" />
+                    </button>
+                  ) : null}
                 </div>
-                <div className="mt-2">
+                <div className="mt-3">
                   {etaMap[activeItem.id] === undefined || etaMap[activeItem.id] === 'loading' ? (
                     <div
                       role="status"
@@ -545,7 +559,9 @@ export function FavoritesPage() {
                         locale,
                       )}
                       locale={locale}
+                      showHeader={false}
                       onRetry={() => void refreshOne(activeRouteFavorite)}
+                      pollIntervalSec={30}
                     />
                   ) : null}
                 </div>

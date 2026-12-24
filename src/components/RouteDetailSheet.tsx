@@ -25,7 +25,7 @@ import { pickLocalized } from '../utils/timeFormat';
 import { BottomSheet } from './BottomSheet';
 import { EtaDisplay } from './EtaDisplay';
 import { FavoriteStarButton } from './FavoriteStarButton';
-import { ChevronDownIcon, RefreshIcon } from './icons';
+import { ChevronDownIcon } from './icons';
 import { RouteBadge } from './RouteBadge';
 import { EmptyState, ErrorState, LoadingSkeleton } from './StatusViews';
 
@@ -265,36 +265,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                     />
                   </button>
                   {expanded ? (
-                    <div className="border-t border-[var(--color-divider)] bg-[var(--color-surface-subtle)] px-4 pt-1 pb-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11.5px] font-semibold text-[var(--color-text-muted)]">
-                          {translate(locale, 'eta.realtimeTitle')}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            aria-label={translate(locale, 'common.refresh')}
-                            onClick={() => void loadStopEta(stopRef, activeRoute, true)}
-                            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                          >
-                            <RefreshIcon className="h-4 w-4" />
-                          </button>
-                          <FavoriteStarButton
-                            active={favoriteActive}
-                            label={translate(
-                              locale,
-                              favoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
-                            )}
-                            onToggle={() => {
-                              if (favoriteActive) {
-                                removeFavorite(favoriteId);
-                              } else {
-                                addFavorite(createRouteStopFavorite(activeRoute, stopRef));
-                              }
-                            }}
-                          />
-                        </div>
-                      </div>
+                    <div className="border-t border-[var(--color-divider)] bg-[var(--color-surface)] px-4 pt-3 pb-4">
                       {eta === undefined || eta === 'loading' ? (
                         <div
                           role="status"
@@ -312,7 +283,29 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                             locale,
                           )}
                           locale={locale}
-                          onRetry={() => void loadStopEta(stopRef, activeRoute, true)}
+                          header={{
+                            operator: activeRoute.operator,
+                            mode: activeRoute.mode,
+                            routeNumber: activeRoute.routeNumber,
+                            dest: activeRoute.dest,
+                          }}
+                          onRefresh={() => void loadStopEta(stopRef, activeRoute, true)}
+                          headerAction={
+                            <FavoriteStarButton
+                              active={favoriteActive}
+                              label={translate(
+                                locale,
+                                favoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
+                              )}
+                              onToggle={() => {
+                                if (favoriteActive) {
+                                  removeFavorite(favoriteId);
+                                } else {
+                                  addFavorite(createRouteStopFavorite(activeRoute, stopRef));
+                                }
+                              }}
+                            />
+                          }
                         />
                       )}
                     </div>

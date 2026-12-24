@@ -45,6 +45,7 @@ export const zhHK = {
 
   'common.retry': '重試',
   'common.close': '關閉',
+  'common.collapse': '收起',
   'common.refresh': '重新整理',
 
   'favorites.empty': '尚未收藏任何路線或站點',
@@ -131,6 +132,10 @@ export const zhHK = {
   'eta.endedShort': '已收車',
   'eta.departedShort': '已離開',
   'eta.errorShort': '未能取得',
+  'eta.tripOrdinal': '第 {n} 班',
+  'eta.liveBadge': '實時',
+  'eta.footer': '最後更新 {time} · 每 {n} 秒自動更新',
+  'eta.footerNoPoll': '最後更新 {time}',
 
   'nearby.recentBadge': '最近',
   'nearby.stationCount': '最近的 {n} 個車站',

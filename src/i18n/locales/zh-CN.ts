@@ -45,6 +45,7 @@ export const zhCN = {
 
   'common.retry': '重试',
   'common.close': '关闭',
+  'common.collapse': '收起',
   'common.refresh': '重新刷新',
 
   'favorites.empty': '尚未收藏任何路线或站点',
@@ -131,6 +132,10 @@ export const zhCN = {
   'eta.endedShort': '已收车',
   'eta.departedShort': '已离开',
   'eta.errorShort': '未能获取',
+  'eta.tripOrdinal': '第 {n} 班',
+  'eta.liveBadge': '实时',
+  'eta.footer': '最后更新 {time} · 每 {n} 秒自动更新',
+  'eta.footerNoPoll': '最后更新 {time}',
 
   'nearby.recentBadge': '最近',
   'nearby.stationCount': '最近的 {n} 个车站',

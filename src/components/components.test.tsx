@@ -84,10 +84,18 @@ describe('香港时间格式化（无设备时区偏差）', () => {
 });
 
 describe('EtaDisplay', () => {
-  it('ok 状态：tabular-nums 分钟 + HH:MM + 路線號/目的地 + 計劃标签', () => {
+  const header = {
+    operator: 'KMB' as const,
+    mode: 'bus' as const,
+    routeNumber: '43A',
+    dest: { zhHant: '石籬(大隴街)', zhHans: '石篱(大陇街)', en: 'Shek Lei' },
+  };
+
+  it('ok 状态：头部去重 + 三班统一大号蓝字 + 时刻/实时计划徽章 + 更新脚注', () => {
     const html = renderToStaticMarkup(
       <EtaDisplay
         result={result({
+          fetchedAt: NOW,
           items: [
             prediction(),
             prediction({
@@ -96,18 +104,36 @@ describe('EtaDisplay', () => {
               etaTimestamp: '2026-12-23T22:20:00+08:00',
               isScheduled: true,
             }),
+            prediction({
+              seq: 3,
+              minutesLeft: 35,
+              etaTimestamp: '2026-12-23T22:35:00+08:00',
+            }),
           ],
         })}
         locale="zh-HK"
+        header={header}
+        pollIntervalSec={30}
       />,
     );
-    expect(html).toContain('tabular-nums');
-    expect(html).toContain('5 分鐘');
-    expect(html).toContain('20 分鐘');
+    expect(html).toContain('>43A<');
+    expect((html.match(/43A/g) ?? []).length).toBe(1);
+    expect((html.match(/石籬\(大隴街\)/g) ?? []).length).toBe(1);
+    expect(html).toContain('九巴 · 實時到站');
+    expect(html).toContain('第 1 班');
+    expect(html).toContain('第 2 班');
+    expect(html).toContain('第 3 班');
     expect(html).toContain('22:05');
+    expect(html).toContain('22:20');
+    expect(html).toContain('22:35');
+    expect(html).toContain('bg-[#DCFCE7]');
     expect(html).toContain('計劃');
-    expect(html).toContain('尖沙咀碼頭');
-    expect(html).toContain('>1<');
+    expect(html).toContain('rounded-[24px]');
+    expect(html).toContain('text-[32px]');
+    expect(html).toContain('text-[28px]');
+    expect((html.match(/text-\[var\(--color-eta-primary\)\]/g) ?? []).length).toBeGreaterThanOrEqual(6);
+    expect(html).toContain('最後更新 22:00 · 每 30 秒自動更新');
+    expect(html).not.toContain('尖沙咀碼頭');
   });
 
   it('即将到站 / 已离开 / 延误标签', () => {
@@ -127,15 +153,17 @@ describe('EtaDisplay', () => {
         locale="zh-HK"
       />,
     );
-    expect(html).toContain('即將到站');
+    expect(html).toContain('即將');
+    expect(html).toContain('到站');
     expect(html).toContain('已離開');
     expect(html).toContain('延誤');
     expect(html).toContain('text-warning');
   });
 
-  it('empty / ended / timeout 状态分别显示对应文案，错误态带重试', () => {
+  it('empty / ended / timeout 状态包裹在圆角白卡内，错误态带重试', () => {
     const empty = renderToStaticMarkup(<EtaDisplay result={result({ status: 'empty', items: [] })} locale="zh-HK" />);
     expect(empty).toContain('暫無班次');
+    expect(empty).toContain('rounded-[24px]');
     const ended = renderToStaticMarkup(<EtaDisplay result={result({ status: 'ended', items: [] })} locale="zh-CN" />);
     expect(ended).toContain('今日服务已结束');
     const timeout = renderToStaticMarkup(
@@ -149,12 +177,15 @@ describe('EtaDisplay', () => {
     expect(timeout).toContain('请求超时');
     expect(timeout).toContain('重試');
     expect(timeout).toContain('role="alert"');
+    expect(timeout).toContain('rounded-[24px]');
+    expect(timeout).toContain('最後更新 22:00');
   });
 
   it('stale 状态在保留班次的同时展示过期提示', () => {
     const html = renderToStaticMarkup(<EtaDisplay result={result({ status: 'stale' })} locale="en" />);
     expect(html).toContain('Data may be stale');
-    expect(html).toContain('5 min');
+    expect(html).toContain('>5<');
+    expect(html).toContain('>min<');
   });
 });
 

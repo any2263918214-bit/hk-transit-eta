@@ -22,8 +22,9 @@ import { pickLocalized } from '../utils/timeFormat';
 import { BottomSheet } from './BottomSheet';
 import { EtaDisplay } from './EtaDisplay';
 import { FavoriteStarButton } from './FavoriteStarButton';
-import { RefreshIcon } from './icons';
+import { ChevronDownIcon, RefreshIcon } from './icons';
 import { ModeBadge } from './ModeBadge';
+import { RouteBadge } from './RouteBadge';
 import { EmptyState, ErrorState, LoadingSkeleton } from './StatusViews';
 import { TransitArrivalRow, type ArrivalEtaEntry } from './TransitArrivalRow';
 
@@ -229,57 +230,93 @@ export function StopDetailSheet({ stop, locale, onClose }: StopDetailSheetProps)
               const favoriteActive = favorites.some((item) => item.id === favoriteId);
               return (
                 <li key={route.id}>
-                  <TransitArrivalRow
-                    operator={route.operator}
-                    mode={route.mode}
-                    routeNumber={route.routeNumber}
-                    dest={route.dest}
-                    entry={eta}
-                    locale={locale}
-                    onSelect={() => setExpandedId(expanded ? null : route.id)}
-                    trailing={
-                      <FavoriteStarButton
-                        active={favoriteActive}
-                        onToggle={() => toggleRouteFavorite(route)}
-                        label={translate(
-                          locale,
-                          favoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
-                        )}
-                      />
-                    }
-                  />
                   {expanded ? (
-                    <div className="border-t border-[var(--color-divider)] bg-[var(--color-surface-subtle)] px-4 pt-1 pb-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11.5px] font-semibold text-[var(--color-text-muted)]">
-                          {translate(locale, 'eta.realtimeTitle')}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label={translate(locale, 'common.refresh')}
-                          onClick={() => void refreshOne(route)}
-                          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                        >
-                          <RefreshIcon className="h-4 w-4" />
-                        </button>
-                      </div>
+                    <div className="border-t border-[var(--color-divider)] bg-[var(--color-surface)] px-4 pt-3 pb-4">
                       {eta === undefined || eta === 'loading' ? (
-                        <div
-                          role="status"
-                          aria-label={translate(locale, 'status.loading')}
-                          className="py-2"
-                        >
-                          <div className="h-4 w-24 animate-pulse rounded bg-[var(--color-divider)]" />
-                        </div>
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <RouteBadge
+                                operator={route.operator}
+                                mode={route.mode}
+                                routeNumber={route.routeNumber}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-[20px] leading-tight font-bold text-[var(--color-text)]">
+                                  {translate(locale, 'eta.towards')}{' '}
+                                  {pickLocalized(route.dest, locale) || '—'}
+                                </p>
+                                <p className="mt-0.5 truncate text-[13px] text-[var(--color-text-muted)]">
+                                  {translate(locale, OPERATOR_LABEL_KEYS[route.operator])} ·{' '}
+                                  {translate(locale, 'eta.realtimeTitle')}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                          <div
+                            role="status"
+                            aria-label={translate(locale, 'status.loading')}
+                            className="mt-3 rounded-[24px] border border-black/[0.03] bg-[var(--color-surface)] px-4 py-6"
+                          >
+                            <div className="h-4 w-24 animate-pulse rounded bg-[var(--color-divider)]" />
+                          </div>
+                        </>
                       ) : (
                         <EtaDisplay
                           result={localizeMtrEtaResult(eta, route.operator, mtrLookup, locale)}
                           locale={locale}
-                          onRetry={() => void refreshOne(route)}
+                          header={{
+                            operator: route.operator,
+                            mode: route.mode,
+                            routeNumber: route.routeNumber,
+                            dest: route.dest,
+                          }}
+                          onRefresh={() => void refreshOne(route)}
+                          pollIntervalSec={45}
                         />
                       )}
+                      <div className="mt-1 flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          aria-label={translate(locale, 'common.collapse')}
+                          title={translate(locale, 'common.collapse')}
+                          onClick={() => setExpandedId(null)}
+                          className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                        >
+                          <ChevronDownIcon className="h-4 w-4 rotate-180" />
+                        </button>
+                        <FavoriteStarButton
+                          active={favoriteActive}
+                          onToggle={() => toggleRouteFavorite(route)}
+                          className="h-8 w-8"
+                          label={translate(
+                            locale,
+                            favoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
+                          )}
+                        />
+                      </div>
                     </div>
-                  ) : null}
+                  ) : (
+                    <TransitArrivalRow
+                      operator={route.operator}
+                      mode={route.mode}
+                      routeNumber={route.routeNumber}
+                      dest={route.dest}
+                      entry={eta}
+                      locale={locale}
+                      onSelect={() => setExpandedId(route.id)}
+                      trailing={
+                        <FavoriteStarButton
+                          active={favoriteActive}
+                          onToggle={() => toggleRouteFavorite(route)}
+                          label={translate(
+                            locale,
+                            favoriteActive ? 'nearby.unfavoriteRoute' : 'nearby.favoriteRoute',
+                          )}
+                        />
+                      }
+                    />
+                  )}
                 </li>
               );
             })}

@@ -45,6 +45,7 @@ export const en = {
 
   'common.retry': 'Retry',
   'common.close': 'Close',
+  'common.collapse': 'Collapse',
   'common.refresh': 'Refresh',
 
   'favorites.empty': 'No favorites yet',
@@ -131,6 +132,10 @@ export const en = {
   'eta.endedShort': 'Ended',
   'eta.departedShort': 'Left',
   'eta.errorShort': 'N/A',
+  'eta.tripOrdinal': 'Bus {n}',
+  'eta.liveBadge': 'Live',
+  'eta.footer': 'Updated {time} · auto-refresh every {n}s',
+  'eta.footerNoPoll': 'Updated {time}',
 
   'nearby.recentBadge': 'Nearest',
   'nearby.stationCount': '{n} stops nearby',
