@@ -664,7 +664,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
     const minutes = first.minutesLeft;
     const arriving = minutes !== null && minutes <= 0;
     const tone = arriving
-      ? 'text-[#DC2626] dark:text-[#F87171]'
+      ? 'text-[var(--color-live-text)]'
       : highlighted
         ? 'text-[#0F766E] dark:text-[#2DD4BF]'
         : 'text-[var(--color-text)]';
