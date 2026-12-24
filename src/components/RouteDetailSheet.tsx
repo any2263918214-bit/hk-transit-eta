@@ -21,7 +21,14 @@ import type {
   OperatorCode,
 } from '../types/transit';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
-import { isCircularRoute, selectEtaWindowIndices } from '../utils/routeDetail';
+import {
+  collectRouteVariants,
+  INITIAL_OBSERVER_SETTLE_MS,
+  isCircularRoute,
+  limitEtaTrips,
+  selectEtaWindowIndices,
+  shouldShowDirectionSwitch,
+} from '../utils/routeDetail';
 import { pickLocalized } from '../utils/timeFormat';
 import { BottomSheet } from './BottomSheet';
 import { EtaDisplay } from './EtaDisplay';
@@ -107,17 +114,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
     Promise.all([loadOperatorRoutes(target.operator), loadOperatorStops(target.operator)])
       .then(([routes, stops]) => {
         if (cancelled) return;
-        const matching = routes
-          .filter(
-            (route) =>
-              route.operator === target.operator && route.routeNumber === target.routeNumber,
-          )
-          .sort(
-            (a, b) =>
-              a.bound.localeCompare(b.bound) ||
-              (a.serviceType ?? '').localeCompare(b.serviceType ?? '') ||
-              a.id.localeCompare(b.id),
-          );
+        const matching = collectRouteVariants(routes, target.operator, target.routeNumber);
         const stopMap = new Map<string, NormalizedStop>();
         for (const stop of stops) stopMap.set(stop.id, stop);
         const initial = matching.find((route) => route.id === target.id) ?? matching[0];
@@ -210,12 +207,21 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
     }
   }, [activeRoute, stopsById, windowIndices, loadStopEta, stopRefFor]);
 
-  // 打开抽屉后自动滚动到高亮站
+  // 打开抽屉 / 切换方向后：有高亮站则居中定位；否则回到首站，避免停在上一方向的滚动位置
   useEffect(() => {
-    if (!activeRoute || highlightedIndex === null || !target.highlightedStopId) return;
-    const stopId = target.highlightedStopId;
+    if (!activeRoute) return;
+    const highlightStopId =
+      highlightedIndex !== null && target.highlightedStopId ? target.highlightedStopId : null;
+    const firstStopId = activeRoute.stopIds[0];
     const frame = requestAnimationFrame(() => {
-      stopElsRef.current.get(stopId)?.scrollIntoView({ block: 'center', behavior: 'instant' });
+      if (highlightStopId) {
+        stopElsRef.current.get(highlightStopId)?.scrollIntoView({
+          block: 'center',
+          behavior: 'instant',
+        });
+      } else if (firstStopId) {
+        stopElsRef.current.get(firstStopId)?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
     });
     return () => cancelAnimationFrame(frame);
   }, [activeRoute, highlightedIndex, target.highlightedStopId]);
@@ -243,7 +249,17 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
     );
     for (const element of stopElsRef.current.values()) observer.observe(element);
     const visible = visibleStopIdsRef.current;
+    // 首屏窗口拉取完成后，补齐「自动滚动后已可见但不在 ±4 窗口内」的站（通常 1–2 个），
+    // 避免可见行长期停在占位态；其余不可见站仍由滚动/点击展开按需拉取。
+    const settleTimer = window.setTimeout(() => {
+      for (const stopId of Array.from(visible)) {
+        if (etaByStopRef.current[stopId] !== undefined) continue;
+        if (pendingRef.current.has(stopId)) continue;
+        void loadStopEta(stopRefFor(route, stopId), route, false);
+      }
+    }, INITIAL_OBSERVER_SETTLE_MS);
     return () => {
+      window.clearTimeout(settleTimer);
       observer.disconnect();
       visible.clear();
     };
@@ -344,7 +360,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
               : `${pickLocalized(activeRoute.origin, locale)} ⇄ ${pickLocalized(activeRoute.dest, locale)}`}
           </span>
         </p>
-        {variants && variants.length >= 2 ? (
+        {variants && shouldShowDirectionSwitch(variants) ? (
           <div
             role="group"
             aria-label={translate(locale, 'search.direction')}
@@ -546,11 +562,13 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                         </div>
                       ) : (
                         <EtaDisplay
-                          result={localizeMtrEtaResult(
-                            eta,
-                            activeRoute.operator,
-                            mtrLookup,
-                            locale,
+                          result={limitEtaTrips(
+                            localizeMtrEtaResult(
+                              eta,
+                              activeRoute.operator,
+                              mtrLookup,
+                              locale,
+                            ),
                           )}
                           locale={locale}
                           showHeader={false}

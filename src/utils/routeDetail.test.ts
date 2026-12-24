@@ -1,6 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { NormalizedRoute } from '../types/transit';
-import { isCircularRoute, selectEtaWindowIndices } from './routeDetail';
+import type { EtaFetchResult, EtaPrediction, NormalizedRoute } from '../types/transit';
+import {
+  collectRouteVariants,
+  isCircularRoute,
+  limitEtaTrips,
+  selectEtaWindowIndices,
+  shouldShowDirectionSwitch,
+} from './routeDetail';
 
 const text = (value: string) => ({ zhHant: value, zhHans: value, en: value });
 
@@ -42,5 +50,84 @@ describe('isCircularRoute', () => {
     expect(isCircularRoute(makeRoute('A', 'B', 'CIRCULAR'), 'en')).toBe(true);
     expect(isCircularRoute(makeRoute('A', 'A', 'O'), 'zh-CN')).toBe(true);
     expect(isCircularRoute(makeRoute('青衣(長宏邨)', '石籬(大隴街)', 'O'), 'zh-HK')).toBe(false);
+  });
+});
+
+describe('shouldShowDirectionSwitch（单向/循环线必须隐藏切换条）', () => {
+  it('0 或 1 个变体时隐藏切换条', () => {
+    expect(shouldShowDirectionSwitch([])).toBe(false);
+    expect(shouldShowDirectionSwitch([makeRoute('荃灣西站', '石籬(循環線)', 'O')])).toBe(false);
+  });
+
+  it('>= 2 个真实方向/班次变体时才渲染切换条', () => {
+    expect(
+      shouldShowDirectionSwitch([
+        makeRoute('石籬(大隴街)', '青衣(長宏邨)', 'I'),
+        makeRoute('青衣(長宏邨)', '石籬(大隴街)', 'O'),
+      ]),
+    ).toBe(true);
+  });
+});
+
+describe('collectRouteVariants × 真实静态索引（public/data/routes-kmb.json）', () => {
+  const routes = JSON.parse(
+    readFileSync(resolve(process.cwd(), 'public/data/routes-kmb.json'), 'utf8'),
+  ) as NormalizedRoute[];
+
+  it('九巴 31 为单向循环线：仅 1 个变体，方向切换条隐藏', () => {
+    const variants = collectRouteVariants(routes, 'KMB', '31');
+    expect(variants).toHaveLength(1);
+    expect(shouldShowDirectionSwitch(variants)).toBe(false);
+    const [only] = variants;
+    expect(only).toBeDefined();
+    if (only) expect(isCircularRoute(only, 'zh-HK')).toBe(true);
+  });
+
+  it('九巴 43A 为双向线：2 个变体，方向切换条显示且按 bound 稳定排序', () => {
+    const variants = collectRouteVariants(routes, 'KMB', '43A');
+    expect(variants.length).toBeGreaterThanOrEqual(2);
+    expect(shouldShowDirectionSwitch(variants)).toBe(true);
+    expect(variants.map((route) => route.bound)).toEqual(['I', 'O']);
+  });
+
+  it('九巴 30 含多班次变体（serviceType 1/2）：3 个变体全部可见且顺序稳定', () => {
+    const variants = collectRouteVariants(routes, 'KMB', '30');
+    expect(variants).toHaveLength(3);
+    expect(variants.map((route) => `${route.bound}:${route.serviceType}`)).toEqual([
+      'I:1',
+      'I:2',
+      'O:1',
+    ]);
+  });
+});
+
+describe('limitEtaTrips（展开面板只展示第 1 / 2 / 3 班）', () => {
+  const prediction = (seq: number): EtaPrediction => ({
+    seq,
+    etaTimestamp: null,
+    minutesLeft: seq * 5,
+    isScheduled: seq > 1,
+    dataClass: 'A_REALTIME',
+  });
+  const result = (count: number): EtaFetchResult => ({
+    status: 'ok',
+    items: Array.from({ length: count }, (_, index) => prediction(index + 1)),
+    fetchedAt: 1_700_000_000_000,
+    source: 'data.etabus.gov.hk',
+  });
+
+  it('超过 3 班时截断为前 3 班，且状态 / 采集时间 / 来源不变', () => {
+    const limited = limitEtaTrips(result(6));
+    expect(limited.items.map((item) => item.seq)).toEqual([1, 2, 3]);
+    expect(limited.status).toBe('ok');
+    expect(limited.fetchedAt).toBe(1_700_000_000_000);
+    expect(limited.source).toBe('data.etabus.gov.hk');
+  });
+
+  it('不足 3 班时原样返回（不补造班次），空班次同样不变', () => {
+    const two = result(2);
+    expect(limitEtaTrips(two)).toBe(two);
+    const none = result(0);
+    expect(limitEtaTrips(none)).toBe(none);
   });
 });
