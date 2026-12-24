@@ -1,6 +1,8 @@
 /** 简体中文字典（键集合必须与 zh-HK 完全一致，由 src/i18n/i18n.test.ts 守护） */
 export const zhCN = {
   'app.title': '香港公共交通到站',
+  'nav.label': '主导航',
+  'locale.switchLabel': '语言切换',
   'nav.nearby': '附近',
   'nav.search': '搜索',
   'nav.favorites': '收藏',
