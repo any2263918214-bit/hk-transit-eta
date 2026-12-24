@@ -465,6 +465,28 @@ export function NearbyPage({ geo }: NearbyPageProps) {
     setSelectedStop(stop);
   }, []);
 
+  const handleOpenRoute = useCallback(
+    (route: NormalizedRoute, stop: NormalizedStop): void => {
+      setSelectedStop(null);
+      setSelectedRoute({
+        id: route.id,
+        operator: route.operator,
+        routeNumber: route.routeNumber,
+        highlightedStopId: stop.id,
+      });
+    },
+    [],
+  );
+
+  const handleToggleFavorite = useCallback(
+    (stop: NormalizedStop, favoriteActive: boolean): void => {
+      const favoriteId = stopFavoriteId(stop.id);
+      if (favoriteActive) removeFavorite(favoriteId);
+      else addFavorite(createStopFavorite(stop));
+    },
+    [addFavorite, removeFavorite],
+  );
+
   const locating = geoStatus === 'idle' || geoStatus === 'locating';
   const canRetryLocation =
     geoStatus === 'denied' || geoStatus === 'unavailable' || geoStatus === 'timeout';
@@ -611,23 +633,9 @@ export function NearbyPage({ geo }: NearbyPageProps) {
                           lazyLoad={index >= AUTO_ETA_CARDS}
                           onRequestEta={requestCardEta}
                           onOpenStop={handleOpenStop}
-                          onOpenRoute={(route, stop) => {
-                            setSelectedStop(null);
-                            setSelectedRoute({
-                              id: route.id,
-                              operator: route.operator,
-                              routeNumber: route.routeNumber,
-                              highlightedStopId: stop.id,
-                            });
-                          }}
+                          onOpenRoute={handleOpenRoute}
                           favoriteActive={favoriteActive}
-                          onToggleFavorite={() => {
-                            if (favoriteActive) {
-                              removeFavorite(favoriteId);
-                            } else {
-                              addFavorite(createStopFavorite(stop));
-                            }
-                          }}
+                          onToggleFavorite={handleToggleFavorite}
                         />
                       );
                     })}
