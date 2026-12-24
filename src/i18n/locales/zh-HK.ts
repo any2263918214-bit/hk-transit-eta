@@ -1,6 +1,8 @@
 /** 繁體中文（香港）— 默認語言字典 */
 export const zhHK = {
   'app.title': '香港公共交通到站',
+  'nav.label': '主要導覽',
+  'locale.switchLabel': '語言切換',
   'nav.nearby': '附近',
   'nav.search': '搜索',
   'nav.favorites': '收藏',
