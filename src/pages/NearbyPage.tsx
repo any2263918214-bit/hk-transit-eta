@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clearEtaCache } from '../adapters/core/cache';
 import { createErrorResult } from '../adapters/core/http';
 import { fetchEta } from '../adapters/registry';
-import { RefreshIcon } from '../components/icons';
+import { LocateIcon, RefreshIcon } from '../components/icons';
 import { ModeSegmentedControl } from '../components/ModeSegmentedControl';
+import { TopBar, topBarIconButtonClass } from '../components/TopBar';
 import {
   NearbyStopCard,
   type CardRouteRow,
@@ -71,6 +72,7 @@ export interface NearbyPageProps {
 
 export function NearbyPage({ geo }: NearbyPageProps) {
   const locale = useLocaleStore((state) => state.locale);
+  const setLocale = useLocaleStore((state) => state.setLocale);
   const nearbyMode = useFilterStore((state) => state.nearbyMode);
   const setNearbyMode = useFilterStore((state) => state.setNearbyMode);
   const favorites = useFavoritesStore((state) => state.favorites);
@@ -500,8 +502,26 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   const showMetaRow = hasAnchor || locating;
 
   return (
-    <section aria-label={translate(locale, 'nav.nearby')} className="space-y-3">
-      <ModeSegmentedControl value={nearbyMode} onChange={setNearbyMode} locale={locale} />
+    <>
+      <TopBar
+        title={translate(locale, 'nav.nearby')}
+        locale={locale}
+        onLocaleChange={setLocale}
+        showLanguageSwitcher
+        actions={
+          <button
+            type="button"
+            aria-label={translate(locale, 'status.locationRetry')}
+            title={translate(locale, 'status.locationRetry')}
+            onClick={requestLocation}
+            className={topBarIconButtonClass}
+          >
+            <LocateIcon className={`h-4 w-4 ${locating ? 'animate-spin' : ''}`} />
+          </button>
+        }
+      />
+      <section aria-label={translate(locale, 'nav.nearby')} className="space-y-3 px-4 pt-2">
+        <ModeSegmentedControl value={nearbyMode} onChange={setNearbyMode} locale={locale} />
 
       {failedOperatorCount > 0 && stops.length > 0 ? (
         <div
@@ -683,6 +703,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
           onClose={() => setSelectedRoute(null)}
         />
       ) : null}
-    </section>
+      </section>
+    </>
   );
 }

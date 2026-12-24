@@ -16,6 +16,7 @@ import { ModeBadge } from '../components/ModeBadge';
 import { RouteBadge } from '../components/RouteBadge';
 import { RouteDetailSheet, type RouteDetailTarget } from '../components/RouteDetailSheet';
 import { StopDetailSheet } from '../components/StopDetailSheet';
+import { TopBar, topBarIconButtonClass } from '../components/TopBar';
 import { EmptyState } from '../components/StatusViews';
 import { TransitArrivalRow, type ArrivalEtaEntry } from '../components/TransitArrivalRow';
 import { loadOperatorRoutes } from '../data/loader';
@@ -375,49 +376,46 @@ export function FavoritesPage() {
   };
 
   const exportText = backupOpen ? exportJson() : '';
+  const subtitle = `${translate(locale, 'favorites.count', { n: favorites.length })} · ${translate(
+    locale,
+    'favorites.lastUpdated',
+    { time: formatHkClockFromMs(lastUpdated) },
+  )}`;
 
   return (
-    <section aria-label={translate(locale, 'nav.favorites')} className="space-y-3">
-      <header className="flex items-center justify-between gap-2 px-1 pt-1">
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-[var(--color-text-muted)]">
-            <span className="tabular-nums">
-              {translate(locale, 'favorites.count', { n: favorites.length })}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums">
-              {translate(locale, 'favorites.lastUpdated', {
-                time: formatHkClockFromMs(lastUpdated),
-              })}
-            </span>
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            aria-label={translate(locale, 'favorites.refreshAll')}
-            title={translate(locale, 'favorites.refreshAll')}
-            onClick={() => void refreshAll(true)}
-            disabled={routeStops.length === 0}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] text-[var(--color-text)] disabled:opacity-40"
-          >
-            <RefreshIcon className="h-[18px] w-[18px]" />
-          </button>
-          <button
-            type="button"
-            aria-label={translate(locale, 'favorites.backupTitle')}
-            title={translate(locale, 'favorites.backup')}
-            onClick={() => {
-              setBackupOpen(true);
-              setBackupMessage(null);
-            }}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] text-[var(--color-text)]"
-          >
-            <ArchiveIcon className="h-[18px] w-[18px]" />
-          </button>
-        </div>
-      </header>
-
+    <>
+      <TopBar
+        title={translate(locale, 'nav.favorites')}
+        subtitle={subtitle}
+        locale={locale}
+        actions={
+          <>
+            <button
+              type="button"
+              aria-label={translate(locale, 'favorites.refreshAll')}
+              title={translate(locale, 'favorites.refreshAll')}
+              onClick={() => void refreshAll(true)}
+              disabled={routeStops.length === 0}
+              className={topBarIconButtonClass}
+            >
+              <RefreshIcon className="h-[18px] w-[18px]" />
+            </button>
+            <button
+              type="button"
+              aria-label={translate(locale, 'favorites.backupTitle')}
+              title={translate(locale, 'favorites.backup')}
+              onClick={() => {
+                setBackupOpen(true);
+                setBackupMessage(null);
+              }}
+              className={topBarIconButtonClass}
+            >
+              <ArchiveIcon className="h-[18px] w-[18px]" />
+            </button>
+          </>
+        }
+      />
+      <section aria-label={translate(locale, 'nav.favorites')} className="space-y-3 px-4 pt-2">
       {favorites.length === 0 ? (
         <EmptyState
           locale={locale}
@@ -786,6 +784,7 @@ export function FavoritesPage() {
           onClose={() => setSelectedRoute(null)}
         />
       ) : null}
-    </section>
+      </section>
+    </>
   );
 }
