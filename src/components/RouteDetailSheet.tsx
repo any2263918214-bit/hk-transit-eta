@@ -47,15 +47,20 @@ function EtaCell({
   item,
   index,
   locale,
+  showDestination = false,
 }: {
   item: EtaPrediction;
   index: number;
   locale: Locale;
+  showDestination?: boolean;
 }) {
   const departed = item.isDeparted === true;
   const minutes = item.minutesLeft;
   const arriving = !departed && minutes !== null && minutes <= 0;
   const blue = 'text-[var(--color-eta-primary)]';
+  const destinationLabel = item.destination
+    ? pickLocalized(item.destination, locale)
+    : (item.direction ?? '');
 
   return (
     <div className="flex min-w-0 flex-col items-center justify-center gap-1.5 px-1.5 py-3 text-center">
@@ -95,6 +100,14 @@ function EtaCell({
           <span className="ml-0.5 text-[11px] font-semibold">{translate(locale, 'eta.unit')}</span>
         </span>
       )}
+      {showDestination && destinationLabel ? (
+        <span
+          className="max-w-full truncate text-[9.5px] leading-none font-medium text-[var(--color-text-muted)]"
+          title={destinationLabel}
+        >
+          {destinationLabel}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -105,6 +118,8 @@ export interface StopEtaCardProps {
   favoriteActive: boolean;
   onToggleFavorite: () => void;
   onRetry: () => void;
+  /** 轻铁或多终点支线：在每班时刻下方极小标注终点，避免误看反方向/他支线列车 */
+  showDestination?: boolean;
 }
 
 /**
@@ -118,6 +133,7 @@ export function StopEtaCard({
   favoriteActive,
   onToggleFavorite,
   onRetry,
+  showDestination = false,
 }: StopEtaCardProps) {
   const favoriteLabel = translate(
     locale,
@@ -147,7 +163,13 @@ export function StopEtaCard({
     body = (
       <div className={`grid ${etaCardColumnsClass(items.length)} divide-x divide-[var(--color-divider)]`}>
         {items.map((item, index) => (
-          <EtaCell key={`${item.seq}-${index}`} item={item} index={index} locale={locale} />
+          <EtaCell
+            key={`${item.seq}-${index}`}
+            item={item}
+            index={index}
+            locale={locale}
+            showDestination={showDestination}
+          />
         ))}
       </div>
     );
@@ -292,7 +314,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
     Promise.all([loadOperatorRoutes(target.operator), loadOperatorStops(target.operator)])
       .then(([routes, stops]) => {
         if (cancelled) return;
-        const matching = collectRouteVariants(routes, target.operator, target.routeNumber);
+        const matching = collectRouteVariants(routes, target.operator, target.routeNumber, target.id);
         const stopMap = new Map<string, NormalizedStop>();
         for (const stop of stops) stopMap.set(stop.id, stop);
         const initial = matching.find((route) => route.id === target.id) ?? matching[0];
@@ -335,6 +357,17 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
 
   const activeRoute = (variants ? variants.find((route) => route.id === activeId) : null) ?? (variants ? variants[0] : null) ?? null;
 
+  const showEtaDestination = useMemo(() => {
+    if (!activeRoute) return false;
+    if (activeRoute.operator === 'LRT') return true;
+    if (activeRoute.operator !== 'MTR' || !variants) return false;
+    const activeDest = pickLocalized(activeRoute.dest, locale);
+    return variants.some(
+      (variant) =>
+        variant.bound === activeRoute.bound && pickLocalized(variant.dest, locale) !== activeDest,
+    );
+  }, [activeRoute, variants, locale]);
+
   const loadStopEta = useCallback(
     async (stop: StopRef, route: NormalizedRoute, bypassCache: boolean): Promise<void> => {
       const stopId = stop.id;
@@ -344,16 +377,26 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
       setEtaByStop((previous) =>
         previous[stopId] === undefined ? { ...previous, [stopId]: 'loading' } : previous,
       );
-      const query = routeToEtaQuery(route, stop);
-      const result = query
-        ? await fetchEta(query, { bypassCache })
-        : createErrorResult('error', 'client', '', Date.now());
-      if (generationRef.current !== generation) return;
-      pendingRef.current.delete(stopId);
-      loadedStopIdsRef.current.add(stopId);
-      setEtaByStop((previous) => ({ ...previous, [stopId]: result }));
+      try {
+        const query = routeToEtaQuery(route, stop, variants ?? undefined);
+        const result = query
+          ? await fetchEta(query, { bypassCache })
+          : createErrorResult('error', 'client', '', Date.now());
+        if (generationRef.current !== generation) return;
+        loadedStopIdsRef.current.add(stopId);
+        setEtaByStop((previous) => ({ ...previous, [stopId]: result }));
+      } catch (error) {
+        if (generationRef.current !== generation) return;
+        const message = error instanceof Error && error.message ? error.message : 'ETA 请求异常';
+        setEtaByStop((previous) => ({
+          ...previous,
+          [stopId]: createErrorResult('error', 'client', message, Date.now()),
+        }));
+      } finally {
+        if (generationRef.current === generation) pendingRef.current.delete(stopId);
+      }
     },
-    [],
+    [variants],
   );
 
   const stopRefFor = useCallback(
@@ -544,7 +587,9 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
           <div
             role="group"
             aria-label={translate(locale, 'search.direction')}
-            className="flex h-[38px] items-center gap-1 rounded-full border border-black/[0.04] bg-[var(--color-surface-subtle)] p-1"
+            className={`flex h-[38px] items-center gap-1 rounded-full border border-black/[0.04] bg-[var(--color-surface-subtle)] p-1 ${
+              variants.length > 3 ? 'overflow-x-auto' : ''
+            }`}
           >
             {variants.map((variant) => {
               const destination = pickLocalized(variant.dest, locale);
@@ -559,7 +604,11 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                   type="button"
                   aria-pressed={active}
                   onClick={() => setActiveId(variant.id)}
-                  className={`h-full min-w-0 flex-1 truncate rounded-full px-2 text-[12.5px] transition-colors ${
+                  className={`h-full rounded-full text-[12.5px] transition-colors ${
+                    variants.length > 3
+                      ? 'shrink-0 px-3 whitespace-nowrap'
+                      : 'min-w-0 flex-1 truncate px-2'
+                  } ${
                     active
                       ? 'bg-[var(--color-segment-active)] font-bold text-[var(--color-surface)]'
                       : 'font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
@@ -741,6 +790,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                       }
                       locale={locale}
                       favoriteActive={favoriteActive}
+                      showDestination={showEtaDestination}
                       onToggleFavorite={() => {
                         if (favoriteActive) {
                           removeFavorite(favoriteId);
