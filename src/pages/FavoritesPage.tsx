@@ -119,9 +119,12 @@ export function FavoritesPage() {
   }, [hasMtrFavorite]);
 
   const buildQuery = useCallback(async (favorite: FavoriteRouteStop): Promise<EtaQuery | null> => {
-    if (favorite.operator !== 'GMB') return favoriteToEtaQuery(favorite);
+    if (favorite.operator !== 'GMB' && favorite.operator !== 'MTR') {
+      return favoriteToEtaQuery(favorite);
+    }
     try {
-      const routes = await loadOperatorRoutes('GMB');
+      // GMB 需站序推导 stopSeq；MTR 支线需终点码 destCodes
+      const routes = await loadOperatorRoutes(favorite.operator);
       return favoriteToEtaQuery(favorite, routes);
     } catch {
       return null;
@@ -145,13 +148,23 @@ export function FavoritesPage() {
       let newest = 0;
       await Promise.all(
         routeStops.map(async (favorite) => {
-          const query = await buildQuery(favorite);
-          const result = query
-            ? await fetchEta(query, { bypassCache })
-            : createErrorResult('error', 'client', '', Date.now());
-          if (!aliveRef.current || requestRef.current !== requestId) return;
-          if (!isFailure(result)) newest = Math.max(newest, result.fetchedAt);
-          setEtaMap((previous) => ({ ...previous, [favorite.id]: result }));
+          try {
+            const query = await buildQuery(favorite);
+            const result = query
+              ? await fetchEta(query, { bypassCache })
+              : createErrorResult('error', 'client', '', Date.now());
+            if (!aliveRef.current || requestRef.current !== requestId) return;
+            if (!isFailure(result)) newest = Math.max(newest, result.fetchedAt);
+            setEtaMap((previous) => ({ ...previous, [favorite.id]: result }));
+          } catch (error) {
+            if (!aliveRef.current || requestRef.current !== requestId) return;
+            const message =
+              error instanceof Error && error.message ? error.message : 'ETA 请求异常';
+            setEtaMap((previous) => ({
+              ...previous,
+              [favorite.id]: createErrorResult('error', 'client', message, Date.now()),
+            }));
+          }
         }),
       );
       if (!aliveRef.current || requestRef.current !== requestId) return;
@@ -164,13 +177,34 @@ export function FavoritesPage() {
     async (favorite: FavoriteRouteStop): Promise<void> => {
       const requestId = requestRef.current;
       setEtaMap((previous) => ({ ...previous, [favorite.id]: 'loading' }));
-      const query = await buildQuery(favorite);
-      const result = query
-        ? await fetchEta(query, { bypassCache: true })
-        : createErrorResult('error', 'client', '', Date.now());
-      if (!aliveRef.current || requestRef.current !== requestId) return;
-      setEtaMap((previous) => ({ ...previous, [favorite.id]: result }));
-      if (!isFailure(result)) setLastUpdated(result.fetchedAt);
+      try {
+        const query = await buildQuery(favorite);
+        const result = query
+          ? await fetchEta(query, { bypassCache: true })
+          : createErrorResult('error', 'client', '', Date.now());
+        if (!aliveRef.current || requestRef.current !== requestId) return;
+        setEtaMap((previous) => ({ ...previous, [favorite.id]: result }));
+        if (!isFailure(result)) setLastUpdated(result.fetchedAt);
+      } catch (error) {
+        if (!aliveRef.current || requestRef.current !== requestId) return;
+        const message =
+          error instanceof Error && error.message ? error.message : 'ETA 请求异常';
+        setEtaMap((previous) => ({
+          ...previous,
+          [favorite.id]: createErrorResult('error', 'client', message, Date.now()),
+        }));
+      } finally {
+        if (aliveRef.current && requestRef.current === requestId) {
+          setEtaMap((previous) =>
+            previous[favorite.id] === 'loading'
+              ? {
+                  ...previous,
+                  [favorite.id]: createErrorResult('error', 'client', 'ETA 请求已中断', Date.now()),
+                }
+              : previous,
+          );
+        }
+      }
     },
     [buildQuery],
   );

@@ -112,6 +112,37 @@ describe('collectRouteVariants × 真实静态索引（public/data/routes-kmb.js
   });
 });
 
+describe('collectRouteVariants × GMB serviceType 家族隔离（真实 routes-gmb.json）', () => {
+  const routes = JSON.parse(
+    readFileSync(resolve(process.cwd(), 'public/data/routes-gmb.json'), 'utf8'),
+  ) as NormalizedRoute[];
+
+  it('GMB 69 跨区同号：打开港島數碼港→鰂魚涌（2000410）不混入九龍 69（2006936 等）', () => {
+    const anchorId = 'GMB:2000410:O';
+    const variants = collectRouteVariants(routes, 'GMB', '69', anchorId);
+    expect(variants.length).toBeGreaterThan(0);
+    expect(variants.every((route) => route.serviceType === '2000410')).toBe(true);
+    expect(variants.some((route) => route.id === anchorId)).toBe(true);
+    expect(variants.some((route) => route.id.includes('2006936'))).toBe(false);
+    expect(variants.some((route) => route.id.includes('2007035'))).toBe(false);
+    expect(variants.some((route) => route.id.includes('2007169'))).toBe(false);
+    // 全量同号（不传 anchor）确实包含多区家族，证明按家族收窄生效
+    const unfiltered = collectRouteVariants(routes, 'GMB', '69');
+    expect(unfiltered.length).toBeGreaterThan(variants.length);
+  });
+
+  it('GMB 传入未知 anchor 返回空数组（不误合并任意路线）', () => {
+    expect(collectRouteVariants(routes, 'GMB', '69', 'GMB:NOT_EXIST:O')).toEqual([]);
+  });
+
+  it('非 GMB 运营商仍沿用原合并规则（忽略 anchor 参数）', () => {
+    const kmbRoutes = JSON.parse(
+      readFileSync(resolve(process.cwd(), 'public/data/routes-kmb.json'), 'utf8'),
+    ) as NormalizedRoute[];
+    expect(collectRouteVariants(kmbRoutes, 'KMB', '30', 'KMB:30:I:1')).toHaveLength(3);
+  });
+});
+
 describe('limitEtaTrips（展开面板只展示第 1 / 2 / 3 班）', () => {
   const prediction = (seq: number): EtaPrediction => ({
     seq,

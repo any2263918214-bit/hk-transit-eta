@@ -266,22 +266,26 @@ const nlbRaw = {
 };
 
 describe('NLB 适配器', () => {
-  it('解析 YYYY-MM-DD HH:mm:ss（+08:00），noGPS→isScheduled，departed→isDeparted，并升序排序', () => {
+  it('解析 YYYY-MM-DD HH:mm:ss（+08:00），跳过 departed=1 已发车班次，noGPS→isScheduled，并升序排序', () => {
     const result = parseNlbEta(nlbRaw, NOW);
     expect(result.status).toBe('ok');
-    expect(result.items).toHaveLength(3);
-    const [first, second, third] = result.items;
-    expect(first?.etaTimestamp).toBe('2026-12-23T22:05:00+08:00');
-    expect(first?.minutesLeft).toBe(5);
-    expect(first?.isScheduled).toBe(true);
-    expect(first?.isDeparted).toBe(true);
-    expect(first?.direction).toBe('經東涌');
+    expect(result.items).toHaveLength(2);
+    const [first, second] = result.items;
+    expect(first?.etaTimestamp).toBe('2026-12-23T22:10:00+08:00');
+    expect(first?.minutesLeft).toBe(10);
+    expect(first?.isScheduled).toBe(false);
+    expect(first?.isDeparted).toBe(false);
+    expect(first?.direction).toBeUndefined();
     expect(first?.seq).toBe(1);
-    expect(second?.minutesLeft).toBe(10);
-    expect(second?.isScheduled).toBe(false);
-    expect(second?.isDeparted).toBe(false);
-    expect(third?.minutesLeft).toBe(25);
-    expect(third?.seq).toBe(3);
+    expect(second?.minutesLeft).toBe(25);
+    expect(second?.seq).toBe(2);
+    expect(result.items.some((item) => item.isDeparted === true)).toBe(false);
+  });
+
+  it('全部班次已发车（departed=1）返回 empty，不把已离开班次顶到首位', () => {
+    const result = parseNlbEta({ estimatedArrivals: [nlbRaw.estimatedArrivals[2]] }, NOW);
+    expect(result.status).toBe('empty');
+    expect(result.items).toHaveLength(0);
   });
 
   it('空列表返回 empty', () => {
@@ -390,6 +394,55 @@ describe('MTR 适配器', () => {
     expect(result.items).toHaveLength(1);
     expect(result.items[0]?.direction).toBe('TSU');
     expect(result.items[0]?.isScheduled).toBe(false);
+  });
+
+  it('支线 destCodes：往北角只保留 NOP，康城短途（TIK）且放行越界 NOP 班次', () => {
+    const branchRaw = {
+      sys_time: '2026-12-23 22:00:05',
+      curr_time: '2026-12-23 22:00:00',
+      isdelay: 'N',
+      status: 1,
+      message: 'successful',
+      data: {
+        'TKL-LHP': {
+          DOWN: [
+            { seq: '1', dest: 'TIK', plat: '1', time: '2026-12-23 22:03:00', ttnt: '3', valid: 'Y', source: '-' },
+            { seq: '2', dest: 'NOP', plat: '1', time: '2026-12-23 22:06:00', ttnt: '6', valid: 'Y', source: '-' },
+            { seq: '3', dest: 'TIK', plat: '1', time: '2026-12-23 22:09:00', ttnt: '9', valid: 'Y', source: '-' },
+            { seq: '4', dest: 'NOP', plat: '1', time: '2026-12-23 22:12:00', ttnt: '12', valid: 'Y', source: '-' },
+          ],
+        },
+      },
+    };
+    const nopOnly = parseMtrEta(branchRaw, {
+      line: 'TKL',
+      sta: 'LHP',
+      direction: 'DOWN',
+      destCodes: ['NOP'],
+      nowMs: NOW,
+    });
+    expect(nopOnly.status).toBe('ok');
+    expect(nopOnly.items.map((item) => item.direction)).toEqual(['NOP', 'NOP']);
+    expect(nopOnly.items.map((item) => item.minutesLeft)).toEqual([6, 12]);
+
+    const tksFamily = parseMtrEta(branchRaw, {
+      line: 'TKL',
+      sta: 'LHP',
+      direction: 'DOWN',
+      destCodes: ['TIK', 'NOP'],
+      nowMs: NOW,
+    });
+    expect(tksFamily.status).toBe('ok');
+    expect(tksFamily.items).toHaveLength(4);
+
+    const noMatch = parseMtrEta(branchRaw, {
+      line: 'TKL',
+      sta: 'LHP',
+      direction: 'DOWN',
+      destCodes: ['POA'],
+      nowMs: NOW,
+    });
+    expect(noMatch.status).toBe('empty');
   });
 
   it('status === 0 返回 error 并保留官方 message', () => {
@@ -532,6 +585,59 @@ describe('LRT 适配器', () => {
     expect(result.items).toHaveLength(1);
     expect(result.items[0]?.minutesLeft).toBe(0);
     expect(result.items[0]?.routeNumber).toBe('615');
+  });
+
+  it('实测 station 265 / route 505：expectedDest=兆康 只保留兆康，绝不含三聖', () => {
+    const lrt265Raw = {
+      status: 1,
+      system_time: '2026-12-23 22:00:00',
+      platform_list: [
+        {
+          platform_id: 1,
+          route_list: [
+            { route_no: '505', dest_ch: '兆康', dest_en: 'Siu Hong', time_ch: '即將抵達', time_en: 'Arriving', arrival_departure: 'A' },
+            { route_no: '507', dest_ch: '田景', dest_en: 'Tin King', time_ch: '2 分鐘', time_en: '2 min', arrival_departure: 'A' },
+          ],
+        },
+        {
+          platform_id: 2,
+          route_list: [
+            { route_no: '505', dest_ch: '三聖', dest_en: 'Sam Shing', time_ch: '即將抵達', time_en: 'Arriving', arrival_departure: 'A' },
+            { route_no: '505', dest_ch: '三聖', dest_en: 'Sam Shing', time_ch: '10 分鐘', time_en: '10 min', arrival_departure: 'A' },
+          ],
+        },
+      ],
+    };
+    const filtered = parseLrtEta(lrt265Raw, {
+      routeNo: '505',
+      expectedDest: '兆康',
+      nowMs: NOW,
+    });
+    expect(filtered.status).toBe('ok');
+    expect(filtered.items.length).toBeGreaterThan(0);
+    expect(filtered.items.every((item) => item.direction === '兆康')).toBe(true);
+    expect(filtered.items.some((item) => item.direction === '三聖')).toBe(false);
+
+    // 英文目的地（归一化）同样匹配 Siu Hong，绝不混入 Sam Shing
+    const filteredEn = parseLrtEta(lrt265Raw, {
+      routeNo: '505',
+      expectedDest: 'siuhong',
+      nowMs: NOW,
+    });
+    expect(filteredEn.items.every((item) => item.destination?.zhHant === '兆康')).toBe(true);
+
+    // 未传 expectedDest 时保留旧行为（双向月台均出现），证明过滤确实生效
+    const unfiltered = parseLrtEta(lrt265Raw, { routeNo: '505', nowMs: NOW });
+    expect(unfiltered.items).toHaveLength(3);
+
+    // 过滤前有数据但全部不匹配 → empty，绝不回落展示反方向列车
+    const noMatch = parseLrtEta(lrt265Raw, {
+      routeNo: '505',
+      expectedDest: '屯門碼頭',
+      nowMs: NOW,
+    });
+    expect(noMatch.status).toBe('empty');
+    expect(noMatch.items).toHaveLength(0);
   });
 
   it('空站点返回 empty，异常结构返回 error', () => {
@@ -728,6 +834,44 @@ describe('registry: fetchEta 统一调度与缓存', () => {
     expect(
       buildEtaCacheKey({ operator: 'MTR', line: 'TWL', sta: 'TSW', direction: 'DOWN' }),
     ).not.toBe(buildEtaCacheKey({ operator: 'MTR', line: 'TWL', sta: 'TSW', direction: 'UP' }));
+    expect(
+      buildEtaCacheKey({ operator: 'MTR', line: 'TKL', sta: 'TKO', direction: 'UP' }),
+    ).not.toBe(
+      buildEtaCacheKey({
+        operator: 'MTR',
+        line: 'TKL',
+        sta: 'TKO',
+        direction: 'UP',
+        destCodes: ['POA'],
+      }),
+    );
+    expect(
+      buildEtaCacheKey({
+        operator: 'MTR',
+        line: 'TKL',
+        sta: 'TKO',
+        direction: 'UP',
+        destCodes: ['POA'],
+      }),
+    ).not.toBe(
+      buildEtaCacheKey({
+        operator: 'MTR',
+        line: 'TKL',
+        sta: 'TKO',
+        direction: 'UP',
+        destCodes: ['LHP'],
+      }),
+    );
+    expect(
+      buildEtaCacheKey({ operator: 'LRT', stationId: '265', routeNo: '505' }),
+    ).not.toBe(
+      buildEtaCacheKey({
+        operator: 'LRT',
+        stationId: '265',
+        routeNo: '505',
+        expectedDest: '兆康',
+      }),
+    );
   });
 
   it('各运营商查询可正确分发到对应端点', async () => {

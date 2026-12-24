@@ -25,7 +25,7 @@ export interface NlbEtaParams {
  * 纯解析：NLB ETA 原始 JSON → EtaFetchResult。
  * - estimatedArrivalTime 为 `YYYY-MM-DD HH:mm:ss`（按 UTC+8 解析）
  * - `noGPS === '1'`（或数字 1）→ isScheduled: true（仅计划班次，无实时定位）
- * - `departed` → isDeparted 标记，保留班次不静默丢弃
+ * - `departed === '1'`（已发车离站）直接跳过：不再抢占首班，也不顶掉下一班真实来车
  */
 export function parseNlbEta(raw: unknown, nowMs: number = Date.now()): EtaFetchResult {
   if (!isRecord(raw) || !Array.isArray(raw.estimatedArrivals)) {
@@ -39,6 +39,8 @@ export function parseNlbEta(raw: unknown, nowMs: number = Date.now()): EtaFetchR
 
   const predictions: EtaPrediction[] = [];
   for (const row of rows) {
+    // 官方 departed=1 表示已开出离站；旧实现把它按 minutesLeft=0 排在首位，会顶掉下一班真实来车
+    if (asFlag(row.departed)) continue;
     const etaIso = parseHkTimestamp(asString(row.estimatedArrivalTime));
     if (!etaIso) continue;
     const variant = asString(row.routeVariantName);
@@ -47,7 +49,7 @@ export function parseNlbEta(raw: unknown, nowMs: number = Date.now()): EtaFetchR
       etaTimestamp: etaIso,
       minutesLeft: computeMinutesLeft(etaIso, nowMs),
       isScheduled: asFlag(row.noGPS),
-      isDeparted: asFlag(row.departed),
+      isDeparted: false,
       direction: variant || undefined,
       dataClass: 'A_REALTIME',
     });

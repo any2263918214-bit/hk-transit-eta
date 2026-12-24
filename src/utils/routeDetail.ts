@@ -42,21 +42,35 @@ export function etaCardColumnsClass(tripCount: number): string {
 
 /**
  * 收集同一运营商、同一路线号在静态索引中的全部方向/班次变体，按 bound → serviceType → id 稳定排序。
- * 只返回索引真实存在的条目，不臆造对向方向。
+ * - GMB 专线小巴存在跨区同号不同路线（routeId 不同）：传入 anchorRouteId 时仅保留与其同一
+ *   serviceType（官方 routeId）家族的变体，杜绝港岛 69 与九龙 69 混入同一方向切换条。
+ * - 只返回索引真实存在的条目，不臆造对向方向。
  */
 export function collectRouteVariants(
   routes: readonly NormalizedRoute[],
   operator: OperatorCode,
   routeNumber: string,
+  anchorRouteId?: string,
 ): NormalizedRoute[] {
-  return routes
-    .filter((route) => route.operator === operator && route.routeNumber === routeNumber)
-    .sort(
-      (a, b) =>
-        a.bound.localeCompare(b.bound) ||
-        (a.serviceType ?? '').localeCompare(b.serviceType ?? '') ||
-        a.id.localeCompare(b.id),
+  let candidates = routes.filter(
+    (route) => route.operator === operator && route.routeNumber === routeNumber,
+  );
+  if (operator === 'GMB' && anchorRouteId) {
+    const anchor = routes.find(
+      (route) => route.id === anchorRouteId && route.operator === 'GMB',
     );
+    if (!anchor) return [];
+    const family = anchor.serviceType?.trim();
+    candidates = family
+      ? candidates.filter((route) => route.serviceType?.trim() === family)
+      : [anchor];
+  }
+  return candidates.sort(
+    (a, b) =>
+      a.bound.localeCompare(b.bound) ||
+      (a.serviceType ?? '').localeCompare(b.serviceType ?? '') ||
+      a.id.localeCompare(b.id),
+  );
 }
 
 /**
