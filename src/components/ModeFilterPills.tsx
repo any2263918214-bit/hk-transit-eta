@@ -1,24 +1,22 @@
 import { translate } from '../i18n';
-import { TRANSPORT_MODES, type ModeFilter } from '../stores/filterStore';
-import type { Locale, TransportMode } from '../types/transit';
+import { UI_MODES, type UiModeFilter } from '../utils/modeFilter';
+import type { Locale } from '../types/transit';
 
-const FILTER_LABEL_KEYS: Record<TransportMode, 'mode.bus' | 'mode.minibus' | 'mode.mtr' | 'mode.lrt'> =
-  {
-    bus: 'mode.bus',
-    minibus: 'mode.minibus',
-    mtr: 'mode.mtr',
-    lrt: 'mode.lrt',
-  };
+const FILTER_LABEL_KEYS = {
+  bus: 'mode.bus',
+  mtr: 'mode.mtr',
+  lrt: 'mode.lrt',
+} as const;
 
 export interface ModeFilterPillsProps {
-  value: ModeFilter;
-  onChange: (value: ModeFilter) => void;
+  value: UiModeFilter;
+  onChange: (value: UiModeFilter) => void;
   locale: Locale;
   className?: string;
 }
 
 /**
- * 搜索页紧凑 4 制式胶囊：巴士 / 小巴 / 港鐵 / 輕鐵。
+ * 搜索页紧凑 3 制式胶囊：巴士 / 港鐵 / 輕鐵。
  * 支持再次点击当前激活项取消筛选（回退 'all' 显示全部）。
  */
 export function ModeFilterPills({ value, onChange, locale, className = '' }: ModeFilterPillsProps) {
@@ -28,7 +26,7 @@ export function ModeFilterPills({ value, onChange, locale, className = '' }: Mod
       aria-label={translate(locale, 'filter.label')}
       className={`no-scrollbar flex items-center gap-2 overflow-x-auto py-0.5 ${className}`}
     >
-      {TRANSPORT_MODES.map((option) => {
+      {UI_MODES.map((option) => {
         const active = option === value;
         return (
           <button
