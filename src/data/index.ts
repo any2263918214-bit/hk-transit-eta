@@ -1,8 +1,17 @@
 // 静态索引加载器与内存索引工具目录（Step 2 起提供前端读取器）。
 export {
+  DEFAULT_STATIC_MAX_RETRIES,
+  DEFAULT_STATIC_REQUEST_TIMEOUT_MS,
+  DEFAULT_STATIC_RETRY_BACKOFF_MS,
+  DEFAULT_STATIC_RETRY_JITTER_MS,
+  StaticIndexHttpError,
   StaticIndexLoader,
+  StaticIndexTimeoutError,
   buildStaticDataUrl,
   clearStaticIndexCache,
+  isRetryableHttpStatus,
+  isRetryableStaticIndexError,
+  loadAllAvailableStops,
   loadManifest,
   loadOperatorRoutes,
   loadOperatorStops,
@@ -10,11 +19,13 @@ export {
   operatorFileSlug,
 } from './loader';
 export type {
+  AllAvailableStopsResult,
   FetchLike,
   SearchIndex,
   SearchIndexRoute,
   SearchIndexStop,
   StaticIndexLoaderOptions,
+  StaticIndexRetryOptions,
 } from './loader';
 
 export {
