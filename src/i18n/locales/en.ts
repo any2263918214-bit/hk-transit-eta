@@ -1,6 +1,8 @@
 /** English dictionary (key set must match zh-HK exactly; guarded by src/i18n/i18n.test.ts) */
 export const en = {
   'app.title': 'HK Transit ETA',
+  'nav.label': 'Main navigation',
+  'locale.switchLabel': 'Language switcher',
   'nav.nearby': 'Nearby',
   'nav.search': 'Search',
   'nav.favorites': 'Favorites',
