@@ -496,7 +496,7 @@ export function createRouteStopFavorite(
     mode: route.mode,
     routeId: route.id,
     routeNumber: route.routeNumber,
-    stopId: route.id === stop.id ? stop.id : stop.id,
+    stopId: stop.id,
     ...(route.serviceType !== undefined ? { serviceType: route.serviceType } : {}),
     bound: route.bound,
     dest: route.dest,
