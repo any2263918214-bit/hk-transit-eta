@@ -5,6 +5,7 @@ import { ModeFilterPills } from '../components/ModeFilterPills';
 import { RouteBadge } from '../components/RouteBadge';
 import { RouteDetailSheet, type RouteDetailTarget } from '../components/RouteDetailSheet';
 import { StopDetailSheet } from '../components/StopDetailSheet';
+import { TopBar } from '../components/TopBar';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../components/StatusViews';
 import { loadManifest, loadSearchIndex, type SearchIndex } from '../data/loader';
 import { prepareSearchIndex, searchTransitIndex, stopRefFromSearchStop, type StopRef } from '../data/query';
@@ -100,7 +101,9 @@ export function SearchPage() {
     : false;
 
   return (
-    <section aria-label={translate(locale, 'nav.search')} className="space-y-3">
+    <>
+      <TopBar title={translate(locale, 'nav.search')} locale={locale} />
+      <section aria-label={translate(locale, 'nav.search')} className="space-y-3 px-4 pt-2">
       <form role="search" onSubmit={handleSubmit} className="relative">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-[var(--color-text-muted)]" />
         <input
@@ -313,6 +316,7 @@ export function SearchPage() {
           }}
         />
       ) : null}
-    </section>
+      </section>
+    </>
   );
 }
