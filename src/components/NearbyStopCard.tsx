@@ -11,12 +11,14 @@ export interface CardRouteRow {
   entry?: ArrivalEtaEntry;
 }
 
-/** 单张车站卡片的 ETA 加载状态（最多保留前 3 条路线） */
+/** 单张车站卡片的 ETA 加载状态（展示前 3 条路线，并记录已探测路线用于轮询） */
 export interface StopCardEta {
   loading: boolean;
   failed: boolean;
   routeTotal: number | null;
   rows: CardRouteRow[];
+  /** 已探测路线 ID（不超过单卡硬上限），45s 轮询仅刷新这些路线 */
+  probedRouteIds: string[];
 }
 
 export interface NearbyStopCardProps {
@@ -164,7 +166,7 @@ export function NearbyStopCard({
         </div>
       </div>
 
-      {!eta || eta.loading ? (
+      {!eta || (eta.loading && eta.rows.length === 0) ? (
         <ul className="divide-y divide-[var(--color-divider)] border-t border-[var(--color-divider)]">
           <RowSkeleton />
           <RowSkeleton />
