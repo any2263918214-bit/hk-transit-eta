@@ -26,4 +26,4 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       : `${import.meta.env.BASE_URL}/`;
     void navigator.serviceWorker.register(`${base}sw.js`, { scope: base }).catch(() => undefined);
   });
-}&#10;
+}
