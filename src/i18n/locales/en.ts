@@ -149,6 +149,7 @@ export const en = {
   'nearby.moreRoutes': '{n} more routes ›',
   'nearby.live': 'Live',
   'nearby.noRouteData': 'Route data temporarily unavailable',
+  'nearby.partialFail': '{n} operators not loaded — other stops still shown',
 
   'nearby.anchorMeta': 'Ref {name}',
   'nearby.locatingShort': 'Locating…',

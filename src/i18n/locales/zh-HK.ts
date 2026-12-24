@@ -149,6 +149,7 @@ export const zhHK = {
   'nearby.moreRoutes': '另有 {n} 條班次 ›',
   'nearby.live': '實時',
   'nearby.noRouteData': '暫時未能載入路線資料',
+  'nearby.partialFail': '{n} 家營運商暫未載入，其餘站點正常顯示',
 
   'nearby.anchorMeta': '參考 {name}',
   'nearby.locatingShort': '定位中…',

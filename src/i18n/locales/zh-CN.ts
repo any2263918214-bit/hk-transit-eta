@@ -149,6 +149,7 @@ export const zhCN = {
   'nearby.moreRoutes': '另有 {n} 条班次 ›',
   'nearby.live': '实时',
   'nearby.noRouteData': '暂时未能加载路线数据',
+  'nearby.partialFail': '{n} 家运营商暂未加载，其余站点正常显示',
 
   'nearby.anchorMeta': '参考 {name}',
   'nearby.locatingShort': '定位中…',
