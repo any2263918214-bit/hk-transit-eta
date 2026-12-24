@@ -68,6 +68,10 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   const loadedStopsRef = useRef<Map<string, NormalizedStop>>(new Map());
   const pendingRef = useRef<Set<string>>(new Set());
   const generationRef = useRef<Record<string, number>>({});
+  /** 页面会话代际：制式/锚点切换及卸载时自增，用于丢弃过期回包 */
+  const sessionGenerationRef = useRef(0);
+  /** 当前会话仍允许提交的站点（当前 ranked 首屏范围），跨会话旧请求仅对其中站点有效 */
+  const allowedStopIdsRef = useRef<Set<string>>(new Set());
 
   const { status: geoStatus, coords, requestLocation } = geo;
   const requestedRef = useRef(false);
@@ -145,6 +149,54 @@ export function NearbyPage({ geo }: NearbyPageProps) {
       .sort((a, b) => a.distance - b.distance || a.stop.id.localeCompare(b.stop.id));
   }, [anchorLat, anchorLng, stops, nearbyMode]);
 
+  /**
+   * 制式/锚点切换（ranked 变化）时开启新会话并收敛轮询池：
+   * 只保留当前 ranked 首屏范围内、确实可能继续展示的站点，
+   * 历史制式/历史锚点的 loaded/pending/ETA 全部丢弃，避免后台偷刷旧卡片。
+   */
+  useEffect(() => {
+    sessionGenerationRef.current += 1;
+    const allowedIds = new Set(
+      ranked.slice(0, PAGE_SIZE).map((item) => item.stop.id),
+    );
+    allowedStopIdsRef.current = allowedIds;
+
+    const invalidatedIds = new Set<string>([
+      ...loadedStopsRef.current.keys(),
+      ...pendingRef.current,
+      ...Object.keys(generationRef.current),
+      ...Object.keys(cardEtaRef.current),
+    ]);
+    for (const id of invalidatedIds) {
+      if (allowedIds.has(id)) continue;
+      // 代际自增使在途旧请求无论成功/失败/finally 都无法再写入或误删新任务
+      generationRef.current[id] = (generationRef.current[id] ?? 0) + 1;
+      loadedStopsRef.current.delete(id);
+      pendingRef.current.delete(id);
+    }
+
+    const previous = cardEtaRef.current;
+    const next: Record<string, StopCardEta> = {};
+    let changed = false;
+    for (const [id, entry] of Object.entries(previous)) {
+      if (allowedIds.has(id)) next[id] = entry;
+      else changed = true;
+    }
+    if (changed) {
+      cardEtaRef.current = next;
+      setCardEta(next);
+    }
+  }, [ranked]);
+
+  useEffect(() => {
+    const pending = pendingRef.current;
+    return () => {
+      sessionGenerationRef.current += 1;
+      allowedStopIdsRef.current = new Set();
+      pending.clear();
+    };
+  }, []);
+
   const commitCard = useCallback(
     (stopId: string, updater: (previous: StopCardEta | undefined) => StopCardEta): void => {
       setCardEta((previous) => {
@@ -167,12 +219,23 @@ export function NearbyPage({ geo }: NearbyPageProps) {
       const stopId = stop.id;
       if (pendingRef.current.has(stopId)) return;
       const existing = cardEtaRef.current[stopId];
-      if (bypassCache === false && existing && existing.failed === false) return;
+      if (
+        bypassCache === false &&
+        existing &&
+        existing.failed === false &&
+        existing.loading === false
+      ) {
+        return;
+      }
 
       pendingRef.current.add(stopId);
       loadedStopsRef.current.set(stopId, stop);
+      const session = sessionGenerationRef.current;
       const generation = (generationRef.current[stopId] ?? 0) + 1;
       generationRef.current[stopId] = generation;
+      const isCurrent = (): boolean =>
+        generationRef.current[stopId] === generation &&
+        (sessionGenerationRef.current === session || allowedStopIdsRef.current.has(stopId));
 
       if (!existing || existing.failed) {
         commitCard(stopId, () => ({
@@ -185,7 +248,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
 
       try {
         const routes = await getRoutesForStop(stop.operator, stop.id);
-        if (generationRef.current[stopId] !== generation) return;
+        if (!isCurrent()) return;
         const top = routes.slice(0, 3);
 
         commitCard(stopId, (previous) => ({
@@ -204,7 +267,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
             const result = query
               ? await fetchEta(query, { bypassCache })
               : createErrorResult('error', 'client', '', Date.now());
-            if (generationRef.current[stopId] !== generation) return;
+            if (!isCurrent()) return;
             commitCard(stopId, (previous) => {
               if (!previous) {
                 return { loading: false, failed: false, routeTotal: routes.length, rows: [] };
@@ -219,7 +282,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
           }),
         );
       } catch {
-        if (generationRef.current[stopId] !== generation) return;
+        if (!isCurrent()) return;
         loadedStopsRef.current.delete(stopId);
         commitCard(stopId, () => ({
           loading: false,
@@ -228,7 +291,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
           rows: [],
         }));
       } finally {
-        pendingRef.current.delete(stopId);
+        if (isCurrent()) pendingRef.current.delete(stopId);
       }
     },
     [commitCard],
@@ -260,12 +323,6 @@ export function NearbyPage({ geo }: NearbyPageProps) {
     },
     [loadStopCard, stopsById],
   );
-
-  const hasLoadedCards = Object.keys(cardEta).length > 0;
-  usePolling(() => refreshLoadedCards(true), {
-    intervalMs: 45_000,
-    enabled: hasLoadedCards,
-  });
 
   const handleRefreshLive = (): void => {
     clearEtaCache();
