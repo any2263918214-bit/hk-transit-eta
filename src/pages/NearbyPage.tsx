@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clearEtaCache } from '../adapters/core/cache';
 import { createErrorResult } from '../adapters/core/http';
 import { fetchEta } from '../adapters/registry';
-import { LocateIcon, RefreshIcon } from '../components/icons';
+import { RefreshIcon } from '../components/icons';
 import { ModeSegmentedControl } from '../components/ModeSegmentedControl';
 import { NearbyStopCard, type StopCardEta } from '../components/NearbyStopCard';
 import { StopDetailSheet } from '../components/StopDetailSheet';
@@ -21,7 +21,7 @@ import {
   type StopRef,
 } from '../data/query';
 import { getRoutesForStop } from '../data/stopRoutes';
-import { useGeolocation } from '../hooks/useGeolocation';
+import type { GeolocationState } from '../hooks/useGeolocation';
 import { usePolling } from '../hooks/usePolling';
 import { translate } from '../i18n';
 import { useFavoritesStore } from '../stores/favoritesStore';
@@ -43,7 +43,11 @@ const AUTO_ETA_CARDS = 4;
  */
 const QUICK_STATION_CODES = ['TSW', 'MOK', 'CEN', 'CAB', 'SHT', 'TUM', 'YUL', 'ADM'] as const;
 
-export function NearbyPage() {
+export interface NearbyPageProps {
+  geo: GeolocationState;
+}
+
+export function NearbyPage({ geo }: NearbyPageProps) {
   const locale = useLocaleStore((state) => state.locale);
   const nearbyMode = useFilterStore((state) => state.nearbyMode);
   const setNearbyMode = useFilterStore((state) => state.setNearbyMode);
@@ -65,7 +69,7 @@ export function NearbyPage() {
   const pendingRef = useRef<Set<string>>(new Set());
   const generationRef = useRef<Record<string, number>>({});
 
-  const { status: geoStatus, coords, requestLocation } = useGeolocation();
+  const { status: geoStatus, coords, requestLocation } = geo;
   const requestedRef = useRef(false);
 
   useEffect(() => {
@@ -261,12 +265,6 @@ export function NearbyPage() {
     enabled: hasLoadedCards,
   });
 
-  const handleRefreshAll = (): void => {
-    clearEtaCache();
-    refreshLoadedCards(true);
-    if (!gpsCoords) requestLocation();
-  };
-
   const handleRefreshLive = (): void => {
     clearEtaCache();
     refreshLoadedCards(true);
@@ -279,42 +277,53 @@ export function NearbyPage() {
   const locating = geoStatus === 'idle' || geoStatus === 'locating';
   const canRetryLocation =
     geoStatus === 'denied' || geoStatus === 'unavailable' || geoStatus === 'timeout';
-  const locationText = locating
-    ? translate(locale, 'nearby.locating')
-    : gpsCoords
-      ? translate(locale, 'nearby.accuracy', { m: Math.round(gpsCoords.accuracy) })
-      : quickStation
-        ? pickLocalized(quickStation.name, locale)
-        : translate(locale, 'status.locationDeniedTitle');
+  const metaSuffix = gpsCoords
+    ? `· ⌖ ±${Math.round(gpsCoords.accuracy)}m`
+    : quickStation
+      ? `· ${translate(locale, 'nearby.anchorMeta', { name: pickLocalized(quickStation.name, locale) })}`
+      : locating
+        ? `· ${translate(locale, 'nearby.locatingShort')}`
+        : '';
+  const showMetaRow = hasAnchor || locating;
 
   return (
     <section aria-label={translate(locale, 'nav.nearby')} className="space-y-3">
       <ModeSegmentedControl value={nearbyMode} onChange={setNearbyMode} locale={locale} />
 
-      <div className="flex items-center justify-between gap-2 px-1">
-        <div className="flex min-w-0 items-center gap-1.5 text-[12px] font-medium text-[var(--color-text-muted)]">
-          <LocateIcon className="h-4 w-4 shrink-0" />
-          <span className="truncate">{locationText}</span>
+      {showMetaRow ? (
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <p className="flex min-w-0 items-baseline gap-1 truncate">
+            <span className="text-[14px] font-bold text-[var(--color-text)]">
+              {translate(locale, 'nearby.stationCount', {
+                n: Math.min(visibleCount, ranked.length),
+              })}
+            </span>
+            {metaSuffix ? (
+              <span className="truncate text-[12px] text-[var(--color-text-muted)] tabular-nums">
+                {metaSuffix}
+              </span>
+            ) : null}
+          </p>
+          <div className="flex shrink-0 items-center gap-1">
+            <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#DC2626]">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-[var(--color-live-dot)]"
+              />
+              {translate(locale, 'nearby.live')}
+            </span>
+            <button
+              type="button"
+              aria-label={translate(locale, 'common.refresh')}
+              title={translate(locale, 'common.refresh')}
+              onClick={handleRefreshLive}
+              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]"
+            >
+              <RefreshIcon className="h-4 w-4" />
+            </button>
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            onClick={requestLocation}
-            className="min-h-11 rounded-full px-2.5 text-[12px] font-semibold text-[var(--color-accent-teal)]"
-          >
-            {translate(locale, 'status.locationRetry')}
-          </button>
-          <button
-            type="button"
-            aria-label={translate(locale, 'common.refresh')}
-            title={translate(locale, 'common.refresh')}
-            onClick={handleRefreshAll}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-          >
-            <RefreshIcon className="h-[18px] w-[18px]" />
-          </button>
-        </div>
-      </div>
+      ) : null}
 
       {loadError && stops.length === 0 ? (
         <ErrorState locale={locale} onRetry={() => setReloadToken((value) => value + 1)} />
@@ -370,25 +379,6 @@ export function NearbyPage() {
             ) : null
           ) : (
             <>
-              <div className="flex items-center justify-between gap-2 px-1 pt-1">
-                <h2 className="text-[15px] font-extrabold tracking-tight text-[var(--color-text)]">
-                  {translate(locale, 'nearby.stationCount', {
-                    n: Math.min(visibleCount, ranked.length),
-                  })}
-                </h2>
-                <button
-                  type="button"
-                  onClick={handleRefreshLive}
-                  className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-2 text-[12px] font-bold text-[var(--color-text)]"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 rounded-full bg-[var(--color-live-dot)]"
-                  />
-                  {translate(locale, 'nearby.live')}
-                </button>
-              </div>
-
               {ranked.length === 0 ? (
                 <EmptyState
                   locale={locale}

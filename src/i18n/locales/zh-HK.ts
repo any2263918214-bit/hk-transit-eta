@@ -139,6 +139,8 @@ export const zhHK = {
   'nearby.live': '實時',
   'nearby.noRouteData': '暫時未能載入路線資料',
 
+  'nearby.anchorMeta': '參考 {name}',
+  'nearby.locatingShort': '定位中…',
   'favorites.count': '{n} 項',
   'favorites.stopsSection': '整站收藏',
   'favorites.manageTitle': '收藏操作',

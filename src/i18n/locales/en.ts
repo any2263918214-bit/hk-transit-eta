@@ -139,6 +139,8 @@ export const en = {
   'nearby.live': 'Live',
   'nearby.noRouteData': 'Route data temporarily unavailable',
 
+  'nearby.anchorMeta': 'Ref {name}',
+  'nearby.locatingShort': 'Locating…',
   'favorites.count': '{n} saved',
   'favorites.stopsSection': 'Saved stops',
   'favorites.manageTitle': 'Manage favorite',

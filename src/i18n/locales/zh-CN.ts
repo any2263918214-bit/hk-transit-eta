@@ -139,6 +139,8 @@ export const zhCN = {
   'nearby.live': '实时',
   'nearby.noRouteData': '暂时未能加载路线数据',
 
+  'nearby.anchorMeta': '参考 {name}',
+  'nearby.locatingShort': '定位中…',
   'favorites.count': '{n} 项',
   'favorites.stopsSection': '整站收藏',
   'favorites.manageTitle': '收藏操作',

@@ -30,7 +30,7 @@ export function ModeSegmentedControl({
     <div
       role="group"
       aria-label={translate(locale, 'filter.label')}
-      className={`grid grid-cols-4 gap-1 rounded-2xl border border-black/[0.04] bg-[var(--color-surface)] p-1 shadow-[0_1px_3px_rgba(17,24,39,0.04)] ${className}`}
+      className={`grid h-[42px] grid-cols-4 gap-1 rounded-full border border-black/[0.04] bg-[var(--color-surface)] p-1 shadow-[0_1px_2px_rgba(17,24,39,0.04)] ${className}`}
     >
       {TRANSPORT_MODES.map((option) => {
         const active = option === value;
@@ -40,9 +40,9 @@ export function ModeSegmentedControl({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(option)}
-            className={`min-h-11 rounded-xl px-1 text-[13.5px] transition-colors ${
+            className={`h-full rounded-full px-1 text-[14px] transition-colors ${
               active
-                ? 'bg-[var(--color-segment-active)] font-extrabold text-[var(--color-surface)]'
+                ? 'bg-[var(--color-segment-active)] font-bold text-[var(--color-surface)]'
                 : 'font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
             }`}
           >

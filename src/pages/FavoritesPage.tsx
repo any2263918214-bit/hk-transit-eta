@@ -275,12 +275,9 @@ export function FavoritesPage() {
 
   return (
     <section aria-label={translate(locale, 'nav.favorites')} className="space-y-3">
-      <header className="flex items-start justify-between gap-2 px-1 pt-1">
+      <header className="flex items-center justify-between gap-2 px-1 pt-1">
         <div className="min-w-0">
-          <h1 className="text-[26px] leading-none font-extrabold tracking-tight text-[var(--color-text)]">
-            {translate(locale, 'nav.favorites')}
-          </h1>
-          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-[var(--color-text-muted)]">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-[var(--color-text-muted)]">
             <span className="tabular-nums">
               {translate(locale, 'favorites.count', { n: favorites.length })}
             </span>

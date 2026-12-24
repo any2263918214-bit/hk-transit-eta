@@ -168,6 +168,25 @@ describe('TopBar / BottomTabBar', () => {
     expect(html).toContain('繁');
     expect(html).toContain('简');
     expect(html).toContain('EN');
+    expect(html).not.toContain('香港公共交通到站</h1>');
+  });
+
+  it('TopBar 仅在传入 onRelocate 时显示紧凑重新定位按钮', () => {
+    const without = renderToStaticMarkup(
+      <TopBar title="收藏" locale="zh-HK" onLocaleChange={() => undefined} />,
+    );
+    expect(without).not.toContain('aria-label="重新定位"');
+    const withRelocate = renderToStaticMarkup(
+      <TopBar
+        title="附近"
+        locale="zh-HK"
+        onLocaleChange={() => undefined}
+        onRelocate={() => undefined}
+        locating
+      />,
+    );
+    expect(withRelocate).toContain('aria-label="重新定位"');
+    expect(withRelocate).toContain('animate-spin');
   });
 
   it('BottomTabBar 严格只有 3 个 Tab，顺序固定为 附近 / 收藏 / 搜索', () => {
