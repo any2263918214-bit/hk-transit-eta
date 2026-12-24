@@ -99,7 +99,11 @@ export async function fetchCtbEta(
   options: AdapterFetchOptions = {},
 ): Promise<EtaFetchResult> {
   const url = `${CTB_ETA_BASE}/${encodeURIComponent(params.stopId)}/${encodeURIComponent(params.route)}`;
-  const result = await fetchJsonQueued<unknown>(url, {}, DEFAULT_FETCH_TIMEOUT_MS);
+  const result = await fetchJsonQueued<unknown>(
+    url,
+    options.signal ? { signal: options.signal } : {},
+    DEFAULT_FETCH_TIMEOUT_MS,
+  );
   if (!result.ok) return failureToEtaResult(result, CTB_ETA_SOURCE, options.nowMs);
   return parseCtbEta(result.data, params.direction, options.nowMs);
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { translate } from '../i18n';
 import { formatDistance } from '../data/query';
 import type { Locale, NormalizedRoute, NormalizedStop } from '../types/transit';
@@ -33,23 +33,24 @@ export interface NearbyStopCardProps {
   /** 点击卡片内路线行时打开沿途各站时间轴 */
   onOpenRoute?: (route: NormalizedRoute, stop: NormalizedStop) => void;
   favoriteActive: boolean;
-  onToggleFavorite: () => void;
+  onToggleFavorite: (stop: NormalizedStop, favoriteActive: boolean) => void;
 }
 
 const CARD_SHELL =
   'overflow-hidden rounded-[24px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]';
 
-function RowSkeleton() {
+function RowSkeleton({ pulse }: { pulse: boolean }) {
+  const pulseClass = pulse ? 'animate-pulse' : '';
   return (
     <li aria-hidden="true">
       <div className="flex min-h-[58px] items-center gap-2.5 px-4 py-2">
-        <div className="h-9 w-[58px] shrink-0 animate-pulse rounded-[10px] bg-[var(--color-surface-subtle)]" />
+        <div className={`h-9 w-[58px] shrink-0 rounded-[10px] bg-[var(--color-surface-subtle)] ${pulseClass}`} />
         <div className="min-w-0 flex-1">
-          <div className="h-4 w-2/3 animate-pulse rounded bg-[var(--color-surface-subtle)]" />
-          <div className="mt-2 h-3 w-1/3 animate-pulse rounded bg-[var(--color-surface-subtle)]" />
+          <div className={`h-4 w-2/3 rounded bg-[var(--color-surface-subtle)] ${pulseClass}`} />
+          <div className={`mt-2 h-3 w-1/3 rounded bg-[var(--color-surface-subtle)] ${pulseClass}`} />
         </div>
         <div className="flex h-[46px] w-[56px] shrink-0 items-center justify-center">
-          <div className="h-6 w-8 animate-pulse rounded bg-[var(--color-surface-subtle)]" />
+          <div className={`h-6 w-8 rounded bg-[var(--color-surface-subtle)] ${pulseClass}`} />
         </div>
       </div>
     </li>
@@ -63,7 +64,7 @@ function RowSkeleton() {
  * - 主体：直接展示停靠的前 3 条路线实时 ETA（TransitArrivalRow）
  * - 底部条：路线多于 3 条时显示「另有 X 條班次 ›」，点击展开全站抽屉
  */
-export function NearbyStopCard({
+function NearbyStopCardComponent({
   stop,
   distance,
   rank,
@@ -161,16 +162,16 @@ export function NearbyStopCard({
               locale,
               favoriteActive ? 'nearby.unfavoriteStop' : 'nearby.favoriteStop',
             )}
-            onToggle={onToggleFavorite}
+            onToggle={() => onToggleFavorite(stop, favoriteActive)}
           />
         </div>
       </div>
 
       {!eta || (eta.loading && eta.rows.length === 0) ? (
         <ul className="divide-y divide-[var(--color-divider)] border-t border-[var(--color-divider)]">
-          <RowSkeleton />
-          <RowSkeleton />
-          <RowSkeleton />
+          <RowSkeleton pulse={eta !== undefined} />
+          <RowSkeleton pulse={eta !== undefined} />
+          <RowSkeleton pulse={eta !== undefined} />
         </ul>
       ) : eta.failed ? (
         <p className="border-t border-[var(--color-divider)] px-4 py-3 text-xs text-[var(--color-text-muted)]">
@@ -213,3 +214,6 @@ export function NearbyStopCard({
     </article>
   );
 }
+
+/** 附近卡片：单卡 ETA 变化时其余卡片保持原引用跳过重渲染 */
+export const NearbyStopCard = memo(NearbyStopCardComponent);

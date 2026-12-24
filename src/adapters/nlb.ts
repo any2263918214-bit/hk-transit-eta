@@ -75,7 +75,11 @@ export async function fetchNlbEta(
     `${NLB_ETA_BASE}?action=estimatedArrivals` +
     `&routeId=${encodeURIComponent(params.routeId)}` +
     `&stopId=${encodeURIComponent(params.stopId)}&language=zh`;
-  const result = await fetchJsonQueued<unknown>(url, {}, DEFAULT_FETCH_TIMEOUT_MS);
+  const result = await fetchJsonQueued<unknown>(
+    url,
+    options.signal ? { signal: options.signal } : {},
+    DEFAULT_FETCH_TIMEOUT_MS,
+  );
   if (!result.ok) return failureToEtaResult(result, NLB_ETA_SOURCE, options.nowMs);
   return parseNlbEta(result.data, options.nowMs);
 }

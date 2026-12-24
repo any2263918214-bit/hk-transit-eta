@@ -94,6 +94,7 @@ export async function fetchMtrBusEta(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ language: 'zh', routeName: params.routeName }),
+    ...(options.signal ? { signal: options.signal } : {}),
   };
   const result = await fetchJsonQueued<unknown>(MTR_BUS_ETA_URL, init, DEFAULT_FETCH_TIMEOUT_MS);
   if (!result.ok) return failureToEtaResult(result, MTR_BUS_ETA_SOURCE, options.nowMs);

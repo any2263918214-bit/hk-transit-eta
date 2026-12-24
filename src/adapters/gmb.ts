@@ -101,7 +101,11 @@ export async function fetchGmbEta(
   const url =
     `${GMB_ETA_BASE}/${encodeURIComponent(params.routeId)}` +
     `/${encodeURIComponent(params.routeSeq)}/${encodeURIComponent(params.stopSeq)}`;
-  const result = await fetchJsonQueued<unknown>(url, {}, DEFAULT_FETCH_TIMEOUT_MS);
+  const result = await fetchJsonQueued<unknown>(
+    url,
+    options.signal ? { signal: options.signal } : {},
+    DEFAULT_FETCH_TIMEOUT_MS,
+  );
   if (!result.ok) return failureToEtaResult(result, GMB_ETA_SOURCE, options.nowMs);
   return parseGmbEta(result.data, options.nowMs);
 }

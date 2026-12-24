@@ -102,7 +102,11 @@ export async function fetchKmbEta(
   options: AdapterFetchOptions = {},
 ): Promise<EtaFetchResult> {
   const url = `${KMB_ETA_BASE}/${encodeURIComponent(params.stopId)}/${encodeURIComponent(params.route)}/${encodeURIComponent(params.serviceType)}`;
-  const result = await fetchJsonQueued<unknown>(url, {}, DEFAULT_FETCH_TIMEOUT_MS);
+  const result = await fetchJsonQueued<unknown>(
+    url,
+    options.signal ? { signal: options.signal } : {},
+    DEFAULT_FETCH_TIMEOUT_MS,
+  );
   if (!result.ok) return failureToEtaResult(result, KMB_ETA_SOURCE, options.nowMs);
   return parseKmbEta(result.data, params.direction, options.nowMs);
 }

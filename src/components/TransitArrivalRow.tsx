@@ -35,10 +35,11 @@ const COUNTDOWN_SHELL =
 
 function CountdownCell({ entry, locale }: { entry?: ArrivalEtaEntry; locale: Locale }) {
   if (entry === undefined || entry === 'loading') {
+    const pulseClass = entry === 'loading' ? 'animate-pulse' : '';
     return (
       <div className={COUNTDOWN_SHELL} aria-hidden="true">
-        <span className="block h-[22px] w-9 animate-pulse rounded-md bg-[var(--color-surface-subtle)]" />
-        <span className="mt-1 block h-[9px] w-6 animate-pulse rounded bg-[var(--color-surface-subtle)]" />
+        <span className={`block h-[22px] w-9 rounded-md bg-[var(--color-surface-subtle)] ${pulseClass}`} />
+        <span className={`mt-1 block h-[9px] w-6 rounded bg-[var(--color-surface-subtle)] ${pulseClass}`} />
       </div>
     );
   }

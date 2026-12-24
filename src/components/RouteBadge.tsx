@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { OperatorCode, TransportMode } from '../types/transit';
 import { routeBadgeBackground } from '../utils/routeBadge';
 
@@ -14,7 +15,7 @@ export interface RouteBadgeProps {
  * - 巴士红、小巴绿、轻铁琥珀、港铁官方线色
  * - 港铁以双行紧凑显示 `MTR` + 线路号（如 TWL / EAL）
  */
-export function RouteBadge({ operator, mode, routeNumber, className = '' }: RouteBadgeProps) {
+function RouteBadgeComponent({ operator, mode, routeNumber, className = '' }: RouteBadgeProps) {
   const background = routeBadgeBackground(operator, mode, routeNumber);
   const text = routeNumber.trim() || '—';
 
@@ -39,3 +40,6 @@ export function RouteBadge({ operator, mode, routeNumber, className = '' }: Rout
     </span>
   );
 }
+
+/** 路线号胶囊在列表重渲染中保持稳定 */
+export const RouteBadge = memo(RouteBadgeComponent);
