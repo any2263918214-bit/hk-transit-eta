@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FavoriteItem, LocalizedText } from '../types/transit';
-import { useFavoritesStore, sanitizeFavorites } from './favoritesStore';
+import {
+  MAX_FAVORITES_IMPORT_BYTES,
+  MAX_FAVORITES_IMPORT_ITEMS,
+  MAX_FAVORITE_LABEL_LENGTH,
+  useFavoritesStore,
+  sanitizeFavorites,
+} from './favoritesStore';
 import {
   DEFAULT_NEARBY_MODE,
   sanitizeModeFilter,
@@ -67,6 +73,10 @@ describe('favoritesStore', () => {
     useFavoritesStore.getState().addFavorite(stopFavorite('f1'));
     useFavoritesStore.getState().updateLabel('f1', '  上班  ');
     expect(useFavoritesStore.getState().favorites[0]?.label).toBe('上班');
+    useFavoritesStore.getState().updateLabel('f1', 'x'.repeat(MAX_FAVORITE_LABEL_LENGTH + 5));
+    expect(useFavoritesStore.getState().favorites[0]?.label).toBe(
+      'x'.repeat(MAX_FAVORITE_LABEL_LENGTH),
+    );
     useFavoritesStore.getState().updateLabel('f1', '   ');
     expect(useFavoritesStore.getState().favorites[0]?.label).toBeUndefined();
     expect('label' in (useFavoritesStore.getState().favorites[0] ?? {})).toBe(false);
@@ -114,6 +124,41 @@ describe('favoritesStore', () => {
       'existing',
       'new-one',
     ]);
+  });
+
+  it('importJson 限制体积、条目数与单条备注长度', () => {
+    const tooLarge = 'x'.repeat(MAX_FAVORITES_IMPORT_BYTES + 1);
+    expect(useFavoritesStore.getState().importJson(tooLarge)).toEqual({
+      ok: false,
+      error: 'TOO_LARGE',
+    });
+
+    const tooMany = Array.from({ length: MAX_FAVORITES_IMPORT_ITEMS + 1 }, (_, index) =>
+      stopFavorite(`s${index}`),
+    );
+    expect(useFavoritesStore.getState().importJson(JSON.stringify({ items: tooMany }))).toEqual({
+      ok: false,
+      error: 'TOO_MANY_ITEMS',
+    });
+
+    const tooLongLabel = {
+      ...stopFavorite('long-label'),
+      label: 'x'.repeat(MAX_FAVORITE_LABEL_LENGTH + 1),
+    };
+    expect(useFavoritesStore.getState().importJson(JSON.stringify([tooLongLabel]))).toEqual({
+      ok: false,
+      error: 'INVALID_ITEM',
+    });
+    expect(sanitizeFavorites([tooLongLabel])).toEqual([]);
+
+    const maxLabel = {
+      ...stopFavorite('max-label'),
+      label: 'x'.repeat(MAX_FAVORITE_LABEL_LENGTH),
+    };
+    expect(useFavoritesStore.getState().importJson(JSON.stringify([maxLabel]))).toEqual({
+      ok: true,
+      imported: 1,
+    });
   });
 
   it('非法 JSON / 结构 / 字段一律拒绝，且不污染现有收藏', () => {
@@ -172,6 +217,7 @@ describe('favoritesStore', () => {
     vi.resetModules();
     const brokenMod = await import('./favoritesStore');
     expect(brokenMod.useFavoritesStore.getState().favorites).toEqual([]);
+    expect(memory.has('hk-transit-eta.favorites')).toBe(false);
 
     memory.set(
       'hk-transit-eta.favorites',
@@ -183,6 +229,28 @@ describe('favoritesStore', () => {
     vi.resetModules();
     const dirtyMod = await import('./favoritesStore');
     expect(dirtyMod.useFavoritesStore.getState().favorites.map((item) => item.id)).toEqual(['good']);
+  });
+
+  it('localStorage 中非法持久化结构（缺少 state）会被自动清理', async () => {
+    const memory = new Map<string, string>([
+      ['hk-transit-eta.favorites', JSON.stringify({ foo: 'bar' })],
+    ]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        memory.set(key, value);
+      },
+      removeItem: (key: string) => {
+        memory.delete(key);
+      },
+      clear: () => memory.clear(),
+      key: () => null,
+      length: 0,
+    });
+    vi.resetModules();
+    const mod = await import('./favoritesStore');
+    expect(mod.useFavoritesStore.getState().favorites).toEqual([]);
+    expect(memory.has('hk-transit-eta.favorites')).toBe(false);
   });
 });
 

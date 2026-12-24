@@ -54,6 +54,8 @@ export const zhHK = {
   'favorites.import': '匯入備份',
   'favorites.importSuccess': '已匯入 {n} 項收藏',
   'favorites.importError': '匯入失敗：備份格式不正確',
+  'favorites.importTooLarge': '匯入失敗：備份檔案過大（上限 512 KB）',
+  'favorites.importTooMany': '匯入失敗：收藏數量過多（上限 500 項）',
   'favorites.labelPlaceholder': '備註（例如：上班）',
   'favorites.moveUp': '上移',
   'favorites.moveDown': '下移',
@@ -158,4 +160,8 @@ export const zhHK = {
   'favorites.manageTitle': '收藏操作',
   'favorites.openStopEta': '查看全站實時到站',
   'favorites.moreActions': '更多操作',
+  'errorBoundary.title': '應用程式發生錯誤',
+  'errorBoundary.description': '請嘗試重新載入；若問題持續，可清除快取並重設。',
+  'errorBoundary.reload': '重新載入',
+  'errorBoundary.reset': '清除快取並重設',
 } as const;

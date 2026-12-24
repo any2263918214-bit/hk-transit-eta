@@ -54,6 +54,8 @@ export const en = {
   'favorites.import': 'Import backup',
   'favorites.importSuccess': 'Imported {n} favorites',
   'favorites.importError': 'Import failed: invalid backup file',
+  'favorites.importTooLarge': 'Import failed: backup file is too large (max 512 KB)',
+  'favorites.importTooMany': 'Import failed: too many favorites (max 500 items)',
   'favorites.labelPlaceholder': 'Label (e.g. Commute)',
   'favorites.moveUp': 'Move up',
   'favorites.moveDown': 'Move down',
@@ -158,4 +160,8 @@ export const en = {
   'favorites.manageTitle': 'Manage favorite',
   'favorites.openStopEta': 'View all arrivals at stop',
   'favorites.moreActions': 'More actions',
+  'errorBoundary.title': 'Something went wrong',
+  'errorBoundary.description': 'Try reloading. If the problem persists, clear the cache and reset.',
+  'errorBoundary.reload': 'Reload',
+  'errorBoundary.reset': 'Clear cache and reset',
 } as const;

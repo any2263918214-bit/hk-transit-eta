@@ -54,6 +54,8 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
 
   const routesRef = useRef<NormalizedRoute[]>([]);
   const requestRef = useRef(0);
+  /** 单路线按钮刷新独立序号：按 route.id 拦截乱序回包，不影响 refreshAll 的全局序号 */
+  const oneSeqRef = useRef<Map<string, number>>(new Map());
 
   const favorites = useFavoritesStore((state) => state.favorites);
   const addFavorite = useFavoritesStore((state) => state.addFavorite);
@@ -147,16 +149,21 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
   const refreshOne = useCallback(
     async (route: NormalizedRoute): Promise<void> => {
       const requestId = requestRef.current;
+      const token = (oneSeqRef.current.get(route.id) ?? 0) + 1;
+      oneSeqRef.current.set(route.id, token);
+      const isCurrent = (): boolean =>
+        requestRef.current === requestId && oneSeqRef.current.get(route.id) === token;
+
       setEtaState((previous) => ({ ...previous, [route.id]: 'loading' }));
       try {
         const query = routeToEtaQuery(route, queryTarget, routesRef.current);
         const result = query
           ? await fetchEta(query, { bypassCache: true })
           : createErrorResult('error', 'client', '', Date.now());
-        if (requestRef.current !== requestId) return;
+        if (!isCurrent()) return;
         setEtaState((previous) => ({ ...previous, [route.id]: result }));
       } catch (error) {
-        if (requestRef.current !== requestId) return;
+        if (!isCurrent()) return;
         const message =
           error instanceof Error && error.message ? error.message : 'ETA 请求异常';
         setEtaState((previous) => ({
@@ -165,7 +172,7 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
         }));
       } finally {
         // 保证无论成功/失败/过期都能退出 loading（失败态已写入 error，可点击重试）
-        if (requestRef.current === requestId) {
+        if (isCurrent()) {
           setEtaState((previous) =>
             previous[route.id] === 'loading'
               ? {

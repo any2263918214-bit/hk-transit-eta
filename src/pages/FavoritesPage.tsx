@@ -26,8 +26,12 @@ import {
   type StopRef,
 } from '../data/query';
 import { usePolling } from '../hooks/usePolling';
-import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
-import { useFavoritesStore } from '../stores/favoritesStore';
+import { OPERATOR_LABEL_KEYS, translate, type TranslationKey } from '../i18n';
+import {
+  MAX_FAVORITES_IMPORT_BYTES,
+  MAX_FAVORITE_LABEL_LENGTH,
+  useFavoritesStore,
+} from '../stores/favoritesStore';
 import { useLocaleStore } from '../stores/localeStore';
 import type {
   FavoriteItem,
@@ -72,12 +76,18 @@ export function FavoritesPage() {
 
   const requestRef = useRef(0);
   const aliveRef = useRef(true);
+  const oneSeqRef = useRef<Map<string, number>>(new Map());
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
       requestRef.current += 1;
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -85,6 +95,36 @@ export function FavoritesPage() {
     () => favorites.filter((item): item is FavoriteRouteStop => item.kind === 'route_stop'),
     [favorites],
   );
+
+  const routeStopsRef = useRef(routeStops);
+  useEffect(() => {
+    routeStopsRef.current = routeStops;
+  }, [routeStops]);
+
+  // 仅以「排序后的 route_stop 稳定 ID 签名」驱动自动全量刷新：
+  // 改备注 / 移动顺序 / 增删站点收藏不会改变签名，不触发全量 ETA 刷新。
+  const routeStopIdsKey = useMemo(
+    () =>
+      routeStops
+        .map((item) => item.id)
+        .sort()
+        .join('|'),
+    [routeStops],
+  );
+
+  // 收藏列表变化时清理已删除 route_stop 的旧 ETA，避免已删条目继续占内存或被渲染
+  useEffect(() => {
+    const ids = new Set(routeStops.map((item) => item.id));
+    setEtaMap((previous) => {
+      let changed = false;
+      const next: Record<string, EtaEntry> = {};
+      for (const [id, entry] of Object.entries(previous)) {
+        if (ids.has(id)) next[id] = entry;
+        else changed = true;
+      }
+      return changed ? next : previous;
+    });
+  }, [routeStops]);
 
   const stopFavorites = useMemo(
     () => favorites.filter((item): item is FavoriteStop => item.kind === 'stop'),
@@ -133,11 +173,12 @@ export function FavoritesPage() {
 
   const refreshAll = useCallback(
     async (bypassCache: boolean): Promise<void> => {
-      if (routeStops.length === 0) return;
       const requestId = ++requestRef.current;
+      const items = routeStopsRef.current;
+      if (items.length === 0) return;
       setEtaMap((previous) => {
         const next = { ...previous };
-        for (const item of routeStops) {
+        for (const item of items) {
           if (next[item.id] === undefined || next[item.id] === 'loading') {
             next[item.id] = 'loading';
           }
@@ -147,7 +188,7 @@ export function FavoritesPage() {
 
       let newest = 0;
       await Promise.all(
-        routeStops.map(async (favorite) => {
+        items.map(async (favorite) => {
           try {
             const query = await buildQuery(favorite);
             const result = query
@@ -170,23 +211,30 @@ export function FavoritesPage() {
       if (!aliveRef.current || requestRef.current !== requestId) return;
       if (newest > 0) setLastUpdated(newest);
     },
-    [routeStops, buildQuery],
+    [buildQuery],
   );
 
   const refreshOne = useCallback(
     async (favorite: FavoriteRouteStop): Promise<void> => {
       const requestId = requestRef.current;
+      const token = (oneSeqRef.current.get(favorite.id) ?? 0) + 1;
+      oneSeqRef.current.set(favorite.id, token);
+      const isCurrent = (): boolean =>
+        aliveRef.current &&
+        requestRef.current === requestId &&
+        oneSeqRef.current.get(favorite.id) === token;
+
       setEtaMap((previous) => ({ ...previous, [favorite.id]: 'loading' }));
       try {
         const query = await buildQuery(favorite);
         const result = query
           ? await fetchEta(query, { bypassCache: true })
           : createErrorResult('error', 'client', '', Date.now());
-        if (!aliveRef.current || requestRef.current !== requestId) return;
+        if (!isCurrent()) return;
         setEtaMap((previous) => ({ ...previous, [favorite.id]: result }));
         if (!isFailure(result)) setLastUpdated(result.fetchedAt);
       } catch (error) {
-        if (!aliveRef.current || requestRef.current !== requestId) return;
+        if (!isCurrent()) return;
         const message =
           error instanceof Error && error.message ? error.message : 'ETA 请求异常';
         setEtaMap((previous) => ({
@@ -194,7 +242,7 @@ export function FavoritesPage() {
           [favorite.id]: createErrorResult('error', 'client', message, Date.now()),
         }));
       } finally {
-        if (aliveRef.current && requestRef.current === requestId) {
+        if (isCurrent()) {
           setEtaMap((previous) =>
             previous[favorite.id] === 'loading'
               ? {
@@ -210,8 +258,13 @@ export function FavoritesPage() {
   );
 
   useEffect(() => {
+    if (routeStopIdsKey === '') {
+      // 列表清空时也调用 refreshAll，确保 requestRef 自增并作废在途旧请求
+      void refreshAll(false);
+      return;
+    }
     void refreshAll(false);
-  }, [refreshAll]);
+  }, [routeStopIdsKey, refreshAll]);
 
   usePolling(() => refreshAll(true), {
     intervalMs: 30_000,
@@ -261,7 +314,13 @@ export function FavoritesPage() {
     try {
       await navigator.clipboard.writeText(exportJson());
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
     } catch {
       setBackupMessage({ tone: 'error', text: translate(locale, 'favorites.copyError') });
     }
@@ -282,6 +341,11 @@ export function FavoritesPage() {
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
     const file = event.target.files?.[0];
     if (!file) return;
+    if (file.size > MAX_FAVORITES_IMPORT_BYTES) {
+      setBackupMessage({ tone: 'error', text: translate(locale, 'favorites.importTooLarge') });
+      event.target.value = '';
+      return;
+    }
     file
       .text()
       .then((text) => {
@@ -303,7 +367,10 @@ export function FavoritesPage() {
       });
       setImportText('');
     } else {
-      setBackupMessage({ tone: 'error', text: translate(locale, 'favorites.importError') });
+      let errorKey: TranslationKey = 'favorites.importError';
+      if (result.error === 'TOO_LARGE') errorKey = 'favorites.importTooLarge';
+      else if (result.error === 'TOO_MANY_ITEMS') errorKey = 'favorites.importTooMany';
+      setBackupMessage({ tone: 'error', text: translate(locale, errorKey) });
     }
   };
 
@@ -521,6 +588,7 @@ export function FavoritesPage() {
             <textarea
               rows={5}
               value={importText}
+              maxLength={MAX_FAVORITES_IMPORT_BYTES}
               onChange={(event) => setImportText(event.target.value)}
               placeholder={translate(locale, 'favorites.importPlaceholder')}
               aria-label={translate(locale, 'favorites.import')}
@@ -635,7 +703,7 @@ export function FavoritesPage() {
                   id="favorite-label-input"
                   type="text"
                   value={labelDraft}
-                  maxLength={24}
+                  maxLength={MAX_FAVORITE_LABEL_LENGTH}
                   onChange={(event) => setLabelDraft(event.target.value)}
                   placeholder={translate(locale, 'favorites.labelPlaceholder')}
                   className="min-h-11 min-w-0 flex-1 rounded-full border border-[var(--color-divider)] bg-[var(--color-bg)] px-4 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-eta-primary)] focus:outline-none"

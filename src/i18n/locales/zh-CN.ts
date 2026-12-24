@@ -54,6 +54,8 @@ export const zhCN = {
   'favorites.import': '导入备份',
   'favorites.importSuccess': '已导入 {n} 项收藏',
   'favorites.importError': '导入失败：备份格式不正确',
+  'favorites.importTooLarge': '导入失败：备份文件过大（上限 512 KB）',
+  'favorites.importTooMany': '导入失败：收藏数量过多（上限 500 项）',
   'favorites.labelPlaceholder': '备注（例如：上班）',
   'favorites.moveUp': '上移',
   'favorites.moveDown': '下移',
@@ -158,4 +160,8 @@ export const zhCN = {
   'favorites.manageTitle': '收藏操作',
   'favorites.openStopEta': '查看全站实时到站',
   'favorites.moreActions': '更多操作',
+  'errorBoundary.title': '应用发生错误',
+  'errorBoundary.description': '请尝试重新加载；若问题持续，可清除缓存并重置。',
+  'errorBoundary.reload': '重新加载',
+  'errorBoundary.reset': '清除缓存并重置',
 } as const;

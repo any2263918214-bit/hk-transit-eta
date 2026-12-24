@@ -26,6 +26,7 @@ export function useGeolocation(): GeolocationState {
   const [coords, setCoords] = useState<GeoCoords | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const mountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -35,6 +36,7 @@ export function useGeolocation(): GeolocationState {
   }, []);
 
   const requestLocation = useCallback(() => {
+    const seq = ++requestSeqRef.current;
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
       setStatus('unavailable');
       setErrorMessage('Geolocation is not supported on this device');
@@ -46,7 +48,7 @@ export function useGeolocation(): GeolocationState {
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || requestSeqRef.current !== seq) return;
         setCoords({
           lat: position.coords.latitude,
           lng: position.coords.longitude,
@@ -55,7 +57,7 @@ export function useGeolocation(): GeolocationState {
         setStatus('granted');
       },
       (error) => {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || requestSeqRef.current !== seq) return;
         if (error.code === error.PERMISSION_DENIED) {
           setStatus('denied');
         } else if (error.code === error.TIMEOUT) {

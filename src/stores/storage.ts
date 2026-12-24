@@ -3,7 +3,8 @@ import type { PersistStorage, StateStorage, StorageValue } from 'zustand/middlew
 /**
  * 安全存储包装：
  * - 无 localStorage（隐私模式 / 测试 / SSR）时退回内存 Map，不抛异常
- * - 损坏的 JSON 或配额异常一律安静降级（由各 Store 的 merge 再做结构校验）
+ * - 损坏的 JSON 或非法持久化结构会被自动移除（自愈），避免反复读取坏数据
+ * - 配额异常一律安静降级（由各 Store 的 merge 再做结构校验）
  */
 const memoryStorage = new Map<string, string>();
 
@@ -60,8 +61,13 @@ export function createSafePersistStorage<S>(): PersistStorage<S> {
       if (typeof raw !== 'string') return null;
       try {
         const parsed: unknown = JSON.parse(raw);
-        return isStorageValue(parsed) ? (parsed as StorageValue<S>) : null;
+        if (!isStorageValue(parsed)) {
+          safeStorage.removeItem(name);
+          return null;
+        }
+        return parsed as StorageValue<S>;
       } catch {
+        safeStorage.removeItem(name);
         return null;
       }
     },
