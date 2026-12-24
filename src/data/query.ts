@@ -16,6 +16,7 @@ import type {
   OperatorCode,
   TransportMode,
 } from '../types/transit';
+import { matchesModeFilter, type UiModeFilter } from '../utils/modeFilter';
 import type { SearchIndex, SearchIndexRoute, SearchIndexStop } from './loader';
 
 const EARTH_RADIUS_M = 6_371_000;
@@ -176,7 +177,7 @@ function rankStop(stop: SearchIndexStop, normalized: string): number | null {
 export function searchTransitIndex(
   index: SearchIndex,
   query: string,
-  modeFilter: 'all' | TransportMode = 'all',
+  modeFilter: UiModeFilter = 'all',
   limit = 30,
 ): SearchTransitResult {
   const normalized = normalizeQuery(query);
@@ -186,7 +187,7 @@ export function searchTransitIndex(
   const safeLimit = Math.max(0, Math.floor(limit));
   const routeMatches: Array<{ route: SearchIndexRoute; rank: number }> = [];
   for (const route of index.routes) {
-    if (modeFilter !== 'all' && route.mode !== modeFilter) continue;
+    if (!matchesModeFilter(route.mode, modeFilter)) continue;
     const rank = rankRoute(route, compact, normalized);
     if (rank !== null) routeMatches.push({ route, rank });
   }
@@ -199,7 +200,7 @@ export function searchTransitIndex(
 
   const stopMatches: Array<{ stop: SearchIndexStop; rank: number }> = [];
   for (const stop of index.stops) {
-    if (modeFilter !== 'all' && stop.mode !== modeFilter) continue;
+    if (!matchesModeFilter(stop.mode, modeFilter)) continue;
     const rank = rankStop(stop, normalized);
     if (rank !== null) stopMatches.push({ stop, rank });
   }
@@ -495,7 +496,7 @@ export function createRouteStopFavorite(
     mode: route.mode,
     routeId: route.id,
     routeNumber: route.routeNumber,
-    stopId: stop.id,
+    stopId: route.id === stop.id ? stop.id : stop.id,
     ...(route.serviceType !== undefined ? { serviceType: route.serviceType } : {}),
     bound: route.bound,
     dest: route.dest,
