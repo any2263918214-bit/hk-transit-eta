@@ -1,4 +1,4 @@
-import { useEffect, useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { translate } from '../i18n';
 import type { Locale } from '../types/transit';
 import { CloseIcon } from './icons';
@@ -18,25 +18,56 @@ const HEADER_CLOSE_BUTTON_CLASS =
   'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-[var(--color-surface)] text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)] dark:border-white/10';
 
 /**
+ * 模块级背景滚动锁引用计数：允许站点详情 -> 路线详情等多层抽屉叠加打开，
+ * 仅 0→1 时保存原 overflow，1→0 时恢复，避免提前解锁或永久锁死页面滚动。
+ */
+let openSheetCount = 0;
+let savedBodyOverflow: string | null = null;
+
+// eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证引用计数
+export function acquireBodyScrollLock(): void {
+  if (typeof document === 'undefined') return;
+  if (openSheetCount === 0) {
+    savedBodyOverflow = document.body.style.overflow;
+  }
+  openSheetCount += 1;
+  document.body.style.overflow = 'hidden';
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证引用计数
+export function releaseBodyScrollLock(): void {
+  if (typeof document === 'undefined' || openSheetCount === 0) return;
+  openSheetCount -= 1;
+  if (openSheetCount === 0) {
+    document.body.style.overflow = savedBodyOverflow ?? '';
+    savedBodyOverflow = null;
+  }
+}
+
+/**
  * 当前 Tab 内的底部详情抽屉（站点详情 / 路线站序 / 单站全路线 ETA）。
  * 暖米白抽屉 + 圆角顶部；支持点击遮罩与 ESC 关闭；打开时锁定背景滚动。
  */
 export function BottomSheet({ open, onClose, title, locale, children, header }: BottomSheetProps) {
   const titleId = useId();
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open || typeof document === 'undefined') return;
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') onCloseRef.current();
     };
     document.addEventListener('keydown', handleKeyDown);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    acquireBodyScrollLock();
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
+      releaseBodyScrollLock();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
