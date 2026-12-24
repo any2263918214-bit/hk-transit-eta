@@ -249,27 +249,32 @@ describe('ModeBadge / ModeFilterPills', () => {
     expect(html).toContain('bg-mode-mtr-soft');
   });
 
-  it('ModeFilterPills 渲染巴士/小巴/港鐵/輕鐵 4 个可取消筛选胶囊', () => {
+  it('ModeFilterPills 渲染巴士/港鐵/輕鐵 3 个可取消筛选胶囊', () => {
     const html = renderToStaticMarkup(
       <ModeFilterPills value="bus" onChange={() => undefined} locale="zh-HK" />,
     );
-    expect((html.match(/<button/g) ?? []).length).toBe(4);
+    expect((html.match(/<button/g) ?? []).length).toBe(3);
     expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
-    for (const label of ['巴士', '小巴', '港鐵', '輕鐵']) {
+    for (const label of ['巴士', '港鐵', '輕鐵']) {
       expect(html).toContain(label);
     }
+    expect(html).not.toContain('小巴');
     expect(html).not.toContain('全部');
     expect(html).toContain('min-h-11');
   });
 
-  it('ModeSegmentedControl 渲染 4 等分制式分段与黑色激活底', () => {
+  it('ModeSegmentedControl 渲染 3 等分制式分段与黑色激活底', () => {
     const html = renderToStaticMarkup(
       <ModeSegmentedControl value="bus" onChange={() => undefined} locale="zh-HK" />,
     );
-    expect((html.match(/<button/g) ?? []).length).toBe(4);
+    expect((html.match(/<button/g) ?? []).length).toBe(3);
     expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
+    for (const label of ['巴士', '港鐵', '輕鐵']) {
+      expect(html).toContain(label);
+    }
+    expect(html).not.toContain('小巴');
     expect(html).toContain('bg-[var(--color-segment-active)]');
-    expect(html).toContain('grid-cols-4');
+    expect(html).toContain('grid-cols-3');
   });
 });
 

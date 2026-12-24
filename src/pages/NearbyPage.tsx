@@ -41,6 +41,7 @@ import {
   sortRoutesByLiveEta,
   type RouteEtaState,
 } from '../utils/etaSort';
+import { matchesModeFilter } from '../utils/modeFilter';
 import { pickLocalized } from '../utils/timeFormat';
 
 const PAGE_SIZE = 25;
@@ -164,7 +165,9 @@ export function NearbyPage({ geo }: NearbyPageProps) {
 
   const ranked = useMemo(() => {
     if (anchorLat === null || anchorLng === null) return [];
-    const filtered: NormalizedStop[] = stops.filter((stop) => stop.mode === nearbyMode);
+    const filtered: NormalizedStop[] = stops.filter((stop) =>
+      matchesModeFilter(stop.mode, nearbyMode),
+    );
     return filtered
       .map((stop) => ({
         stop,
