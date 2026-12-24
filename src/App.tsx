@@ -42,6 +42,11 @@ export default function App() {
   const locating = geo.status === 'idle' || geo.status === 'locating';
 
   useEffect(() => {
+    document.documentElement.lang = locale;
+    document.title = translate(locale, 'app.title');
+  }, [locale]);
+
+  useEffect(() => {
     const handleHashChange = () => setTab(parseTabFromHash(window.location.hash));
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
