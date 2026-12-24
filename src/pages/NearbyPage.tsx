@@ -13,7 +13,7 @@ import {
   LoadingSkeleton,
   LocationDeniedView,
 } from '../components/StatusViews';
-import { loadManifest, loadOperatorStops } from '../data/loader';
+import { loadAllAvailableStops } from '../data/loader';
 import {
   createStopFavorite,
   haversineMeters,
@@ -28,11 +28,7 @@ import { translate } from '../i18n';
 import { useFavoritesStore } from '../stores/favoritesStore';
 import { useFilterStore } from '../stores/filterStore';
 import { useLocaleStore } from '../stores/localeStore';
-import {
-  OPERATOR_CODES,
-  type NormalizedStop,
-  type OperatorCode,
-} from '../types/transit';
+import type { NormalizedStop } from '../types/transit';
 import { pickLocalized } from '../utils/timeFormat';
 
 const PAGE_SIZE = 25;
@@ -59,6 +55,8 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   const [stops, setStops] = useState<NormalizedStop[]>([]);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  /** 单个运营商站表重试耗尽后仍失败的数量：其余运营商照常展示，仅低调提示可重试 */
+  const [failedOperatorCount, setFailedOperatorCount] = useState(0);
   const [reloadToken, setReloadToken] = useState(0);
   const [selectedStop, setSelectedStop] = useState<StopRef | null>(null);
   const [selectedRoute, setSelectedRoute] = useState<RouteDetailTarget | null>(null);
@@ -89,14 +87,16 @@ export function NearbyPage({ geo }: NearbyPageProps) {
     setLoadError(false);
     (async () => {
       try {
-        const manifest = await loadManifest();
-        const available = OPERATOR_CODES.filter((code): code is OperatorCode => {
-          const summary = manifest.operators[code];
-          return Boolean(summary && summary.status !== 'skipped' && summary.stops > 0);
-        });
-        const lists = await Promise.all(available.map((code) => loadOperatorStops(code)));
+        // Promise.allSettled：单个运营商重试耗尽后仍失败不拖垮整页，其余运营商站点照常展示
+        const { stops: lists, failedOperators } = await loadAllAvailableStops();
         if (cancelled) return;
-        setStops(lists.flat());
+        setFailedOperatorCount(failedOperators.length);
+        if (lists.length === 0 && failedOperators.length > 0) {
+          // 所有可用运营商都失败：才降级为整页错误态（提供重试）
+          setLoadError(true);
+          return;
+        }
+        setStops(lists);
         setReady(true);
       } catch {
         if (cancelled) return;
@@ -291,6 +291,24 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   return (
     <section aria-label={translate(locale, 'nav.nearby')} className="space-y-3">
       <ModeSegmentedControl value={nearbyMode} onChange={setNearbyMode} locale={locale} />
+
+      {failedOperatorCount > 0 && stops.length > 0 ? (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-2xl border border-black/[0.05] bg-[var(--color-surface)] px-3 py-2 text-[12px] text-[var(--color-text-muted)] dark:border-white/[0.08]"
+        >
+          <span className="min-w-0 truncate">
+            {translate(locale, 'nearby.partialFail', { n: failedOperatorCount })}
+          </span>
+          <button
+            type="button"
+            onClick={() => setReloadToken((value) => value + 1)}
+            className="inline-flex h-7 shrink-0 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-2.5 text-[12px] font-semibold text-[var(--color-text)]"
+          >
+            {translate(locale, 'common.retry')}
+          </button>
+        </div>
+      ) : null}
 
       {showMetaRow ? (
         <div className="flex items-center justify-between gap-2 px-0.5">
