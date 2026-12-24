@@ -3,6 +3,7 @@
  * 端点：GET https://rt.data.gov.hk/v1/transport/mtr/lrt/getSchedule?station_id={stationId}
  */
 import type { EtaFetchResult, EtaPrediction } from '../types/transit';
+import { getOrFetchRawJson } from './core/cache';
 import {
   LRT_FETCH_TIMEOUT_MS,
   createErrorResult,
@@ -134,7 +135,19 @@ export async function fetchLrtEta(
   options: AdapterFetchOptions = {},
 ): Promise<EtaFetchResult> {
   const url = `${LRT_ETA_BASE}?station_id=${encodeURIComponent(params.stationId)}`;
-  const result = await fetchJsonQueued<unknown>(url, {}, LRT_FETCH_TIMEOUT_MS);
+  const result = await getOrFetchRawJson<unknown>(
+    url,
+    () =>
+      fetchJsonQueued<unknown>(
+        url,
+        options.signal ? { signal: options.signal } : {},
+        LRT_FETCH_TIMEOUT_MS,
+      ),
+    {
+      ...(options.bypassCache ? { bypassCache: true } : {}),
+      ...(options.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
+    },
+  );
   if (!result.ok) return failureToEtaResult(result, LRT_ETA_SOURCE, options.nowMs);
   return parseLrtEta(result.data, {
     ...(params.routeNo ? { routeNo: params.routeNo } : {}),

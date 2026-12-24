@@ -3,6 +3,7 @@
  * 端点：GET https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php?line={line}&sta={sta}
  */
 import type { EtaFetchResult, EtaPrediction } from '../types/transit';
+import { getOrFetchRawJson } from './core/cache';
 import {
   DEFAULT_FETCH_TIMEOUT_MS,
   createErrorResult,
@@ -109,7 +110,19 @@ export async function fetchMtrEta(
 ): Promise<EtaFetchResult> {
   const url =
     `${MTR_ETA_BASE}?line=${encodeURIComponent(params.line)}&sta=${encodeURIComponent(params.sta)}`;
-  const result = await fetchJsonQueued<unknown>(url, {}, DEFAULT_FETCH_TIMEOUT_MS);
+  const result = await getOrFetchRawJson<unknown>(
+    url,
+    () =>
+      fetchJsonQueued<unknown>(
+        url,
+        options.signal ? { signal: options.signal } : {},
+        DEFAULT_FETCH_TIMEOUT_MS,
+      ),
+    {
+      ...(options.bypassCache ? { bypassCache: true } : {}),
+      ...(options.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
+    },
+  );
   if (!result.ok) return failureToEtaResult(result, MTR_ETA_SOURCE, options.nowMs);
   return parseMtrEta(result.data, { ...params, nowMs: options.nowMs });
 }

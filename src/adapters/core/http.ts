@@ -128,7 +128,19 @@ export function fetchJsonQueued<T>(
   init: RequestInit = {},
   timeoutMs: number = DEFAULT_FETCH_TIMEOUT_MS,
 ): Promise<FetchJsonResult<T>> {
-  return defaultDomainQueue.run(url, () => fetchJsonWithTimeout<T>(url, init, timeoutMs));
+  const signal = init.signal ?? undefined;
+  return defaultDomainQueue
+    .run(url, () => fetchJsonWithTimeout<T>(url, init, timeoutMs), signal ? { signal } : {})
+    .catch((error: unknown): FetchJsonFailure => {
+      if (errorName(error) === 'AbortError') {
+        return { ok: false, status: 'error', message: '请求已取消' };
+      }
+      return {
+        ok: false,
+        status: 'error',
+        message: error instanceof Error && error.message ? error.message : '请求异常',
+      };
+    });
 }
 
 /** 构造失败态的 EtaFetchResult */

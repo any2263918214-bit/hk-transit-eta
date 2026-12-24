@@ -6,6 +6,7 @@
 import type { EtaFetchResult } from '../types/transit';
 import { getOrFetchEta } from './core/cache';
 import { createErrorResult } from './core/http';
+import type { AdapterFetchOptions } from './core/types';
 import type { CtbDirection, CtbEtaParams } from './ctb';
 import { fetchCtbEta } from './ctb';
 import { fetchGmbEta, type GmbEtaParams } from './gmb';
@@ -36,6 +37,8 @@ export interface FetchEtaOptions {
   bypassCache?: boolean;
   /** 注入当前时间（毫秒），用于单测；缺省 Date.now() */
   nowMs?: number;
+  /** 可选：取消排队与在途请求 */
+  signal?: AbortSignal;
 }
 
 function assertUnreachable(value: never): never {
@@ -74,8 +77,7 @@ function toKmbParams(query: Extract<EtaQuery, { operator: 'KMB' | 'LWB' }>): Kmb
   };
 }
 
-async function executeEtaQuery(query: EtaQuery, nowMs?: number): Promise<EtaFetchResult> {
-  const options = nowMs === undefined ? {} : { nowMs };
+async function executeEtaQuery(query: EtaQuery, options: AdapterFetchOptions = {}): Promise<EtaFetchResult> {
   switch (query.operator) {
     case 'KMB':
     case 'LWB':
@@ -133,7 +135,12 @@ async function executeEtaQuery(query: EtaQuery, nowMs?: number): Promise<EtaFetc
 export function fetchEta(query: EtaQuery, options: FetchEtaOptions = {}): Promise<EtaFetchResult> {
   try {
     const key = buildEtaCacheKey(query);
-    return getOrFetchEta(key, () => executeEtaQuery(query, options.nowMs), {
+    const adapterOptions: AdapterFetchOptions = {
+      ...(options.bypassCache !== undefined ? { bypassCache: options.bypassCache } : {}),
+      ...(options.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
+      ...(options.signal !== undefined ? { signal: options.signal } : {}),
+    };
+    return getOrFetchEta(key, () => executeEtaQuery(query, adapterOptions), {
       ...(options.bypassCache !== undefined ? { bypassCache: options.bypassCache } : {}),
       ...(options.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
     }).catch((error: unknown) => {
