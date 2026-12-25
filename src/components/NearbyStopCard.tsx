@@ -163,7 +163,7 @@ function NearbyStopCardComponent({
           {translate(locale, 'nearby.noRouteData')}
         </p>
       ) : eta.rows.length === 0 ? (
-        <p className="px-4 py-3 text-[13px] text-[var(--color-text-muted)]">
+        <p className="px-4 py-4 text-[13px] text-[var(--color-text-muted)]">
           {translate(locale, 'nearby.noRoutes')}
         </p>
       ) : (
