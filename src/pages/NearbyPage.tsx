@@ -515,7 +515,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
             onClick={requestLocation}
             className={topBarIconButtonClass}
           >
-            <LocateIcon className={`h-4 w-4 ${locating ? 'animate-spin' : ''}`} />
+            <LocateIcon className={`h-[18px] w-[18px] ${locating ? 'animate-spin' : ''}`} />
           </button>
         }
       />
@@ -525,7 +525,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
       {failedOperatorCount > 0 && stops.length > 0 ? (
         <div
           role="status"
-          className="flex items-center justify-between gap-2 rounded-2xl border border-black/[0.05] bg-[var(--color-surface)] px-3 py-2 text-[12px] text-[var(--color-text-muted)] dark:border-white/[0.08]"
+          className="flex items-center justify-between gap-2 rounded-[20px] bg-[var(--color-surface)] px-4 py-2.5 text-[12px] tracking-[0.005em] text-[var(--color-text-muted)] [box-shadow:var(--color-card-shadow)]"
         >
           <span className="min-w-0 truncate">
             {translate(locale, 'nearby.partialFail', { n: failedOperatorCount })}
@@ -533,7 +533,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
           <button
             type="button"
             onClick={() => setReloadToken((value) => value + 1)}
-            className="inline-flex h-7 shrink-0 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-2.5 text-[12px] font-semibold text-[var(--color-text)]"
+            className="inline-flex min-h-9 shrink-0 items-center rounded-full bg-[var(--color-track)] px-3 text-[12px] font-semibold text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97]"
           >
             {translate(locale, 'common.retry')}
           </button>
@@ -567,7 +567,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
               aria-label={translate(locale, 'common.refresh')}
               title={translate(locale, 'common.refresh')}
               onClick={handleRefreshLive}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface)] hover:text-[var(--color-text)]"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-transform duration-150 active:scale-[0.97]"
             >
               <RefreshIcon className="h-4 w-4" />
             </button>
@@ -584,7 +584,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
           {!gpsCoords && quickStations.length > 0 ? (
             <section
               aria-label={translate(locale, 'nearby.quickStations')}
-              className="rounded-[24px] border border-black/[0.03] bg-[var(--color-surface)] p-4 shadow-[0_1px_3px_rgba(17,24,39,0.04)]"
+              className="card-flat rounded-[24px] bg-[var(--color-surface)] p-4 [box-shadow:var(--color-card-shadow)]"
             >
               {quickStation ? (
                 <p role="status" className="mb-2 text-[12px] text-[var(--color-text-muted)]">
@@ -605,10 +605,10 @@ export function NearbyPage({ geo }: NearbyPageProps) {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setQuickStationId(station.id)}
-                      className={`min-h-11 rounded-full border px-3.5 text-[13px] font-semibold transition-colors ${
+                      className={`min-h-11 rounded-full px-4 text-[13px] font-semibold tracking-[0.005em] transition-transform duration-150 active:scale-[0.97] ${
                         active
-                          ? 'border-transparent bg-[var(--color-segment-active)] text-[var(--color-surface)]'
-                          : 'border-[var(--color-divider)] bg-[var(--color-surface)] text-[var(--color-text)]'
+                          ? 'bg-[var(--color-text)] text-[var(--color-bg)]'
+                          : 'bg-[var(--color-fill)] text-[var(--color-text)]'
                       }`}
                     >
                       {pickLocalized(station.name, locale)}
@@ -664,7 +664,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
                     <button
                       type="button"
                       onClick={() => setVisibleCount((value) => value + PAGE_SIZE)}
-                      className="min-h-12 w-full rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-[13px] font-semibold text-[var(--color-text)]"
+                      className="min-h-12 w-full rounded-full bg-[var(--color-fill)] px-4 text-[13px] font-semibold text-[var(--color-text)] transition-transform duration-150 active:scale-[0.98]"
                     >
                       {translate(locale, 'nearby.showMore')}
                     </button>

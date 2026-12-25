@@ -3,7 +3,6 @@ import {
   useId,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
@@ -16,21 +15,15 @@ export interface TopBarProps {
   subtitle?: string;
   locale: Locale;
   onLocaleChange?: (locale: Locale) => void;
-  /** 右侧操作区插槽：所有页面统一使用 36px 圆形图标按钮 */
+  /** 右侧操作区插槽：所有页面统一使用 40px 圆形 Liquid Glass 图标按钮 */
   actions?: ReactNode;
-  /** 仅「附近」页开启：紧凑语言胶囊 + 三语菜单 */
+  /** 仅「附近」页开启：紧凑玻璃语言胶囊 + 三语菜单 */
   showLanguageSwitcher?: boolean;
 }
 
-/**
- * 顶栏局部语义变量：`--color-border` 在本组件内映射到既有分隔线 token，
- * 让右侧圆形按钮与语言胶囊在不同页面复用同一视觉边界，同时不改动全局主题文件。
- */
-const TOP_BAR_VARS = { '--color-border': 'var(--color-divider)' } as CSSProperties;
-
-/** 顶栏右侧 36px 圆形图标按钮统一样式（含深浅色自适应与可见焦点环） */
+/** 顶栏右侧 40px 圆形玻璃图标按钮统一样式（含深浅色自适应与清晰焦点环） */
 export const topBarIconButtonClass =
-  'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-eta-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)] disabled:cursor-not-allowed disabled:opacity-40';
+  'liquid-glass inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)] disabled:cursor-not-allowed disabled:opacity-40';
 
 const LOCALE_NATIVE_NAMES: Record<Locale, string> = {
   'zh-HK': '繁體中文',
@@ -136,15 +129,15 @@ function LanguageSwitcher({ locale, onLocaleChange }: LanguageSwitcherProps) {
         aria-controls={menuId}
         onClick={() => setOpen((value) => !value)}
         onKeyDown={handleTriggerKeyDown}
-        className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[var(--color-text)] shadow-sm transition-colors hover:bg-[var(--color-surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-eta-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
+        className="liquid-glass inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
       >
-        <span aria-hidden="true" className="text-[15px] leading-none">
+        <span aria-hidden="true" className="text-[14px] leading-none">
           🌐
         </span>
-        <span className="text-[13px] leading-none font-bold">
+        <span className="text-[13px] leading-none font-semibold tracking-[0.005em]">
           {translate(locale, LOCALE_LABEL_KEYS[locale])}
         </span>
-        <span aria-hidden="true" className="text-[10px] leading-none text-[var(--color-text-muted)]">
+        <span aria-hidden="true" className="text-[9px] leading-none text-[var(--color-text-muted)]">
           ▾
         </span>
       </button>
@@ -155,7 +148,7 @@ function LanguageSwitcher({ locale, onLocaleChange }: LanguageSwitcherProps) {
         aria-label={translate(locale, 'locale.switchLabel')}
         hidden={!open}
         onKeyDown={handleMenuKeyDown}
-        className="absolute top-full right-0 z-50 mt-2 w-44 max-w-[calc(100vw-2rem)] rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-1.5 shadow-[0_8px_24px_rgba(17,24,39,0.16)]"
+        className="liquid-glass absolute top-full right-0 z-50 mt-2 w-44 max-w-[calc(100vw-2rem)] rounded-[22px] p-1.5"
       >
         {LOCALES.map((item, index) => {
           const active = item === locale;
@@ -170,10 +163,10 @@ function LanguageSwitcher({ locale, onLocaleChange }: LanguageSwitcherProps) {
               aria-checked={active}
               lang={item}
               onClick={() => handleSelect(item)}
-              className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-eta-primary)] ${
+              className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-2xl px-3 text-left text-[13px] font-semibold transition-transform duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)] ${
                 active
-                  ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent-teal)]'
-                  : 'text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)]'
+                  ? 'bg-[var(--color-track)] text-[var(--color-text)]'
+                  : 'text-[var(--color-text)]'
               }`}
             >
               <span className="flex items-center gap-2">
@@ -195,7 +188,7 @@ function LanguageSwitcher({ locale, onLocaleChange }: LanguageSwitcherProps) {
   );
 }
 
-/** 统一 64px 顶栏：28px 主标题 + 可选副标题 + 右侧操作插槽 + 可选语言胶囊 */
+/** 统一 64px 顶栏：33px Large Title + 可选副标题 + 40px 玻璃操作插槽 + 可选语言胶囊 */
 export function TopBar({
   title,
   subtitle,
@@ -204,31 +197,31 @@ export function TopBar({
   actions,
   showLanguageSwitcher = false,
 }: TopBarProps) {
+  const hasRightContent = Boolean(actions) || showLanguageSwitcher;
   return (
-    <header
-      style={TOP_BAR_VARS}
-      className="sticky top-0 z-30 bg-[var(--color-bg)]/95 backdrop-blur"
-    >
-      <div className="mx-auto flex min-h-[64px] max-w-lg items-center justify-between gap-3 px-4">
+    <header className="topbar-backdrop sticky top-0 z-30">
+      <div className="mx-auto flex min-h-[64px] max-w-lg items-center justify-between gap-3 px-5">
         <div className="min-w-0 flex-1">
           <h1
-            className="truncate text-[28px] leading-tight font-extrabold tracking-tight text-[var(--color-text)]"
+            className="text-large-title truncate text-[var(--color-text)]"
             aria-live="polite"
           >
             {title}
           </h1>
           {subtitle ? (
-            <p className="mt-0.5 truncate text-[12px] leading-snug text-[var(--color-text-muted)]">
+            <p className="text-caption-optical mt-0.5 truncate text-[var(--color-text-muted)]">
               {subtitle}
             </p>
           ) : null}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {actions}
-          {showLanguageSwitcher ? (
-            <LanguageSwitcher locale={locale} onLocaleChange={onLocaleChange} />
-          ) : null}
-        </div>
+        {hasRightContent ? (
+          <div className="flex shrink-0 items-center gap-2">
+            {actions}
+            {showLanguageSwitcher ? (
+              <LanguageSwitcher locale={locale} onLocaleChange={onLocaleChange} />
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </header>
   );

@@ -34,10 +34,10 @@ export function ModeFilterPills({ value, onChange, locale, className = '' }: Mod
             type="button"
             aria-pressed={active}
             onClick={() => onChange(active ? 'all' : option)}
-            className={`min-h-11 shrink-0 rounded-full border px-4 text-[13px] font-semibold transition-colors ${
+            className={`inline-flex min-h-10 shrink-0 items-center justify-center rounded-full px-4 text-[13px] tracking-[0.005em] transition-transform duration-150 active:scale-[0.97] ${
               active
-                ? 'border-transparent bg-[var(--color-segment-active)] text-[var(--color-surface)]'
-                : 'border-[var(--color-divider)] bg-[var(--color-surface)] text-[var(--color-text)]'
+                ? 'bg-[var(--color-text)] font-bold text-[var(--color-bg)]'
+                : 'bg-[var(--color-track)] font-semibold text-[var(--color-text-muted)]'
             }`}
           >
             {translate(locale, FILTER_LABEL_KEYS[option])}

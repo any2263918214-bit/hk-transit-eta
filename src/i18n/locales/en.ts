@@ -150,6 +150,7 @@ export const en = {
   'nearby.recentBadge': 'Nearest',
   'nearby.stationCount': '{n} stops nearby',
   'nearby.cardMeta': '{distance} away · {minutes} min walk · {routes} routes',
+  'nearby.walkMinutes': '{minutes} min walk',
   'nearby.moreRoutes': '{n} more routes ›',
   'nearby.live': 'Live',
   'nearby.noRouteData': 'Route data temporarily unavailable',

@@ -22,28 +22,34 @@ export interface BottomTabBarProps {
   locale: Locale;
 }
 
+/**
+ * iOS 26 悬浮 Liquid Glass 胶囊 Dock：
+ * - 居中悬浮，左右 20px 呼吸边距，底部避开安全区
+ * - 选中项包裹轻盈内嵌磨砂胶囊，图标为实心高对比
+ * - 严格保持 3 Tab 顺序：附近 | 收藏 | 搜索
+ */
 export function BottomTabBar({ activeTab, locale }: BottomTabBarProps) {
   return (
     <nav
       aria-label={translate(locale, 'nav.label')}
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--color-divider)] bg-[var(--color-surface)]/95 backdrop-blur"
+      className="pointer-events-none fixed inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] z-30 flex justify-center px-5"
     >
-      <ul className="mx-auto grid max-w-lg grid-cols-3 pb-[env(safe-area-inset-bottom)]">
+      <ul className="liquid-glass pointer-events-auto grid h-[62px] w-full max-w-[360px] grid-cols-3 items-stretch rounded-full p-1">
         {BOTTOM_TAB_CONFIG.map(({ tab, labelKey, Icon }) => {
           const active = tab === activeTab;
           return (
-            <li key={tab}>
+            <li key={tab} className="min-w-0">
               <a
                 href={toTabHash(tab)}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[58px] flex-col items-center justify-center gap-1 px-2 text-[11px] transition-colors ${
+                className={`flex h-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-2 text-[11px] tracking-[0.005em] transition-transform duration-150 active:scale-[0.96] ${
                   active
-                    ? 'font-bold text-[var(--color-text)]'
-                    : 'font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                    ? 'bg-white/85 font-bold text-[var(--color-text)] shadow-[0_1px_4px_rgba(0,0,0,0.08)] dark:bg-white/[0.12]'
+                    : 'font-medium text-[var(--color-tab-inactive)]'
                 }`}
               >
-                <Icon filled={active} className="h-[22px] w-[22px]" />
-                <span>{translate(locale, labelKey)}</span>
+                <Icon filled={active} className="h-[21px] w-[21px]" />
+                <span className="leading-none">{translate(locale, labelKey)}</span>
               </a>
             </li>
           );

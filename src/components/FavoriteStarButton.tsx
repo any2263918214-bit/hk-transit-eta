@@ -10,7 +10,7 @@ export interface FavoriteStarButtonProps {
   className?: string;
 }
 
-/** 收藏星标按钮（默认触控区 44×44，选中态填充） */
+/** 轻量空心星标按钮（默认 44×44 触控热区，选中态填充，无底色） */
 export function FavoriteStarButton({
   active,
   onToggle,
@@ -26,11 +26,11 @@ export function FavoriteStarButton({
       aria-label={label}
       title={label}
       onClick={onToggle}
-      className={`inline-flex ${sizeClass} shrink-0 items-center justify-center rounded-full transition-colors ${
-        active ? 'text-warning' : 'text-muted hover:text-ink'
+      className={`inline-flex ${sizeClass} shrink-0 items-center justify-center rounded-full bg-transparent transition-transform duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)] ${
+        active ? 'text-[var(--color-warning)]' : 'text-[var(--color-text-muted)]'
       } ${className}`}
     >
-      <StarIcon filled={active} className={size === 'sm' ? 'h-[18px] w-[18px]' : 'h-5 w-5'} />
+      <StarIcon filled={active} className={size === 'sm' ? 'h-[18px] w-[18px]' : 'h-[20px] w-[20px]'} />
     </button>
   );
 }

@@ -203,14 +203,16 @@ describe('EtaDisplay', () => {
 });
 
 describe('TopBar / BottomTabBar', () => {
-  it('TopBar 默认不渲染语言切换，统一 64px 高顶栏 + 28px 标题 + 可选副标题', () => {
+  it('TopBar 默认不渲染语言切换，统一 64px 高顶栏 + 33px Large Title + 可选副标题', () => {
     const html = renderToStaticMarkup(
       <TopBar title="收藏" subtitle="2 項 · 更新於 08:30" locale="zh-HK" />,
     );
+    expect(html).toContain('topbar-backdrop');
     expect(html).toContain('min-h-[64px]');
     expect(html).toContain('gap-3');
-    expect(html).toContain('px-4');
-    expect(html).toContain('text-[28px]');
+    expect(html).toContain('px-5');
+    expect(html).toContain('text-large-title');
+    expect(html).toContain('text-caption-optical');
     expect(html).toContain('收藏');
     expect(html).toContain('2 項 · 更新於 08:30');
     expect(html).not.toContain('aria-haspopup="menu"');
@@ -229,6 +231,9 @@ describe('TopBar / BottomTabBar', () => {
       );
       expect(html).toContain(`aria-label="${translate(locale, 'locale.switchLabel')}"`);
       expect(html).toContain('aria-haspopup="menu"');
+      expect(html).toContain('liquid-glass');
+      expect(html).toContain('h-10');
+      expect(html).toContain('rounded-full');
       expect(html).toContain('🌐');
       expect(html).toContain(translate(locale, LOCALE_LABEL_KEYS[locale]));
       expect(html).toContain('▾');
@@ -254,7 +259,9 @@ describe('TopBar / BottomTabBar', () => {
     expect(nearbyHeader).toContain('aria-label="語言切換"');
     expect((nearbyHeader.match(/role="menuitemradio"/g) ?? []).length).toBe(3);
     expect(nearbyHeader).toContain('aria-label="重新定位"');
-    expect(nearbyHeader).toContain('h-9 w-9');
+    expect(nearbyHeader).toContain('h-10 w-10');
+    expect(nearbyHeader).toContain('liquid-glass');
+    expect(nearbyHeader).toContain('text-large-title');
 
     const favorites = renderToStaticMarkup(<FavoritesPage />);
     const favoritesHeader = favorites.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
@@ -262,12 +269,16 @@ describe('TopBar / BottomTabBar', () => {
     expect(favoritesHeader).toContain('0 項 · 更新於 --:--');
     expect(favoritesHeader).toContain('aria-label="全部重新整理"');
     expect(favoritesHeader).toContain('aria-label="收藏備份"');
-    expect(favoritesHeader).toContain('h-9 w-9');
+    expect(favoritesHeader).toContain('h-10 w-10');
+    expect(favoritesHeader).toContain('liquid-glass');
+    expect(favoritesHeader).toContain('text-caption-optical');
     expect(favorites).not.toContain('語言切換');
 
     const search = renderToStaticMarkup(<SearchPage />);
     const searchHeader = search.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
     expect(searchHeader).toContain('搜索');
+    expect(searchHeader).toContain('text-large-title');
+    expect(searchHeader).not.toContain('liquid-glass');
     expect(searchHeader).not.toContain('語言切換');
     expect(searchHeader).not.toContain('重新定位');
     expect(searchHeader).not.toContain('收藏備份');
@@ -284,6 +295,12 @@ describe('TopBar / BottomTabBar', () => {
     expect(html).toContain('附近');
     expect(html).toContain('收藏');
     expect(html).toContain('safe-area-inset-bottom');
+    expect(html).toContain('bottom-[max(12px,env(safe-area-inset-bottom))]');
+    expect(html).toContain('liquid-glass');
+    expect(html).toContain('h-[62px]');
+    expect(html).toContain('max-w-[360px]');
+    expect(html).toContain('rounded-full');
+    expect(html).toContain('bg-white/85');
     const nearbyIdx = html.indexOf('href="#/nearby"');
     const favoritesIdx = html.indexOf('href="#/favorites"');
     const searchIdx = html.indexOf('href="#/search"');
@@ -311,12 +328,14 @@ describe('ModeBadge / ModeFilterPills', () => {
     }
     expect(html).not.toContain('小巴');
     expect(html).not.toContain('全部');
-    expect(html).toContain('min-h-11');
+    expect(html).toContain('min-h-10');
+    expect(html).toContain('bg-[var(--color-track)]');
+    expect(html).toContain('bg-[var(--color-text)]');
   });
 
-  it('ModeSegmentedControl 渲染 3 等分制式分段与黑色激活底', () => {
+  it('ModeSegmentedControl 渲染胶囊轨道、3 等分制式与滑动滑块', () => {
     const html = renderToStaticMarkup(
-      <ModeSegmentedControl value="bus" onChange={() => undefined} locale="zh-HK" />,
+      <ModeSegmentedControl value="mtr" onChange={() => undefined} locale="zh-HK" />,
     );
     expect((html.match(/<button/g) ?? []).length).toBe(3);
     expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
@@ -324,8 +343,13 @@ describe('ModeBadge / ModeFilterPills', () => {
       expect(html).toContain(label);
     }
     expect(html).not.toContain('小巴');
-    expect(html).toContain('bg-[var(--color-segment-active)]');
+    expect(html).toContain('bg-[var(--color-track)]');
+    expect(html).toContain('segment-thumb');
+    expect(html).toContain('rounded-full');
+    expect(html).toContain('p-1');
     expect(html).toContain('grid-cols-3');
+    expect(html).not.toContain('bg-[var(--color-segment-active)]');
+    expect(html).toContain('translateX(100%)');
   });
 });
 
@@ -574,7 +598,9 @@ describe('RouteBadge / TransitArrivalRow', () => {
     );
     expect(bus).toContain('1A');
     expect(bus).toContain('var(--color-badge-bus)');
-    expect(bus).toContain('h-[36px]');
+    expect(bus).toContain('h-[30px]');
+    expect(bus).toContain('min-w-[52px]');
+    expect(bus).toContain('rounded-[8px]');
     const minibus = renderToStaticMarkup(
       <RouteBadge operator="GMB" mode="minibus" routeNumber="101M" />,
     );
@@ -612,8 +638,10 @@ describe('RouteBadge / TransitArrivalRow', () => {
       />,
     );
     expect(html).toContain('tabular-nums');
-    expect(html).toContain('text-[30px]');
-    expect(html).toContain('var(--color-eta-primary)');
+    expect(html).toContain('text-countdown-number');
+    expect(html).toContain('text-route-dest');
+    expect(html).toContain('min-h-[60px]');
+    expect(html).toContain('text-[var(--color-text)]');
     expect(html).toContain('>3<');
     expect(html).toContain('分鐘');
     expect(html).toContain('往');
@@ -636,8 +664,10 @@ describe('RouteBadge / TransitArrivalRow', () => {
     );
     expect(arriving).toContain('即將');
     expect(arriving).toContain('到站');
-    expect(arriving).toContain('h-[46px]');
-    expect(arriving).toContain('w-[56px]');
+    expect(arriving).toContain('h-[48px]');
+    expect(arriving).toContain('w-[60px]');
+    expect(arriving).toContain('text-[var(--color-tint)]');
+    expect(arriving).toContain('text-[var(--color-tint-strong)]');
 
     const loading = renderToStaticMarkup(
       <TransitArrivalRow
@@ -650,7 +680,8 @@ describe('RouteBadge / TransitArrivalRow', () => {
       />,
     );
     expect(loading).toContain('animate-pulse');
-    expect(loading).toContain('w-[56px]');
+    expect(loading).toContain('w-[60px]');
+    expect(loading).toContain('bg-[var(--color-fill)]');
 
     const empty = renderToStaticMarkup(
       <TransitArrivalRow

@@ -31,21 +31,21 @@ export interface TransitArrivalRowProps {
 }
 
 const COUNTDOWN_SHELL =
-  'flex h-[46px] w-[56px] shrink-0 flex-col items-center justify-center text-center tabular-nums';
+  'flex h-[48px] w-[60px] shrink-0 flex-col items-center justify-center text-center tabular-nums';
 
 function CountdownCell({ entry, locale }: { entry?: ArrivalEtaEntry; locale: Locale }) {
   if (entry === undefined || entry === 'loading') {
     const pulseClass = entry === 'loading' ? 'animate-pulse' : '';
     return (
       <div className={COUNTDOWN_SHELL} aria-hidden="true">
-        <span className={`block h-[22px] w-9 rounded-md bg-[var(--color-surface-subtle)] ${pulseClass}`} />
-        <span className={`mt-1 block h-[9px] w-6 rounded bg-[var(--color-surface-subtle)] ${pulseClass}`} />
+        <span className={`block h-[22px] w-9 rounded-md bg-[var(--color-fill)] ${pulseClass}`} />
+        <span className={`mt-1 block h-[9px] w-6 rounded bg-[var(--color-fill)] ${pulseClass}`} />
       </div>
     );
   }
 
   const shortLabel =
-    'text-[11.5px] font-semibold leading-tight text-[var(--color-text-muted)]';
+    'text-[11px] font-medium leading-tight tracking-[0.005em] text-[var(--color-text-muted)]';
 
   if (entry.status === 'ended') {
     return (
@@ -89,9 +89,7 @@ function CountdownCell({ entry, locale }: { entry?: ArrivalEtaEntry; locale: Loc
   if (minutes === null) {
     return (
       <div className={COUNTDOWN_SHELL}>
-        <span className="text-[24px] leading-none font-extrabold text-[var(--color-eta-primary)]">
-          --
-        </span>
+        <span className="text-countdown-number text-[var(--color-text)]">--</span>
       </div>
     );
   }
@@ -100,38 +98,33 @@ function CountdownCell({ entry, locale }: { entry?: ArrivalEtaEntry; locale: Loc
   const scheduled = first.isScheduled === true;
 
   if (minutes <= 0) {
-    const topTone = delayed
-      ? 'text-[var(--color-warning)]'
-      : 'text-[var(--color-eta-primary)]';
     return (
       <div className={COUNTDOWN_SHELL}>
-        <span className={`text-[21px] leading-[1.05] font-extrabold ${topTone}`}>
+        <span className="text-[20px] leading-none font-bold text-[var(--color-tint)]">
           {translate(locale, 'eta.arrivingTop')}
         </span>
-        <span className="mt-[3px] text-[11px] leading-none font-semibold text-[var(--color-text)]">
+        <span className="mt-[3px] text-[12px] leading-none font-semibold text-[var(--color-tint-strong)]">
           {translate(locale, 'eta.arrivingBottom')}
         </span>
       </div>
     );
   }
 
-  const numberClass = scheduled
-    ? 'text-[23px] leading-none font-extrabold text-[var(--color-eta-primary)]'
-    : 'text-[30px] leading-none font-extrabold text-[var(--color-eta-primary)]';
   const subText = delayed
     ? translate(locale, 'eta.delayedShort')
     : scheduled
       ? translate(locale, 'eta.scheduledShort')
       : translate(locale, 'eta.unit');
+  const subBase = 'mt-1 text-[11px] leading-none tracking-[0.005em]';
   const subClass = delayed
-    ? 'mt-1 text-[10.5px] leading-none font-bold text-[var(--color-warning)]'
+    ? `${subBase} font-semibold text-[var(--color-warning)]`
     : scheduled
-      ? 'mt-1 text-[10.5px] leading-none font-semibold text-[var(--color-text-muted)]'
-      : 'mt-1 text-[11px] leading-none font-semibold text-[var(--color-text)]';
+      ? `${subBase} font-semibold text-[var(--color-text-muted)]`
+      : `${subBase} font-medium text-[var(--color-text-muted)]`;
 
   return (
     <div className={COUNTDOWN_SHELL}>
-      <span className={numberClass}>{minutes}</span>
+      <span className="text-countdown-number text-[var(--color-text)]">{minutes}</span>
       <span className={subClass}>{subText}</span>
     </div>
   );
@@ -139,8 +132,8 @@ function CountdownCell({ entry, locale }: { entry?: ArrivalEtaEntry; locale: Loc
 
 /**
  * 核心共用到达行（附近卡片 / 收藏卡片 / 抽屉复用）：
- * 左列路线号胶囊 | 中列「往 + 大号目的地」与站名/备注 | 右列超大蓝色堆叠倒计时。
- * 所有状态均保持 56×46 槽位，避免刷新时文字或被截断元素跳动布局。
+ * 左列 8px 圆角扁平路线徽章 | 中列「往 + 路线目的地」与站名/备注 | 右列 23px 等宽倒计时。
+ * 普通倒计时使用主文字色，仅「即将 / 到站」使用 tint；所有状态保持同宽槽位避免跳动。
  */
 export function TransitArrivalRow({
   operator,
@@ -160,17 +153,17 @@ export function TransitArrivalRow({
       <RouteBadge operator={operator} mode={mode} routeNumber={routeNumber} />
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-baseline gap-1.5">
-          <span className="shrink-0 text-[11px] leading-none font-medium text-[var(--color-text-muted)]">
+          <span className="shrink-0 text-[11px] leading-none font-medium tracking-[0.005em] text-[var(--color-text-muted)]">
             {translate(locale, 'eta.towards')}
           </span>
-          <span className="truncate text-[18px] leading-snug font-bold text-[var(--color-text)]">
+          <span className="text-route-dest min-w-0 flex-1 break-words text-[var(--color-text)]">
             {pickLocalized(dest, locale) || '—'}
           </span>
         </p>
         {label || stopName ? (
-          <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[13.5px] leading-snug font-medium text-[var(--color-text-muted)]">
+          <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[12.5px] leading-snug font-medium tracking-[0.005em] text-[var(--color-text-muted)]">
             {label ? (
-              <span className="inline-flex max-w-[5.5rem] shrink-0 items-center truncate rounded-md bg-[var(--color-accent-soft)] px-1.5 py-0.5 text-[10.5px] leading-none font-semibold text-[var(--color-accent-teal)]">
+              <span className="inline-flex max-w-[5.5rem] shrink-0 items-center truncate rounded-full bg-[var(--color-fill)] px-2 py-0.5 text-[11px] leading-none font-semibold text-[var(--color-text)]">
                 {label}
               </span>
             ) : null}
@@ -182,14 +175,18 @@ export function TransitArrivalRow({
     </>
   );
 
-  const rowClass = `flex min-h-[58px] min-w-0 flex-1 items-center gap-2.5 py-2 text-left ${
-    trailing ? 'pl-4 pr-1' : 'px-4'
+  const rowClass = `flex min-h-[60px] min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left ${
+    trailing ? 'pr-1' : ''
   }`;
 
   return (
     <div className={`flex items-center ${trailing ? 'pr-2' : ''} ${className}`}>
       {onSelect ? (
-        <button type="button" onClick={onSelect} className={rowClass}>
+        <button
+          type="button"
+          onClick={onSelect}
+          className={`${rowClass} transition-opacity duration-150 active:opacity-70`}
+        >
           {content}
         </button>
       ) : (

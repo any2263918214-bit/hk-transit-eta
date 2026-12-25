@@ -10,8 +10,8 @@ export interface RouteBadgeProps {
 }
 
 /**
- * 高辨识度路线号胶囊：
- * - 固定高度 36px / 最小宽度 58px / 圆角 10px / 高对比粗体 tabular-nums
+ * 高辨识度路线号徽章：
+ * - 利落 8px 圆角扁平矩形：h-[30px] / min-w-[52px] / 高对比粗体 tabular-nums
  * - 巴士红、小巴绿、轻铁琥珀、港铁官方线色
  * - 港铁以双行紧凑显示 `MTR` + 线路号（如 TWL / EAL）
  */
@@ -23,18 +23,20 @@ function RouteBadgeComponent({ operator, mode, routeNumber, className = '' }: Ro
   if (mode === 'mtr') {
     return (
       <span
-        className={`inline-flex h-[36px] min-w-[58px] shrink-0 flex-col items-center justify-center rounded-[10px] px-2 leading-none ${className}`}
+        className={`inline-flex h-[30px] min-w-[52px] shrink-0 flex-col items-center justify-center rounded-[8px] px-2 leading-none ${className}`}
         style={{ backgroundColor: background, color: textColor }}
       >
-        <span className="text-[8px] font-extrabold tracking-[0.08em]">MTR</span>
-        <span className="mt-[2px] text-[12px] font-extrabold tracking-tight tabular-nums">{text}</span>
+        <span className="text-[7.5px] leading-none font-extrabold tracking-[0.08em]">MTR</span>
+        <span className="mt-[2px] text-[11px] leading-none font-extrabold tracking-tight tabular-nums">
+          {text}
+        </span>
       </span>
     );
   }
 
   return (
     <span
-      className={`inline-flex h-[36px] min-w-[58px] shrink-0 items-center justify-center whitespace-nowrap rounded-[10px] px-2.5 text-[17px] font-extrabold leading-none tracking-tight tabular-nums ${className}`}
+      className={`inline-flex h-[30px] min-w-[52px] shrink-0 items-center justify-center rounded-[8px] px-2 text-[15px] leading-none font-extrabold tracking-tight whitespace-nowrap tabular-nums ${className}`}
       style={{ backgroundColor: background, color: textColor }}
     >
       {text}
@@ -42,5 +44,5 @@ function RouteBadgeComponent({ operator, mode, routeNumber, className = '' }: Ro
   );
 }
 
-/** 路线号胶囊在列表重渲染中保持稳定 */
+/** 路线号徽章在列表重渲染中保持稳定 */
 export const RouteBadge = memo(RouteBadgeComponent);

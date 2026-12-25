@@ -37,20 +37,23 @@ export interface NearbyStopCardProps {
 }
 
 const CARD_SHELL =
-  'overflow-hidden rounded-[24px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]';
+  'card-flat overflow-hidden rounded-[24px] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]';
+
+const INSET_RULE = 'mx-4 h-[0.5px] bg-[var(--color-separator)]';
 
 function RowSkeleton({ pulse }: { pulse: boolean }) {
   const pulseClass = pulse ? 'animate-pulse' : '';
   return (
-    <li aria-hidden="true">
-      <div className="flex min-h-[58px] items-center gap-2.5 px-4 py-2">
-        <div className={`h-9 w-[58px] shrink-0 rounded-[10px] bg-[var(--color-surface-subtle)] ${pulseClass}`} />
+    <li aria-hidden="true" className="inset-divider inset-divider-route">
+      <div className="flex min-h-[60px] items-center gap-3 px-4 py-3">
+        <div className={`h-[30px] w-[52px] shrink-0 rounded-[8px] bg-[var(--color-fill)] ${pulseClass}`} />
         <div className="min-w-0 flex-1">
-          <div className={`h-4 w-2/3 rounded bg-[var(--color-surface-subtle)] ${pulseClass}`} />
-          <div className={`mt-2 h-3 w-1/3 rounded bg-[var(--color-surface-subtle)] ${pulseClass}`} />
+          <div className={`h-4 w-2/3 rounded bg-[var(--color-fill)] ${pulseClass}`} />
+          <div className={`mt-2 h-3 w-1/3 rounded bg-[var(--color-fill)] ${pulseClass}`} />
         </div>
-        <div className="flex h-[46px] w-[56px] shrink-0 items-center justify-center">
-          <div className={`h-6 w-8 rounded bg-[var(--color-surface-subtle)] ${pulseClass}`} />
+        <div className="flex h-[48px] w-[60px] shrink-0 flex-col items-center justify-center">
+          <div className={`h-[22px] w-8 rounded bg-[var(--color-fill)] ${pulseClass}`} />
+          <div className={`mt-1.5 h-2.5 w-5 rounded bg-[var(--color-fill)] ${pulseClass}`} />
         </div>
       </div>
     </li>
@@ -58,11 +61,10 @@ function RowSkeleton({ pulse }: { pulse: boolean }) {
 }
 
 /**
- * 附近车站分组白卡：
- * - 卡片头部：实时红点 + 大号站名 + 首卡「最近」青绿徽章 + 右上角路线数 + 收藏星标
- * - 副标题：距离 / 步行分钟 / 路线数
- * - 主体：直接展示停靠的前 3 条路线实时 ETA（TransitArrivalRow）
- * - 底部条：路线多于 3 条时显示「另有 X 條班次 ›」，点击展开全站抽屉
+ * 附近车站分组纯平白卡：
+ * - 卡片头部：19px 站名 + 柔和距离副标 + 右上角轻量空心星标（44px 热区）
+ * - 主体：直接展示停靠的前 3 条路线实时 ETA，行间为跳过路线徽章的 Inset Divider
+ * - 底部折叠行：「另有 N 条班次 ›」居中 tint 文字
  */
 function NearbyStopCardComponent({
   stop,
@@ -112,50 +114,31 @@ function NearbyStopCardComponent({
   }, [eta, lazyLoad, onRequestEta, stop]);
 
   const routeTotal = eta ? eta.routeTotal : null;
-  const shownCount =
-    eta && eta.rows.length > 0
-      ? eta.rows.length
-      : routeTotal !== null
-        ? Math.min(3, routeTotal)
-        : 0;
-  const countText = routeTotal !== null ? `${shownCount} / ${routeTotal}` : '—';
   const walkMinutes = Math.max(1, Math.round(distance / 75));
-  const metaText = translate(locale, 'nearby.cardMeta', {
-    distance: formatDistance(distance),
-    minutes: walkMinutes,
-    routes: routeTotal !== null ? routeTotal : '—',
-  });
+  const subtitle =
+    rank === 0
+      ? `${translate(locale, 'nearby.recentBadge')} · ${formatDistance(distance)}`
+      : `${formatDistance(distance)} · ${translate(locale, 'nearby.walkMinutes', {
+          minutes: walkMinutes,
+        })}`;
+  const hasRows = Boolean(eta && !eta.failed && eta.rows.length > 0);
 
   return (
-    <article ref={cardRef} className={CARD_SHELL}>
+    <article ref={cardRef} data-card="nearby-stop" className={CARD_SHELL}>
       <div className="flex items-start gap-1 pr-2">
         <button
           type="button"
           onClick={() => onOpenStop(stop)}
-          className="min-w-0 flex-1 px-4 pt-4 pb-2 text-left"
+          className="min-w-0 flex-1 px-4 pt-4 pb-3 text-left transition-opacity duration-150 active:opacity-70"
         >
-          <div className="flex min-w-0 items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-live-dot)]"
-            />
-            <span className="truncate text-[20px] leading-tight font-extrabold tracking-tight text-[var(--color-text)]">
-              {pickLocalized(stop.name, locale)}
-            </span>
-            {rank === 0 ? (
-              <span className="shrink-0 rounded-full bg-[var(--color-accent-teal)] px-2 py-0.5 text-[10.5px] leading-none font-bold text-[var(--color-accent-ink)]">
-                {translate(locale, 'nearby.recentBadge')}
-              </span>
-            ) : null}
-          </div>
-          <p className="mt-1.5 truncate text-[13px] font-medium tabular-nums text-[var(--color-text-muted)]">
-            {metaText}
+          <h3 className="text-stop-title break-words text-[var(--color-text)]">
+            {pickLocalized(stop.name, locale)}
+          </h3>
+          <p className="text-caption-optical mt-1 text-[var(--color-text-muted)] tabular-nums">
+            {subtitle}
           </p>
         </button>
-        <div className="flex shrink-0 flex-col items-end pt-2">
-          <span className="pr-1 text-[13px] font-semibold tabular-nums text-[var(--color-text-muted)]">
-            {countText}
-          </span>
+        <div className="flex shrink-0 items-start pt-2">
           <FavoriteStarButton
             active={favoriteActive}
             label={translate(
@@ -167,24 +150,26 @@ function NearbyStopCardComponent({
         </div>
       </div>
 
+      <div aria-hidden="true" className={INSET_RULE} />
+
       {!eta || (eta.loading && eta.rows.length === 0) ? (
-        <ul className="divide-y divide-[var(--color-divider)] border-t border-[var(--color-divider)]">
+        <ul>
           <RowSkeleton pulse={eta !== undefined} />
           <RowSkeleton pulse={eta !== undefined} />
           <RowSkeleton pulse={eta !== undefined} />
         </ul>
       ) : eta.failed ? (
-        <p className="border-t border-[var(--color-divider)] px-4 py-3 text-xs text-[var(--color-text-muted)]">
+        <p className="px-4 py-4 text-[13px] text-[var(--color-text-muted)]">
           {translate(locale, 'nearby.noRouteData')}
         </p>
       ) : eta.rows.length === 0 ? (
-        <p className="border-t border-[var(--color-divider)] px-4 py-3 text-xs text-[var(--color-text-muted)]">
+        <p className="px-4 py-4 text-[13px] text-[var(--color-text-muted)]">
           {translate(locale, 'nearby.noRoutes')}
         </p>
       ) : (
-        <ul className="divide-y divide-[var(--color-divider)] border-t border-[var(--color-divider)]">
+        <ul>
           {eta.rows.map(({ route, entry }) => (
-            <li key={route.id}>
+            <li key={route.id} className="inset-divider inset-divider-route">
               <TransitArrivalRow
                 operator={route.operator}
                 mode={route.mode}
@@ -202,14 +187,17 @@ function NearbyStopCardComponent({
         </ul>
       )}
 
-      {eta && !eta.failed && routeTotal !== null && routeTotal > 3 ? (
-        <button
-          type="button"
-          onClick={() => onOpenStop(stop)}
-          className="flex min-h-11 w-full items-center justify-center border-t border-[var(--color-divider)] bg-[var(--color-surface-subtle)] px-4 text-[13px] font-bold text-[var(--color-accent-teal)]"
-        >
-          {translate(locale, 'nearby.moreRoutes', { n: routeTotal - 3 })}
-        </button>
+      {hasRows && routeTotal !== null && routeTotal > 3 ? (
+        <>
+          <div aria-hidden="true" className={INSET_RULE} />
+          <button
+            type="button"
+            onClick={() => onOpenStop(stop)}
+            className="flex min-h-12 w-full items-center justify-center px-4 text-[13px] font-semibold tracking-[0.005em] text-[var(--color-tint-strong)] transition-opacity duration-150 active:opacity-60"
+          >
+            {translate(locale, 'nearby.moreRoutes', { n: routeTotal - 3 })}
+          </button>
+        </>
       ) : null}
     </article>
   );

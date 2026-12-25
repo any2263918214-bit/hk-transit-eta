@@ -150,6 +150,7 @@ export const zhCN = {
   'nearby.recentBadge': '最近',
   'nearby.stationCount': '最近的 {n} 个车站',
   'nearby.cardMeta': '距你 {distance} · 步行 {minutes} 分钟 · {routes} 条班次',
+  'nearby.walkMinutes': '步行 {minutes} 分钟',
   'nearby.moreRoutes': '另有 {n} 条班次 ›',
   'nearby.live': '实时',
   'nearby.noRouteData': '暂时未能加载路线数据',

@@ -424,13 +424,13 @@ export function FavoritesPage() {
         >
           <a
             href="#/nearby"
-            className="inline-flex min-h-11 items-center rounded-full bg-[var(--color-segment-active)] px-5 text-sm font-semibold text-[var(--color-surface)]"
+            className="inline-flex min-h-11 items-center rounded-full bg-[var(--color-text)] px-5 text-sm font-semibold text-[var(--color-bg)] transition-transform duration-150 active:scale-[0.97]"
           >
             {translate(locale, 'nav.nearby')}
           </a>
           <a
             href="#/search"
-            className="inline-flex min-h-11 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-5 text-sm font-semibold text-[var(--color-text)]"
+            className="inline-flex min-h-11 items-center rounded-full bg-[var(--color-fill)] px-5 text-sm font-semibold text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97]"
           >
             {translate(locale, 'nav.search')}
           </a>
@@ -438,9 +438,9 @@ export function FavoritesPage() {
       ) : (
         <div className="space-y-4">
           {routeStops.length > 0 ? (
-            <ul className="divide-y divide-[var(--color-divider)] overflow-hidden rounded-[24px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
+            <ul className="card-flat overflow-hidden rounded-[24px] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]">
               {routeStops.map((item) => (
-                <li key={item.id}>
+                <li key={item.id} className="inset-divider inset-divider-route">
                   <TransitArrivalRow
                     operator={item.operator}
                     mode={item.mode}
@@ -458,34 +458,34 @@ export function FavoritesPage() {
           ) : null}
 
           {stopFavorites.length > 0 ? (
-            <section aria-label={translate(locale, 'favorites.stopsSection')} className="space-y-2">
-              <h2 className="px-1 text-[12px] font-semibold text-[var(--color-text-muted)]">
+            <section aria-label={translate(locale, 'favorites.stopsSection')} className="space-y-3">
+              <h2 className="px-1 text-[12.5px] font-semibold tracking-[0.005em] text-[var(--color-text-muted)]">
                 {translate(locale, 'favorites.stopsSection')}
               </h2>
-              <ul className="space-y-2.5">
+              <ul className="space-y-3">
                 {stopFavorites.map((item) => (
                   <li
                     key={item.id}
-                    className="flex items-center gap-1 overflow-hidden rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] pr-1 pl-4 shadow-[0_1px_3px_rgba(17,24,39,0.04)]"
+                    className="card-flat flex items-center gap-1 overflow-hidden rounded-[24px] bg-[var(--color-surface)] pr-1 pl-4 [box-shadow:var(--color-card-shadow)]"
                   >
                     <button
                       type="button"
                       onClick={() => setSelectedStop(stopRefFromFavorite(item))}
-                      className="flex min-h-[64px] min-w-0 flex-1 items-center gap-2 py-2.5 text-left"
+                      className="flex min-h-[64px] min-w-0 flex-1 items-center gap-2 py-2.5 text-left transition-opacity duration-150 active:opacity-70"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex min-w-0 items-center gap-2">
                           <ModeBadge mode={item.mode} locale={locale} />
                           {item.label ? (
-                            <span className="truncate rounded-md bg-[var(--color-accent-soft)] px-1.5 py-0.5 text-[10.5px] leading-none font-semibold text-[var(--color-accent-teal)]">
+                            <span className="truncate rounded-full bg-[var(--color-fill)] px-2 py-0.5 text-[11px] leading-none font-semibold text-[var(--color-text)]">
                               {item.label}
                             </span>
                           ) : null}
                         </div>
-                        <p className="mt-1 truncate text-[17px] leading-tight font-bold text-[var(--color-text)]">
+                        <p className="text-stop-title mt-1 truncate text-[var(--color-text)]">
                           {pickLocalized(item.stopName, locale)}
                         </p>
-                        <p className="mt-0.5 truncate text-[12px] font-medium text-[var(--color-text-muted)]">
+                        <p className="text-caption-optical mt-0.5 truncate text-[var(--color-text-muted)]">
                           {showOperatorLabel(item.operator, item.mode)
                             ? `${translate(locale, OPERATOR_LABEL_KEYS[item.operator])} · `
                             : ''}
@@ -498,7 +498,7 @@ export function FavoritesPage() {
                       type="button"
                       aria-label={translate(locale, 'favorites.moreActions')}
                       onClick={() => openActions(item)}
-                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-transform duration-150 active:scale-[0.97]"
                     >
                       <MoreIcon className="h-5 w-5" />
                     </button>

@@ -1,44 +1,54 @@
 @import 'tailwindcss';
 
 /*
- * 暖米白极简通勤设计令牌（浅色 / 深色自动切换）
- * 原则：暖米白画布 + 纯白大圆角卡片 + 低饱和/高对比交通胶囊；
- * 视觉重心永远是「路线号胶囊 + 目的地 + 超大蓝色堆叠倒计时」。
+ * iOS 26 高级感设计系统（浅色 / 深色严格双主题）
+ * ---------------------------------------------------------------------------
+ * - 色彩层级：#F5F5F7 / #000000 画布，纯平大圆角卡片，Liquid Glass 仅用于导航控制层
+ * - 排版：SF Pro / PingFang 字体栈，Large Title 33px，站名 19px，倒计时 23px tabular-nums
+ * - 动效：只动 transform / opacity，并尊重 prefers-reduced-motion / reduced-transparency
  */
 :root {
   color-scheme: light dark;
 
-  /* 画布与卡片 */
-  --color-bg: #f5f3ee;
+  /* 核心色彩层级（浅色） */
+  --color-bg: #f5f5f7;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f7f5f0;
-  --color-divider: #ece9e2;
-
-  /* 文字 */
-  --color-text: #111827;
+  --color-fill: rgba(118, 118, 128, 0.1);
+  --color-track: #e9e9ec;
+  --color-thumb: #ffffff;
+  --color-border: rgba(0, 0, 0, 0.04);
+  --color-separator: rgba(60, 60, 67, 0.12);
+  --color-text: #111113;
   --color-text-muted: #5b6270;
+  --color-placeholder: #5b6270;
+  --color-tab-inactive: #6c6c70;
+  --color-tint: #007aff;
+  /* 小字号强调文字使用同色系加深值，保证浅色底 WCAG AA ≥ 4.5:1 */
+  --color-tint-strong: #0062cc;
+  --color-card-shadow:
+    0 2px 12px rgba(0, 0, 0, 0.03), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
 
-  /* 分段切换器激活底 */
-  --color-segment-active: #0f1e1e;
+  /* 旧语义变量兼容映射（供抽屉 / 状态视图等共享组件继续工作） */
+  --color-surface-subtle: var(--color-fill);
+  --color-divider: var(--color-separator);
+  --color-segment-active: #111113;
+  --color-eta-primary: var(--color-tint-strong);
+  --color-accent-teal: var(--color-tint-strong);
+  --color-accent-soft: var(--color-fill);
+  --color-accent-ink: #ffffff;
 
-  /* 交通制式路线号胶囊 */
+  /* 交通制式路线号徽章（保持高对比度，与 utils/routeBadge.ts 同步） */
   --color-badge-bus: #dc2626;
   --color-badge-minibus: #15803d;
   --color-badge-lrt: #c48a00;
   --color-badge-mtr: #0052a5;
 
-  /* 倒计时大蓝字 / 青绿强调 / 实时红点 */
-  --color-eta-primary: #1d63b8;
-  --color-accent-teal: #0f766e;
+  /* 语义状态（克制） */
   --color-live-dot: #dc2626;
   --color-live-text: #b91c1c;
-
-  /* 语义状态（克制） */
   --color-warning: #9a5b08;
   --color-warning-soft: #fbf1dc;
   --color-danger: #b42318;
-  --color-accent-soft: #e6f2f0;
-  --color-accent-ink: #ffffff;
 
   /* 旧别名（保持既有组件类名可用） */
   --bg: var(--color-bg);
@@ -53,7 +63,7 @@
   --warning: var(--color-warning);
   --warning-soft: var(--color-warning-soft);
   --danger: var(--color-danger);
-  /* 制式徽章低饱和辅助色 */
+
   --mode-bus: #2f5d8a;
   --mode-bus-soft: #e8f0f8;
   --mode-minibus: #2f6b4f;
@@ -66,31 +76,38 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #111214;
-    --color-surface: #1b1c1f;
-    --color-surface-subtle: #232529;
-    --color-divider: #2c2f34;
+    /* 核心色彩层级（深色） */
+    --color-bg: #000000;
+    --color-surface: #161618;
+    --color-fill: rgba(118, 118, 128, 0.2);
+    --color-track: #1c1c1f;
+    --color-thumb: #323236;
+    --color-border: rgba(255, 255, 255, 0.1);
+    --color-separator: rgba(255, 255, 255, 0.07);
+    --color-text: #ffffff;
+    --color-text-muted: #8e8e93;
+    --color-placeholder: #949499;
+    --color-tab-inactive: #8e8e93;
+    --color-tint: #0a84ff;
+    --color-tint-strong: #0a84ff;
+    --color-card-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1);
 
-    --color-text: #f3f4f6;
-    --color-text-muted: #9ca3af;
-
-    --color-segment-active: #f3f4f6;
+    --color-segment-active: #ffffff;
+    --color-eta-primary: var(--color-tint);
+    --color-accent-teal: var(--color-tint);
+    --color-accent-soft: var(--color-fill);
+    --color-accent-ink: #000000;
 
     --color-badge-bus: #dc2626;
     --color-badge-minibus: #15803d;
     --color-badge-lrt: #d97706;
     --color-badge-mtr: #0052a5;
 
-    --color-eta-primary: #60a5fa;
-    --color-accent-teal: #2dd4bf;
     --color-live-dot: #ef4444;
-    --color-live-text: #fca5a5;
-
+    --color-live-text: #ff8a80;
     --color-warning: #f4c469;
     --color-warning-soft: #3a2c12;
     --color-danger: #fca5a5;
-    --color-accent-soft: #12312c;
-    --color-accent-ink: #111827;
 
     --mode-bus: #8bb8e8;
     --mode-bus-soft: #16283a;
@@ -106,6 +123,14 @@
 @theme inline {
   --color-bg: var(--color-bg);
   --color-surface: var(--color-surface);
+  --color-fill: var(--color-fill);
+  --color-track: var(--color-track);
+  --color-thumb: var(--color-thumb);
+  --color-border: var(--color-border);
+  --color-separator: var(--color-separator);
+  --color-text: var(--color-text);
+  --color-text-muted: var(--color-text-muted);
+  --color-tint: var(--color-tint);
   --color-surface-subtle: var(--color-surface-subtle);
   --color-divider: var(--color-divider);
   --color-ink: var(--color-text);
@@ -128,8 +153,8 @@
   --color-mode-lrt: var(--mode-lrt);
   --color-mode-lrt-soft: var(--mode-lrt-soft);
   --font-sans:
-    system-ui, -apple-system, 'PingFang HK', 'PingFang TC', 'Noto Sans HK', 'Microsoft JhengHei',
-    sans-serif;
+    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'PingFang SC',
+    'PingFang HK', sans-serif;
 }
 
 html {
@@ -148,20 +173,170 @@ body {
   color: var(--color-text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
-  /* 移动端避免整页橡皮筋滚动，配合底部安全区 */
+  /* 移动端避免整页橡皮筋滚动 */
   overscroll-behavior-y: contain;
 }
 
 button,
-a {
+a,
+input {
   touch-action: manipulation;
 }
 
 button:focus-visible,
-a:focus-visible {
-  outline: 2px solid var(--color-eta-primary);
+a:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--color-tint);
   outline-offset: 2px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Liquid Glass：仅用于底栏 Dock、顶栏圆形按钮与语言胶囊等导航控制层            */
+/* -------------------------------------------------------------------------- */
+
+.liquid-glass {
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  border: 0.5px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+@media (prefers-color-scheme: dark) {
+  .liquid-glass {
+    background: rgba(28, 28, 32, 0.72);
+    border: 0.5px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+      0 10px 32px rgba(0, 0, 0, 0.45),
+      inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: var(--color-border);
+    box-shadow: var(--color-card-shadow);
+  }
+}
+
+/* 顶栏导航背景：轻磨砂保持滚动内容可读，不使用卡片层玻璃效果 */
+.topbar-backdrop {
+  background: color-mix(in srgb, var(--color-bg) 82%, transparent);
+  -webkit-backdrop-filter: saturate(160%) blur(18px);
+  backdrop-filter: saturate(160%) blur(18px);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .topbar-backdrop {
+    background: var(--color-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 光学排版                                                                    */
+/* -------------------------------------------------------------------------- */
+
+.text-large-title {
+  font-size: 33px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.text-stop-title {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.text-route-dest {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.text-caption-optical {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.005em;
+}
+
+.text-countdown-number {
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.text-countdown-unit {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.005em;
+  color: var(--color-text-muted);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 纯平卡片 / 内缩分割线 / 分段滑块                                            */
+/* -------------------------------------------------------------------------- */
+
+.card-flat {
+  border-radius: 24px;
+  background-color: var(--color-surface);
+  box-shadow: var(--color-card-shadow);
+}
+
+.inset-divider {
+  position: relative;
+}
+
+.inset-divider::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 16px;
+  height: 0.5px;
+  background: var(--color-separator);
+  content: '';
+  pointer-events: none;
+}
+
+.inset-divider-route::after {
+  left: 80px;
+}
+
+.inset-divider:last-child::after {
+  display: none;
+}
+
+.segment-thumb {
+  background: #ffffff;
+  box-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.1),
+    0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+
+@media (prefers-color-scheme: dark) {
+  .segment-thumb {
+    background: var(--color-thumb);
+    box-shadow:
+      inset 0 0.5px 0 rgba(255, 255, 255, 0.16),
+      0 1px 5px rgba(0, 0, 0, 0.4);
+  }
 }
 
 /* 横向筛选胶囊隐藏滚动条 */
@@ -171,4 +346,15 @@ a:focus-visible {
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.001ms !important;
+  }
 }
