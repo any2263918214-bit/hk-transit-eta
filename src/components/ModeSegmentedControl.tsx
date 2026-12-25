@@ -16,8 +16,9 @@ export interface ModeSegmentedControlProps {
 }
 
 /**
- * 附近页顶部分段切换器：白色圆角容器内 3 等分
- * 「巴士 | 港鐵 | 輕鐵」，选中项为黑青实心底 + 粗白字。
+ * iOS 26 胶囊分段控制：
+ * - 圆角轨道 bg-[var(--color-track)]，内部 3 等分「巴士 | 港鐵 | 輕鐵」
+ * - 激活滑块 rounded-full，浅色纯白 + 极轻阴影 / 深色 #323236 + 顶部高光
  */
 export function ModeSegmentedControl({
   value,
@@ -25,12 +26,18 @@ export function ModeSegmentedControl({
   locale,
   className = '',
 }: ModeSegmentedControlProps) {
+  const activeIndex = Math.max(0, (UI_MODES as readonly string[]).indexOf(value));
   return (
     <div
       role="group"
       aria-label={translate(locale, 'filter.label')}
-      className={`grid h-[42px] grid-cols-3 gap-1 rounded-full border border-black/[0.04] bg-[var(--color-surface)] p-1 shadow-[0_1px_2px_rgba(17,24,39,0.04)] ${className}`}
+      className={`relative grid h-11 grid-cols-3 rounded-full bg-[var(--color-track)] p-1 ${className}`}
     >
+      <span
+        aria-hidden="true"
+        className="segment-thumb pointer-events-none absolute top-1 bottom-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full transition-transform duration-200 ease-out"
+        style={{ transform: `translateX(${activeIndex * 100}%)` }}
+      />
       {UI_MODES.map((option) => {
         const active = option === value;
         return (
@@ -39,10 +46,10 @@ export function ModeSegmentedControl({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(option)}
-            className={`h-full rounded-full px-1 text-[14px] transition-colors ${
+            className={`relative z-10 h-full rounded-full px-1 text-[14px] transition-transform duration-150 active:scale-[0.97] ${
               active
-                ? 'bg-[var(--color-segment-active)] font-bold text-[var(--color-surface)]'
-                : 'font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                ? 'font-bold text-[var(--color-text)]'
+                : 'font-semibold text-[var(--color-text-muted)]'
             }`}
           >
             {translate(locale, SEGMENT_LABEL_KEYS[option])}

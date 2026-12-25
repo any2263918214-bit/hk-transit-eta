@@ -47,7 +47,7 @@ export default function App() {
     <div className="min-h-dvh w-full overflow-x-hidden bg-bg text-ink">
       {!isOnline ? <OfflineBanner locale={locale} /> : null}
 
-      <main className="mx-auto w-full max-w-lg pb-[calc(6.25rem+env(safe-area-inset-bottom))]">
+      <main className="mx-auto w-full max-w-lg pb-[calc(104px+env(safe-area-inset-bottom))]">
         {renderTab(tab, geo)}
       </main>
 
