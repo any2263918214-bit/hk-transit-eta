@@ -4,7 +4,7 @@ import type { Locale } from '../types/transit';
 import { formatHkClockFromMs } from '../utils/timeFormat';
 
 const CARD_SURFACE =
-  'rounded-[24px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]';
+  'rounded-[24px] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]';
 
 /* -------------------------------------------------------------------------- */
 /* 1. Loading                                                                 */
