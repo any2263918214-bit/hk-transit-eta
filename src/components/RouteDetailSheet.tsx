@@ -33,6 +33,7 @@ import {
 } from '../utils/routeDetail';
 import { formatHkClock, formatHkClockFromMs, pickLocalized } from '../utils/timeFormat';
 import { BottomSheet } from './BottomSheet';
+import { EtaCountdown, type EtaCountdownState } from './EtaCountdown';
 import { FavoriteStarButton } from './FavoriteStarButton';
 import { ChevronDownIcon, RefreshIcon, RoutePathIcon, StarIcon } from './icons';
 import { RouteBadge } from './RouteBadge';
@@ -57,52 +58,38 @@ function EtaCell({
   const departed = item.isDeparted === true;
   const minutes = item.minutesLeft;
   const arriving = !departed && minutes !== null && minutes <= 0;
-  const blue = 'text-[var(--color-eta-primary)]';
   const destinationLabel = item.destination
     ? pickLocalized(item.destination, locale)
     : (item.direction ?? '');
 
+  let state: EtaCountdownState;
+  if (departed) {
+    state = { kind: 'none', label: translate(locale, 'eta.departedShort') };
+  } else if (arriving) {
+    state = { kind: 'arriving' };
+  } else if (minutes === null) {
+    state = { kind: 'none', label: '--' };
+  } else {
+    state = { kind: 'minutes', minutes, scheduled: item.isScheduled === true };
+  }
+
   return (
     <div className="flex min-w-0 flex-col items-center justify-center gap-1.5 px-1.5 py-3 text-center">
       <div className="flex max-w-full min-w-0 items-center justify-center gap-1 whitespace-nowrap">
-        {index === 0 ? (
+        {index === 0 && !item.isScheduled && !departed ? (
           <span
             aria-hidden="true"
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#10B981]"
           />
         ) : null}
-        <span className="tabular-nums text-[12px] leading-none font-bold text-[var(--color-text)]">
+        <span className="tabular-nums text-[13px] leading-none font-medium text-[var(--color-text-muted)]">
           {formatHkClock(item.etaTimestamp)}
         </span>
-        <span
-          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
-            item.isScheduled
-              ? 'bg-[#F3F4F6] text-[#6B7280] dark:bg-white/10 dark:text-[#D1D5DB]'
-              : 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#14351F] dark:text-[#4ADE80]'
-          }`}
-        >
-          {translate(locale, item.isScheduled ? 'eta.scheduledShort' : 'eta.liveBadge')}
-        </span>
       </div>
-      {departed ? (
-        <span className="text-[13px] leading-none font-semibold text-[var(--color-text-muted)]">
-          {translate(locale, 'eta.departedShort')}
-        </span>
-      ) : arriving ? (
-        <span className={`text-[15px] leading-none font-extrabold whitespace-nowrap ${blue}`}>
-          {translate(locale, 'eta.arriving')}
-        </span>
-      ) : minutes === null ? (
-        <span className={`text-[26px] leading-none font-extrabold tabular-nums ${blue}`}>--</span>
-      ) : (
-        <span className={`flex items-baseline justify-center whitespace-nowrap ${blue}`}>
-          <span className="text-[26px] leading-none font-extrabold tabular-nums">{minutes}</span>
-          <span className="ml-0.5 text-[11px] font-semibold">{translate(locale, 'eta.unit')}</span>
-        </span>
-      )}
+      <EtaCountdown state={state} locale={locale} align="center" />
       {showDestination && destinationLabel ? (
         <span
-          className="max-w-full truncate text-[9.5px] leading-none font-medium text-[var(--color-text-muted)]"
+          className="max-w-full truncate text-[12.5px] leading-none font-medium text-[var(--color-text-muted)]"
           title={destinationLabel}
         >
           {destinationLabel}
@@ -625,7 +612,6 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
 
   const summaryNode = (
     eta: EtaEntry | undefined,
-    highlighted: boolean,
     onRetry: () => void,
   ) => {
     if (eta === undefined || eta === 'loading') {
@@ -663,14 +649,9 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
     }
     const minutes = first.minutesLeft;
     const arriving = minutes !== null && minutes <= 0;
-    const tone = arriving
-      ? 'text-[var(--color-live-text)]'
-      : highlighted
-        ? 'text-[#0F766E] dark:text-[#2DD4BF]'
-        : 'text-[var(--color-text)]';
     return (
       <>
-        <span className={`tabular-nums text-[15px] font-bold ${tone}`}>
+        <span className="tabular-nums text-[16px] font-bold text-[var(--color-eta-blue)]">
           {arriving
             ? translate(locale, 'eta.arriving')
             : minutes === null
@@ -678,9 +659,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
               : translate(locale, 'route.minutesShort', { n: minutes })}
         </span>
         {first.isScheduled ? (
-          <span className="rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[11px] font-semibold text-[#B45309]">
-            {translate(locale, 'eta.scheduled')}
-          </span>
+          <span className="eta-scheduled-pill">{translate(locale, 'eta.scheduledBadge')}</span>
         ) : null}
       </>
     );
@@ -769,7 +748,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                       {pickLocalized(stopRef.name, locale)}
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
-                      {summaryNode(eta, highlighted, () => void loadStopEta(stopRef, activeRoute, true))}
+                      {summaryNode(eta, () => void loadStopEta(stopRef, activeRoute, true))}
                       <ChevronDownIcon
                         className={`h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-transform ${
                           expanded ? 'rotate-180' : ''
