@@ -10,6 +10,7 @@ import type {
 } from '../types/transit';
 import { formatHkClock, formatHkClockFromMs, isDelayedRemark, pickLocalized } from '../utils/timeFormat';
 import { RefreshIcon } from './icons';
+import { EtaCountdown, type EtaCountdownState } from './EtaCountdown';
 import { RouteBadge } from './RouteBadge';
 
 /** 详情头部路线信息：路线号与目的地在整个详情面板中只渲染 1 次 */
@@ -40,66 +41,23 @@ export interface EtaDisplayProps {
   className?: string;
 }
 
-function CountdownCell({
-  item,
-  index,
-  locale,
-}: {
-  item: EtaPrediction;
-  index: number;
-  locale: Locale;
-}) {
+function CountdownCell({ item, locale }: { item: EtaPrediction; locale: Locale }) {
   const departed = item.isDeparted === true;
   const minutes = item.minutesLeft;
   const arriving = !departed && minutes !== null && minutes <= 0;
-  const blue = 'text-[var(--color-eta-primary)]';
-  const shell = 'flex w-[72px] shrink-0 flex-col items-end justify-center text-right tabular-nums';
 
+  let state: EtaCountdownState;
   if (departed) {
-    return (
-      <div className={shell}>
-        <span className="text-[12px] font-semibold text-[var(--color-text-muted)]">
-          {translate(locale, 'eta.departedShort')}
-        </span>
-      </div>
-    );
+    state = { kind: 'none', label: translate(locale, 'eta.departedShort') };
+  } else if (arriving) {
+    state = { kind: 'arriving' };
+  } else if (minutes === null) {
+    state = { kind: 'none', label: '--' };
+  } else {
+    state = { kind: 'minutes', minutes, scheduled: item.isScheduled === true };
   }
 
-  if (arriving) {
-    return (
-      <div className={shell}>
-        <span className={`text-[21px] leading-none font-extrabold ${blue}`}>
-          {translate(locale, 'eta.arrivingTop')}
-        </span>
-        <span className={`mt-1 text-[11px] leading-none font-semibold ${blue}`}>
-          {translate(locale, 'eta.arrivingBottom')}
-        </span>
-      </div>
-    );
-  }
-
-  if (minutes === null) {
-    return (
-      <div className={shell}>
-        <span className={`text-[26px] leading-none font-extrabold ${blue}`}>--</span>
-        <span className={`mt-1 text-[11px] leading-none font-semibold ${blue}`}>
-          {translate(locale, 'eta.unit')}
-        </span>
-      </div>
-    );
-  }
-
-  // 第 1 班 32px，后续班次 28px：全部保持统一大号皇家蓝，不再弱化
-  const numberClass = index === 0 ? 'text-[32px]' : 'text-[28px]';
-
-  return (
-    <div className={shell}>
-      <span className={`${numberClass} leading-none font-extrabold ${blue}`}>{minutes}</span>
-      <span className={`mt-1 text-[11px] leading-none font-semibold ${blue}`}>
-        {translate(locale, 'eta.unit')}
-      </span>
-    </div>
-  );
+  return <EtaCountdown state={state} locale={locale} />;
 }
 
 function EtaRow({
@@ -116,56 +74,25 @@ function EtaRow({
   const showRemark = remarkText.length > 0 && !item.isScheduled && !delayed;
 
   return (
-    <li className="flex items-center justify-between gap-3 px-4 py-3">
+    <li className="flex items-center justify-between gap-3 px-4 py-3.5">
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {index === 0 ? (
-            <span
-              aria-hidden="true"
-              className="h-2 w-2 shrink-0 rounded-full bg-[#10B981]"
-            />
-          ) : null}
-          <span
-            className={`text-[15px] ${
-              index === 0
-                ? 'font-bold text-[var(--color-text)]'
-                : 'font-medium text-[var(--color-text)]'
-            }`}
-          >
-            {translate(locale, 'eta.tripOrdinal', { n: index + 1 })}
-          </span>
-          <span className="tabular-nums text-[15px] font-semibold text-[var(--color-text)]">
-            {formatHkClock(item.etaTimestamp)}
-          </span>
-        </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          {item.isScheduled ? (
-            <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[12px] font-semibold text-[#6B7280]">
-              {translate(locale, 'eta.scheduled')}
-            </span>
-          ) : (
-            <span className="rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[12px] font-semibold text-[#15803D]">
-              {translate(locale, 'eta.liveBadge')}
-            </span>
-          )}
+        <p className="text-eta-dest truncate">
+          {translate(locale, 'eta.tripOrdinal', { n: index + 1 })}
+        </p>
+        <div className="text-eta-sub mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="tabular-nums">{formatHkClock(item.etaTimestamp)}</span>
           {delayed ? (
-            <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[12px] font-semibold text-warning">
+            <span className="rounded-full bg-warning-soft px-1.5 py-0.5 text-[11px] leading-none font-bold text-warning">
               {translate(locale, 'eta.delayed')}
             </span>
           ) : null}
-          {item.platform ? (
-            <span className="text-[12px] text-[var(--color-text-muted)]">
-              {translate(locale, 'eta.platform', { p: item.platform })}
-            </span>
-          ) : null}
+          {item.platform ? <span>{translate(locale, 'eta.platform', { p: item.platform })}</span> : null}
           {showRemark ? (
-            <span className="min-w-0 truncate text-[12px] text-[var(--color-text-muted)]">
-              {remarkText}
-            </span>
+            <span className="min-w-0 truncate">{remarkText}</span>
           ) : null}
         </div>
       </div>
-      <CountdownCell item={item} index={index} locale={locale} />
+      <CountdownCell item={item} locale={locale} />
     </li>
   );
 }

@@ -51,8 +51,8 @@ function RowSkeleton({ pulse }: { pulse: boolean }) {
           <div className={`h-4 w-2/3 rounded bg-[var(--color-fill)] ${pulseClass}`} />
           <div className={`mt-2 h-3 w-1/3 rounded bg-[var(--color-fill)] ${pulseClass}`} />
         </div>
-        <div className="flex h-[48px] w-[60px] shrink-0 flex-col items-center justify-center">
-          <div className={`h-[22px] w-8 rounded bg-[var(--color-fill)] ${pulseClass}`} />
+        <div className="flex h-[48px] min-w-[68px] shrink-0 flex-col items-end justify-center">
+          <div className={`h-[22px] w-9 rounded bg-[var(--color-fill)] ${pulseClass}`} />
           <div className={`mt-1.5 h-2.5 w-5 rounded bg-[var(--color-fill)] ${pulseClass}`} />
         </div>
       </div>
@@ -163,7 +163,7 @@ function NearbyStopCardComponent({
           {translate(locale, 'nearby.noRouteData')}
         </p>
       ) : eta.rows.length === 0 ? (
-        <p className="px-4 py-4 text-[13px] text-[var(--color-text-muted)]">
+        <p className="px-4 py-3 text-[13px] text-[var(--color-text-muted)]">
           {translate(locale, 'nearby.noRoutes')}
         </p>
       ) : (

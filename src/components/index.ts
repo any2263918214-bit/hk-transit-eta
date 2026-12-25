@@ -1,6 +1,11 @@
 // 通用 UI 原子与状态组件。
 export { BottomSheet, type BottomSheetProps } from './BottomSheet';
 export { BottomTabBar, type BottomTabBarProps } from './BottomTabBar';
+export {
+  EtaCountdown,
+  type EtaCountdownProps,
+  type EtaCountdownState,
+} from './EtaCountdown';
 export { EtaDisplay, type EtaDisplayProps } from './EtaDisplay';
 export { FavoriteStarButton, type FavoriteStarButtonProps } from './FavoriteStarButton';
 export {
