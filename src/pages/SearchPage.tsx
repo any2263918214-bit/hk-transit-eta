@@ -105,7 +105,7 @@ export function SearchPage() {
       <TopBar title={translate(locale, 'nav.search')} locale={locale} />
       <section aria-label={translate(locale, 'nav.search')} className="space-y-3 px-4 pt-2">
       <form role="search" onSubmit={handleSubmit} className="relative">
-        <SearchIcon className="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-[var(--color-text-muted)]" />
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-4 h-[18px] w-[18px] -translate-y-1/2 text-[var(--color-text-muted)]" />
         <input
           type="text"
           inputMode="search"
@@ -115,16 +115,16 @@ export function SearchPage() {
           onChange={(event) => setInput(event.target.value)}
           placeholder={translate(locale, 'search.placeholder')}
           aria-label={translate(locale, 'search.placeholder')}
-          className="min-h-[52px] w-full rounded-[20px] border border-black/[0.04] bg-[var(--color-surface)] pr-12 pl-12 text-[16px] font-medium text-[var(--color-text)] shadow-[0_1px_3px_rgba(17,24,39,0.04)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-eta-primary)] focus:outline-none"
+          className="h-11 w-full rounded-full bg-[var(--color-fill)] pr-11 pl-11 text-[15px] font-medium text-[var(--color-text)] placeholder:text-[var(--color-placeholder)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)]"
         />
         {input ? (
           <button
             type="button"
             aria-label={translate(locale, 'search.clearInput')}
             onClick={clearInput}
-            className="absolute top-1/2 right-1 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+            className="absolute top-1/2 right-0.5 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-transform duration-150 active:scale-[0.97]"
           >
-            <CloseIcon className="h-5 w-5" />
+            <CloseIcon className="h-[18px] w-[18px]" />
           </button>
         ) : null}
       </form>
@@ -152,9 +152,9 @@ export function SearchPage() {
                     {result.routes.length}
                   </span>
                 </h2>
-                <ul className="mt-2 divide-y divide-[var(--color-divider)] overflow-hidden rounded-[24px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
+                <ul className="card-flat mt-2 overflow-hidden rounded-[24px] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]">
                   {result.routes.map((route) => (
-                    <li key={route.id}>
+                    <li key={route.id} className="inset-divider inset-divider-route">
                       <button
                         type="button"
                         onClick={() =>
@@ -164,7 +164,7 @@ export function SearchPage() {
                             routeNumber: route.routeNumber,
                           })
                         }
-                        className="flex min-h-[66px] w-full items-center gap-3 px-4 py-2.5 text-left"
+                        className="flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left transition-opacity duration-150 active:opacity-70"
                       >
                         <RouteBadge
                           operator={route.operator}
@@ -172,10 +172,10 @@ export function SearchPage() {
                           routeNumber={route.routeNumber}
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[16px] leading-snug font-bold text-[var(--color-text)]">
+                          <p className="text-route-dest break-words text-[var(--color-text)]">
                             {translate(locale, 'eta.towards')} {pickLocalized(route.dest, locale)}
                           </p>
-                          <p className="mt-1 truncate text-[12px] font-medium text-[var(--color-text-muted)]">
+                          <p className="text-caption-optical mt-1 truncate text-[var(--color-text-muted)]">
                             {pickLocalized(route.origin, locale)} → {pickLocalized(route.dest, locale)}
                           </p>
                         </div>
@@ -195,23 +195,23 @@ export function SearchPage() {
                     {result.stops.length}
                   </span>
                 </h2>
-                <ul className="mt-2 divide-y divide-[var(--color-divider)] overflow-hidden rounded-[24px] border border-black/[0.03] bg-[var(--color-surface)] shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
+                <ul className="card-flat mt-2 overflow-hidden rounded-[24px] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]">
                   {result.stops.map((stop) => (
-                    <li key={stop.id}>
+                    <li key={stop.id} className="inset-divider inset-divider-route">
                       <button
                         type="button"
                         onClick={() => setSelectedStop(stopRefFromSearchStop(stop))}
-                        className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2.5 text-left"
+                        className="flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left transition-opacity duration-150 active:opacity-70"
                       >
-                        <span className="flex h-9 w-[58px] shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-surface-subtle)]">
+                        <span className="flex h-[30px] w-[52px] shrink-0 items-center justify-center rounded-[8px] bg-[var(--color-fill)]">
                           <ModeBadge mode={stop.mode} locale={locale} />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[16px] leading-snug font-bold text-[var(--color-text)]">
+                          <p className="text-stop-title break-words text-[var(--color-text)]">
                             {pickLocalized(stop.name, locale)}
                           </p>
                           {showOperatorLabel(stop.operator, stop.mode) ? (
-                            <p className="mt-0.5 truncate text-[12px] font-medium text-[var(--color-text-muted)]">
+                            <p className="text-caption-optical mt-1 truncate text-[var(--color-text-muted)]">
                               {translate(locale, OPERATOR_LABEL_KEYS[stop.operator])}
                             </p>
                           ) : null}
@@ -228,7 +228,7 @@ export function SearchPage() {
               <button
                 type="button"
                 onClick={() => setLimit((value) => value + RESULT_LIMIT_STEP)}
-                className="min-h-12 w-full rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-[13px] font-semibold text-[var(--color-text)]"
+                className="min-h-12 w-full rounded-full bg-[var(--color-fill)] px-4 text-[13px] font-semibold text-[var(--color-text)] transition-transform duration-150 active:scale-[0.98]"
               >
                 {translate(locale, 'nearby.showMore')}
               </button>
@@ -236,15 +236,15 @@ export function SearchPage() {
           </div>
         )
       ) : queries.length > 0 ? (
-        <section aria-label={translate(locale, 'search.history')} className="space-y-2">
+        <section aria-label={translate(locale, 'search.history')} className="space-y-2.5">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-[13px] font-bold text-[var(--color-text)]">
+            <h2 className="text-[13px] font-bold tracking-[0.005em] text-[var(--color-text)]">
               {translate(locale, 'search.history')}
             </h2>
             <button
               type="button"
               onClick={clearHistory}
-              className="min-h-11 px-2 text-[12px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+              className="min-h-10 px-2 text-[13px] font-semibold text-[var(--color-tint-strong)] transition-transform duration-150 active:scale-[0.97]"
             >
               {translate(locale, 'search.clearHistory')}
             </button>
@@ -253,12 +253,12 @@ export function SearchPage() {
             {queries.map((query) => (
               <li
                 key={query}
-                className="flex items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] pr-1 pl-1"
+                className="flex items-center rounded-full bg-[var(--color-fill)] pr-0.5 pl-0.5"
               >
                 <button
                   type="button"
                   onClick={() => applyQuery(query)}
-                  className="min-h-11 max-w-[60vw] truncate rounded-full px-2.5 text-sm font-medium text-[var(--color-text)]"
+                  className="min-h-10 max-w-[60vw] truncate rounded-full px-3 text-[13px] font-medium text-[var(--color-text)] transition-opacity duration-150 active:opacity-70"
                 >
                   {query}
                 </button>
@@ -266,9 +266,9 @@ export function SearchPage() {
                   type="button"
                   aria-label={`${translate(locale, 'search.removeHistory')}: ${query}`}
                   onClick={() => removeQuery(query)}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-transform duration-150 active:scale-[0.97]"
                 >
-                  <CloseIcon className="h-4 w-4" />
+                  <CloseIcon className="h-3.5 w-3.5" />
                 </button>
               </li>
             ))}
