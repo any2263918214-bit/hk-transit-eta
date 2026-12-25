@@ -8,6 +8,7 @@ import type { EtaFetchResult, EtaPrediction } from '../types/transit';
 import { formatHkClock, formatHkClockFromMs, isDelayedRemark, pickLocalized } from '../utils/timeFormat';
 import { BottomSheet } from './BottomSheet';
 import { BottomTabBar } from './BottomTabBar';
+import { EtaCountdown } from './EtaCountdown';
 import { EtaDisplay } from './EtaDisplay';
 import { ModeBadge } from './ModeBadge';
 import { ModeFilterPills } from './ModeFilterPills';
@@ -139,12 +140,16 @@ describe('EtaDisplay', () => {
     expect(html).toContain('22:05');
     expect(html).toContain('22:20');
     expect(html).toContain('22:35');
-    expect(html).toContain('bg-[#DCFCE7]');
-    expect(html).toContain('計劃');
+    expect(html).toContain('eta-scheduled-pill');
+    expect(html).toContain('預定班次');
     expect(html).toContain('rounded-[24px]');
-    expect(html).toContain('text-[32px]');
-    expect(html).toContain('text-[28px]');
-    expect((html.match(/text-\[var\(--color-eta-primary\)\]/g) ?? []).length).toBeGreaterThanOrEqual(6);
+    expect(html).toContain('text-countdown-number');
+    expect((html.match(/text-countdown-number/g) ?? []).length).toBe(3);
+    expect(html).toContain('text-eta-dest');
+    expect((html.match(/text-eta-dest/g) ?? []).length).toBe(3);
+    expect(html).toContain('text-eta-sublabel');
+    expect(html).not.toContain('text-[32px]');
+    expect(html).not.toContain('text-[28px]');
     expect(html).toContain('最後更新 22:00 · 每 30 秒自動更新');
     expect(html).not.toContain('尖沙咀碼頭');
   });
@@ -480,11 +485,12 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
     expect(html).toContain('22:20');
     expect(html).toContain('22:35');
     expect((html.match(/bg-\[#10B981\]/g) ?? []).length).toBe(1);
-    expect(html).toContain('實時');
-    expect(html).toContain('計劃');
-    expect(html).toContain('bg-[#DCFCE7]');
-    expect(html).toContain('text-[26px]');
-    expect((html.match(/text-\[var\(--color-eta-primary\)\]/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    expect(html).toContain('text-countdown-number');
+    expect((html.match(/text-countdown-number/g) ?? []).length).toBe(3);
+    expect(html).toContain('eta-scheduled-pill');
+    expect(html).toContain('預定班次');
+    expect(html).toContain('text-eta-sublabel');
+    expect(html).not.toContain('text-[26px]');
     expect(html).toContain('更新 22:00 · 45秒自動更新');
     expect(html).toContain('收藏此站');
     expect(html).toContain('aria-pressed="false"');
@@ -505,7 +511,7 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
     );
     expect(two).toContain('grid-cols-2');
     expect(two).not.toContain('grid-cols-3');
-    expect((two.match(/text-\[26px\]/g) ?? []).length).toBe(2);
+    expect((two.match(/text-countdown-number/g) ?? []).length).toBe(2);
 
     const one = renderToStaticMarkup(
       <StopEtaCard
@@ -517,7 +523,7 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
       />,
     );
     expect(one).toContain('grid-cols-1');
-    expect((one.match(/text-\[26px\]/g) ?? []).length).toBe(1);
+    expect((one.match(/text-countdown-number/g) ?? []).length).toBe(1);
   });
 
   it('已收藏态胶囊显示「已收藏」并保留 aria-pressed / aria-label', () => {
@@ -541,7 +547,8 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
         onRetry={noop}
       />,
     );
-    expect(arriving).toContain('即將到站');
+    expect(arriving).toContain('即將');
+    expect(arriving).toContain('到站');
     expect(arriving).toContain('grid-cols-1');
     expect(arriving).toContain('收藏此站');
 
@@ -664,10 +671,9 @@ describe('RouteBadge / TransitArrivalRow', () => {
     );
     expect(arriving).toContain('即將');
     expect(arriving).toContain('到站');
-    expect(arriving).toContain('h-[48px]');
-    expect(arriving).toContain('w-[60px]');
-    expect(arriving).toContain('text-[var(--color-tint)]');
-    expect(arriving).toContain('text-[var(--color-tint-strong)]');
+    expect(arriving).toContain('min-w-[68px]');
+    expect(arriving).toContain('text-eta-arriving');
+    expect(arriving).toContain('text-eta-sublabel');
 
     const loading = renderToStaticMarkup(
       <TransitArrivalRow
@@ -680,7 +686,7 @@ describe('RouteBadge / TransitArrivalRow', () => {
       />,
     );
     expect(loading).toContain('animate-pulse');
-    expect(loading).toContain('w-[60px]');
+    expect(loading).toContain('min-w-[68px]');
     expect(loading).toContain('bg-[var(--color-fill)]');
 
     const empty = renderToStaticMarkup(
@@ -726,5 +732,65 @@ describe('RouteBadge / TransitArrivalRow', () => {
     );
     expect(delayed).toContain('延誤');
     expect(delayed).toContain('>6<');
+  });
+
+  it('预定班次行：数字上方紧凑胶囊，数字与单位同实时分钟数', () => {
+    const dest = { zhHant: '中環', zhHans: '中环', en: 'Central' };
+    const html = renderToStaticMarkup(
+      <TransitArrivalRow
+        operator="KMB"
+        mode="bus"
+        routeNumber="1"
+        dest={dest}
+        entry={result({
+          items: [prediction({ minutesLeft: 12, isScheduled: true })],
+        })}
+        locale="zh-HK"
+      />,
+    );
+    expect(html).toContain('eta-scheduled-pill');
+    expect(html).toContain('預定班次');
+    expect(html).toContain('text-countdown-number');
+    expect(html).toContain('>12<');
+    expect(html).toContain('text-eta-sublabel');
+    expect(html).toContain('>分鐘<');
+  });
+});
+
+describe('EtaCountdown 全站四态统一规格', () => {
+  it('即将 / 实时分钟 / 预定班次 / 无班次共用 68px 槽位与统一字号 token', () => {
+    const arriving = renderToStaticMarkup(
+      <EtaCountdown state={{ kind: 'arriving' }} locale="zh-HK" />,
+    );
+    expect(arriving).toContain('min-w-[68px]');
+    expect(arriving).toContain('text-eta-arriving');
+    expect(arriving).toContain('>即將<');
+    expect(arriving).toContain('>到站<');
+    expect(arriving).toContain('text-eta-sublabel');
+
+    const live = renderToStaticMarkup(
+      <EtaCountdown state={{ kind: 'minutes', minutes: 5 }} locale="zh-HK" />,
+    );
+    expect(live).toContain('min-w-[68px]');
+    expect(live).toContain('text-countdown-number');
+    expect(live).toContain('>5<');
+    expect(live).toContain('>分鐘<');
+    expect(live).not.toContain('eta-scheduled-pill');
+
+    const scheduled = renderToStaticMarkup(
+      <EtaCountdown state={{ kind: 'minutes', minutes: 20, scheduled: true }} locale="zh-CN" />,
+    );
+    expect(scheduled).toContain('eta-scheduled-pill');
+    expect(scheduled).toContain('>预定班次<');
+    expect(scheduled).toContain('text-countdown-number');
+    expect(scheduled).toContain('>20<');
+    expect(scheduled).toContain('>分钟<');
+
+    const none = renderToStaticMarkup(
+      <EtaCountdown state={{ kind: 'none', label: '無班次' }} locale="zh-HK" />,
+    );
+    expect(none).toContain('min-w-[68px]');
+    expect(none).toContain('text-eta-none');
+    expect(none).toContain('>無班次<');
   });
 });

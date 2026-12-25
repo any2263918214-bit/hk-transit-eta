@@ -31,6 +31,8 @@ describe('iOS 26 设计 Token 与双主题规范', () => {
       '--color-text: #ffffff',
       '--color-text-muted: #8e8e93',
       '--color-tint: #0a84ff',
+      '--color-eta-blue: #1d63b8',
+      '--color-eta-blue: #5ea0f5',
     ]) {
       expect(CSS.toLowerCase()).toContain(token);
     }
@@ -51,6 +53,13 @@ describe('iOS 26 设计 Token 与双主题规范', () => {
     expect(CSS).toMatch(/\.text-large-title\s*\{[^}]*letter-spacing: -0\.025em/);
     expect(CSS).toMatch(/\.text-stop-title\s*\{[^}]*font-size: 19px/);
     expect(CSS).toMatch(/\.text-countdown-number\s*\{[^}]*font-variant-numeric: tabular-nums/);
+    expect(CSS).toMatch(/\.text-countdown-number\s*\{[^}]*font-size: 25px/);
+    expect(CSS).toMatch(/\.text-eta-dest\s*\{[^}]*font-size: 18px/);
+    expect(CSS).toMatch(/\.text-eta-dest\s*\{[^}]*letter-spacing: -0\.015em/);
+    expect(CSS).toMatch(/\.text-eta-towards\s*\{[^}]*font-size: 12\.5px/);
+    expect(CSS).toMatch(/\.text-eta-sub\s*\{[^}]*font-size: 13px/);
+    expect(CSS).toMatch(/\.text-eta-none\s*\{[^}]*font-size: 13px/);
+    expect(CSS).toMatch(/\.eta-scheduled-pill\s*\{[^}]*font-size: 10px/);
     expect(CSS).toContain('inset-divider-route::after');
     expect(CSS).toContain('left: 80px');
     expect(CSS).toContain('height: 0.5px');
@@ -68,6 +77,13 @@ describe('iOS 26 设计 Token 与双主题规范', () => {
     expect(contrastRatio('#0A84FF', '#161618')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#0A84FF', '#1C1C1F')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#6C6C70', '#F5F5F7')).toBeGreaterThanOrEqual(4.5);
+    // 班次倒计时皇家蓝与预定班次小胶囊（浅色 / 深色均 ≥ 4.5:1）
+    expect(contrastRatio('#1D63B8', '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#1D63B8', '#F5F5F7')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#5EA0F5', '#161618')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#5EA0F5', '#000000')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#9A5B13', '#FCEFD9')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#F5C76A', '#362912')).toBeGreaterThanOrEqual(4.5);
   });
 });
 

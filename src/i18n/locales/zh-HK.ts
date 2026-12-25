@@ -131,6 +131,7 @@ export const zhHK = {
   'eta.arrivingTop': '即將',
   'eta.arrivingBottom': '到站',
   'eta.scheduledShort': '計劃',
+  'eta.scheduledBadge': '預定班次',
   'eta.delayedShort': '延誤',
   'eta.noServiceShort': '無班次',
   'eta.endedShort': '已收車',

@@ -131,6 +131,7 @@ export const zhCN = {
   'eta.arrivingTop': '即将',
   'eta.arrivingBottom': '到站',
   'eta.scheduledShort': '计划',
+  'eta.scheduledBadge': '预定班次',
   'eta.delayedShort': '延误',
   'eta.noServiceShort': '无班次',
   'eta.endedShort': '已收车',

@@ -131,6 +131,7 @@ export const en = {
   'eta.arrivingTop': 'Due',
   'eta.arrivingBottom': 'now',
   'eta.scheduledShort': 'Sched',
+  'eta.scheduledBadge': 'Scheduled',
   'eta.delayedShort': 'Delay',
   'eta.noServiceShort': 'No service',
   'eta.endedShort': 'Ended',
