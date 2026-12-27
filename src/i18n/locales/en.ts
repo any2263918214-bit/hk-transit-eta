@@ -140,6 +140,8 @@ export const en = {
   'eta.departedShort': 'Left',
   'eta.errorShort': 'N/A',
   'eta.tripOrdinal': 'Bus {n}',
+  'eta.tripLive': 'Next {n} · Live',
+  'eta.tripScheduled': 'Next {n} · Sched',
   'eta.liveBadge': 'Live',
   'eta.footer': 'Updated {time} · auto-refresh every {n}s',
   'eta.footerNoPoll': 'Updated {time}',

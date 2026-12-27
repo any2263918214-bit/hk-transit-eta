@@ -69,14 +69,16 @@ function EtaCell({
       : minutes === null
         ? { kind: 'none', label: '--' }
         : { kind: 'minutes', minutes, scheduled: item.isScheduled === true };
-  const showScheduledPill = state.kind === 'minutes' && state.scheduled === true;
+  const statusLabel = departed
+    ? null
+    : translate(locale, item.isScheduled ? 'eta.scheduledShort' : 'eta.liveBadge');
 
   return (
     <div
       data-eta-cell="true"
-      className="flex min-w-0 flex-col items-center justify-start px-1.5 py-3 text-center"
+      className="flex min-w-0 flex-col items-center justify-start px-1 py-3 text-center"
     >
-      {/* 第 1 行：时刻（固定 20px 槽位） */}
+      {/* 第 1 行：时刻 · 实时/预定（固定 20px 槽位，纯文字合并单行） */}
       <div
         data-eta-time="true"
         className="flex h-5 max-w-full min-w-0 items-center justify-center gap-1 leading-5 whitespace-nowrap"
@@ -87,24 +89,12 @@ function EtaCell({
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#10B981]"
           />
         ) : null}
-        <span className="tabular-nums text-[13px] leading-5 font-medium text-[var(--color-text-muted)]">
+        <span className="tabular-nums text-[11px] leading-5 font-medium whitespace-nowrap text-[var(--color-text-muted)]">
           {formatHkClock(item.etaTimestamp)}
+          {statusLabel ? ` · ${statusLabel}` : ''}
         </span>
       </div>
-      {/* 第 2 行：标签槽位（固定 18px 高，胶囊与空占位互不挤压三列基线） */}
-      <div
-        data-eta-label-slot="true"
-        className="mt-1 mb-1 flex h-[18px] w-full items-center justify-center"
-      >
-        {showScheduledPill ? (
-          <span className="eta-scheduled-pill whitespace-nowrap">
-            {translate(locale, 'eta.scheduledBadge')}
-          </span>
-        ) : (
-          <span aria-hidden="true" className="block h-[14px] w-px" />
-        )}
-      </div>
-      {/* 第 3 行：大号倒计时数字 / 状态（固定 30px 槽位） */}
+      {/* 第 2 行：大号倒计时数字 / 状态（固定 30px 槽位） */}
       <div
         data-eta-number="true"
         className="flex h-[30px] w-full items-center justify-center"
@@ -123,7 +113,7 @@ function EtaCell({
           </span>
         ) : null}
       </div>
-      {/* 第 4 行：单位（固定 16px 槽位） */}
+      {/* 第 3 行：单位（固定 16px 槽位） */}
       <div
         data-eta-unit="true"
         className="flex h-4 w-full items-center justify-center"
@@ -162,7 +152,7 @@ export interface StopEtaCardProps {
 
 /**
  * 沿途站展开面板：全宽纯白圆角卡片
- * - 上半区：横向 1/2/3 列等分网格（时刻 + 实时/计划小标，大号皇家蓝倒计时）
+ * - 上半区：横向 1/2/3 列等分网格（时刻 · 实时/预定 小字 + 大号皇家蓝倒计时）
  * - 下半区：统一底栏（更新时间 + ☆ 收藏此站 / ★ 已收藏 胶囊）
  */
 export function StopEtaCard({
