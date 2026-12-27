@@ -68,7 +68,7 @@ function EtaCell({
       ? { kind: 'arriving' }
       : minutes === null
         ? { kind: 'none', label: '--' }
-        : { kind: 'minutes', minutes, scheduled: item.isScheduled === true };
+        : { kind: 'minutes', minutes };
   const statusLabel = departed
     ? null
     : translate(locale, item.isScheduled ? 'eta.scheduledShort' : 'eta.liveBadge');
@@ -137,6 +137,81 @@ function EtaCell({
         </span>
       ) : null}
     </div>
+  );
+}
+
+export interface RouteStopSummaryProps {
+  eta: EtaEntry | undefined;
+  locale: Locale;
+  onRetry: () => void;
+}
+
+/**
+ * 路线沿途各站折叠行右侧摘要：仅蓝字 ETA（+ 读屏提示），不再渲染「预定班次」彩色胶囊。
+ * 箭头由父级在右侧统一渲染，确保不同行严格对齐。
+ */
+export function RouteStopSummary({ eta, locale, onRetry }: RouteStopSummaryProps) {
+  if (eta === undefined || eta === 'loading') {
+    return (
+      <span
+        aria-hidden="true"
+        className="flex min-w-[46px] shrink-0 items-center justify-end"
+      >
+        <span className="h-3.5 w-8 animate-pulse rounded bg-[var(--color-divider)]" />
+      </span>
+    );
+  }
+  if (eta.status === 'ended') {
+    return (
+      <span className="min-w-[46px] text-right text-[12px] font-medium text-[var(--color-text-muted)]">
+        {translate(locale, 'eta.endedShort')}
+      </span>
+    );
+  }
+  const first = eta.items[0];
+  if (!first || eta.status === 'empty') {
+    return (
+      <span className="min-w-[46px] text-right text-[12px] font-medium text-[var(--color-text-muted)]">
+        —
+      </span>
+    );
+  }
+  if (eta.status !== 'ok' && eta.status !== 'stale') {
+    return (
+      <button
+        type="button"
+        onClick={onRetry}
+        className="tap-44 min-w-[46px] rounded-md text-right text-[12px] font-semibold text-[var(--color-text-muted)] underline decoration-dotted"
+      >
+        {translate(locale, 'common.retry')}
+      </button>
+    );
+  }
+  if (first.isDeparted) {
+    return (
+      <span className="min-w-[46px] text-right text-[12px] font-medium text-[var(--color-text-muted)]">
+        —
+      </span>
+    );
+  }
+  const minutes = first.minutesLeft;
+  const arriving = minutes !== null && minutes <= 0;
+  return (
+    <>
+      <span
+        data-stop-minutes="true"
+        className="min-w-[46px] text-right tabular-nums text-[16px] leading-none font-bold whitespace-nowrap text-[var(--color-eta-blue)]"
+      >
+        {arriving
+          ? translate(locale, 'eta.arriving')
+          : minutes === null
+            ? '—'
+            : translate(locale, 'route.minutesShort', { n: minutes })}
+      </span>
+      {first.isScheduled ? (
+        <span className="sr-only">{translate(locale, 'eta.scheduledBadge')}</span>
+      ) : null}
+    </>
   );
 }
 
@@ -667,75 +742,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
   const summaryNode = (
     eta: EtaEntry | undefined,
     onRetry: () => void,
-  ) => {
-    if (eta === undefined || eta === 'loading') {
-      return (
-        <span
-          aria-hidden="true"
-          className="flex min-w-[46px] shrink-0 items-center justify-end"
-        >
-          <span className="h-3.5 w-8 animate-pulse rounded bg-[var(--color-divider)]" />
-        </span>
-      );
-    }
-    if (eta.status === 'ended') {
-      return (
-        <span className="min-w-[46px] text-right text-[12px] font-medium text-[var(--color-text-muted)]">
-          {translate(locale, 'eta.endedShort')}
-        </span>
-      );
-    }
-    const first = eta.items[0];
-    if (!first || eta.status === 'empty') {
-      return (
-        <span className="min-w-[46px] text-right text-[12px] font-medium text-[var(--color-text-muted)]">
-          —
-        </span>
-      );
-    }
-    if (eta.status !== 'ok' && eta.status !== 'stale') {
-      return (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="tap-44 min-w-[46px] rounded-md text-right text-[12px] font-semibold text-[var(--color-text-muted)] underline decoration-dotted"
-        >
-          {translate(locale, 'common.retry')}
-        </button>
-      );
-    }
-    if (first.isDeparted) {
-      return (
-        <span className="min-w-[46px] text-right text-[12px] font-medium text-[var(--color-text-muted)]">
-          —
-        </span>
-      );
-    }
-    const minutes = first.minutesLeft;
-    const arriving = minutes !== null && minutes <= 0;
-    return (
-      <>
-        {first.isScheduled ? (
-          <span
-            data-stop-scheduled={first.isScheduled ? 'true' : undefined}
-            className="eta-scheduled-pill shrink-0 whitespace-nowrap"
-          >
-            {translate(locale, 'eta.scheduledBadge')}
-          </span>
-        ) : null}
-        <span
-          data-stop-minutes="true"
-          className="min-w-[46px] text-right tabular-nums text-[16px] leading-none font-bold whitespace-nowrap text-[var(--color-eta-blue)]"
-        >
-          {arriving
-            ? translate(locale, 'eta.arriving')
-            : minutes === null
-              ? '—'
-              : translate(locale, 'route.minutesShort', { n: minutes })}
-        </span>
-      </>
-    );
-  };
+  ) => <RouteStopSummary eta={eta} locale={locale} onRetry={onRetry} />;
 
   return (
     <BottomSheet

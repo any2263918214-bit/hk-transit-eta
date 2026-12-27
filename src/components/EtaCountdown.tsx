@@ -20,7 +20,7 @@ export interface EtaCountdownProps {
  * 班次倒计时列（固定 72px 等宽居中，所有状态共享同一中心轴与左右边界）：
  * - 即将：23px Extrabold 皇家蓝「即将」+ 12px Bold 主色「到站」
  * - 实时分钟：25px Extrabold 皇家蓝 tabular-nums + 12px Bold 主色「分钟」
- * - 预定班次：数字上方 10px Bold 紧凑胶囊，数字与单位同实时
+ * - 预定班次：与实时共用同一数字/单位布局，仅保留 sr-only 读屏提示，不渲染彩色胶囊
  * - 无班次 / 已收車 / 已離開：13px Medium 静音灰，垂直居中
  */
 export function EtaCountdown({
@@ -72,13 +72,13 @@ export function EtaCountdown({
     <div
       className={`${columnClass} tabular-nums`}
     >
-      {state.scheduled ? (
-        <span className="eta-scheduled-pill mb-1 whitespace-nowrap">{translate(locale, 'eta.scheduledBadge')}</span>
-      ) : null}
       <span className="text-countdown-number">{state.minutes}</span>
       <span className="text-eta-sublabel mt-1 whitespace-nowrap">
         {translate(locale, 'eta.unit')}
       </span>
+      {state.scheduled ? (
+        <span className="sr-only">{translate(locale, 'eta.scheduledBadge')}</span>
+      ) : null}
     </div>
   );
 }

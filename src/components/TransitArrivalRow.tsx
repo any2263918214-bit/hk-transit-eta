@@ -85,7 +85,7 @@ function resolveCountdown(
 /**
  * 核心共用到达行（附近卡片 / 收藏卡片 / 站点详情 / 抽屉复用）：
  * 左列 8px 圆角扁平路线徽章 | 中列「往 + 路线目的地」与站名/备注 | 右列统一 68px 倒计时列。
- * 所有状态复用 EtaCountdown：皇家蓝大号数字 + 主色单位，预定班次上方小胶囊，无班次静音灰。
+ * 所有状态复用 EtaCountdown：皇家蓝大号数字 + 主色单位，无班次静音灰；预定班次只用 sr-only 提示，不渲染外层胶囊。
  */
 export function TransitArrivalRow({
   operator,

@@ -25,10 +25,8 @@
   --color-tint: #007aff;
   /* 小字号强调文字使用同色系加深值，保证浅色底 WCAG AA ≥ 4.5:1 */
   --color-tint-strong: #0062cc;
-  /* 班次倒计时专用皇家蓝与预定班次胶囊（双主题均 ≥ WCAG AA 4.5:1） */
+  /* 班次倒计时专用皇家蓝（双主题均 ≥ WCAG AA 4.5:1） */
   --color-eta-blue: #1d63b8;
-  --color-scheduled-bg: #fcefd9;
-  --color-scheduled-text: #9a5b13;
   --color-card-shadow:
     0 2px 12px rgba(0, 0, 0, 0.03), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
 
@@ -101,8 +99,6 @@
     --color-tint: #0a84ff;
     --color-tint-strong: #0a84ff;
     --color-eta-blue: #5ea0f5;
-    --color-scheduled-bg: #362912;
-    --color-scheduled-text: #f5c76a;
     --color-card-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1);
 
     --color-segment-active: #ffffff;
@@ -433,21 +429,6 @@ select:focus-visible,
   line-height: 1.25;
   letter-spacing: 0.005em;
   color: var(--color-text-muted);
-}
-
-.eta-scheduled-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 9999px;
-  padding: 2px 6px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.005em;
-  white-space: nowrap;
-  background: var(--color-scheduled-bg);
-  color: var(--color-scheduled-text);
 }
 
 .text-countdown-unit {

@@ -14,7 +14,7 @@ import { ModeBadge } from './ModeBadge';
 import { ModeFilterPills } from './ModeFilterPills';
 import { ModeSegmentedControl } from './ModeSegmentedControl';
 import { RouteBadge } from './RouteBadge';
-import { StopEtaCard } from './RouteDetailSheet';
+import { RouteStopSummary, StopEtaCard } from './RouteDetailSheet';
 import { etaCardColumnsClass } from '../utils/routeDetail';
 import { TransitArrivalRow, type ArrivalEtaEntry } from './TransitArrivalRow';
 import { EmptyState, ErrorState, LoadingSkeleton, LocationDeniedView, OfflineBanner, StaleBanner, SuccessState } from './StatusViews';
@@ -87,7 +87,7 @@ describe('香港时间格式化（无设备时区偏差）', () => {
 
 describe('EtaDisplay', () => {
   const header = { operator: 'KMB' as const, mode: 'bus' as const, routeNumber: '43A', dest: { zhHant: '石籬(大隴街)', zhHans: '石篱(大陇街)', en: 'Shek Lei' } };
-  it('ok 状态：头部去重 + 三班统一大号蓝字 + 时刻/实时计划徽章 + 更新脚注', () => {
+  it('ok 状态：头部去重 + 三班统一大号蓝字 + 时刻与更新脚注，预定班次外层不渲染胶囊', () => {
     const html = renderToStaticMarkup(
       <EtaDisplay
         result={result({ fetchedAt: NOW, items: [prediction(), prediction({ seq: 2, minutesLeft: 20, etaTimestamp: '2026-12-23T22:20:00+08:00', isScheduled: true }), prediction({ seq: 3, minutesLeft: 35, etaTimestamp: '2026-12-23T22:35:00+08:00' })] })}
@@ -106,8 +106,8 @@ describe('EtaDisplay', () => {
     expect(html).toContain('22:05');
     expect(html).toContain('22:20');
     expect(html).toContain('22:35');
-    expect(html).toContain('eta-scheduled-pill');
-    expect(html).toContain('預定班次');
+    expect(html).not.toContain('eta-scheduled-pill');
+    expect(html).toContain('sr-only">預定班次</span>');
     expect(html).toContain('rounded-[24px]');
     expect(html).toContain('text-countdown-number');
     expect((html.match(/text-countdown-number/g) ?? []).length).toBe(3);
@@ -417,6 +417,19 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
       expect(failed).toContain('rounded-[20px]');
     }
   });
+it('预定班次折叠行：仅蓝字分钟 + sr-only 提示，不渲染彩色胶囊', () => {
+    const html = renderToStaticMarkup(<RouteStopSummary eta={result({ items: [prediction({ minutesLeft: 18, isScheduled: true })] })} locale="zh-HK" onRetry={noop} />);
+    expect(html).toContain('data-stop-minutes="true"');
+    expect(html).toContain('18 分');
+    expect(html).toContain('text-[var(--color-eta-blue)]');
+    expect(html).not.toContain('eta-scheduled-pill');
+    expect(html).not.toContain('data-stop-scheduled');
+    expect(html).toContain('sr-only">預定班次</span>');
+    const live = renderToStaticMarkup(<RouteStopSummary eta={result({ items: [prediction({ minutesLeft: 21 })] })} locale="zh-HK" onRetry={noop} />);
+    expect(live).toContain('21 分');
+    expect(live).not.toContain('eta-scheduled-pill');
+    expect(live).not.toContain('預定班次');
+  });
 });
 
 describe('FavoriteDrawerEtaCard（收藏操作抽屉 3 列 ETA 卡：纯文字合并状态行）', () => {
@@ -520,15 +533,17 @@ describe('RouteBadge / TransitArrivalRow', () => {
     expect(delayed).toContain('延誤');
     expect(delayed).toContain('>6<');
   });
-  it('预定班次行：数字上方紧凑胶囊，数字与单位同实时分钟数', () => {
+  it('预定班次行：不渲染外层彩色胶囊，仅 sr-only 提示，数字与单位同实时分钟数', () => {
     const dest = { zhHant: '中環', zhHans: '中环', en: 'Central' };
     const html = renderToStaticMarkup(<TransitArrivalRow operator="KMB" mode="bus" routeNumber="1" dest={dest} entry={result({ items: [prediction({ minutesLeft: 12, isScheduled: true })] })} locale="zh-HK" />);
-    expect(html).toContain('eta-scheduled-pill');
-    expect(html).toContain('預定班次');
+    expect(html).not.toContain('eta-scheduled-pill');
+    expect(html).toContain('sr-only">預定班次</span>');
     expect(html).toContain('text-countdown-number');
     expect(html).toContain('>12<');
     expect(html).toContain('text-eta-sublabel');
     expect(html).toContain('>分鐘<');
+    expect(html).toContain('w-[72px]');
+    expect(html).toContain('items-center justify-center text-center');
   });
 });
 
@@ -568,10 +583,26 @@ describe('FavoritesPage 收藏路线行：上车站名与往终点站对调', ()
     expect(html).toContain('items-center justify-center text-center');
     expect(html).toContain('text-countdown-number');
   });
+  it('收藏外层列表行预定班次不渲染彩色胶囊，仅保留 sr-only 提示', () => {
+    const html = renderToStaticMarkup(
+      <FavoriteRouteStopRow
+        item={{ ...baseFavorite, stopName: { zhHant: '葵涌屏麗徑', zhHans: '葵涌屏丽径', en: 'Kwai Chung Ping Lai Path' } }}
+        entry={result({ items: [prediction({ minutesLeft: 12, isScheduled: true })] })}
+        locale="zh-HK"
+        onSelect={() => undefined}
+      />,
+    );
+    expect(html).not.toContain('eta-scheduled-pill');
+    expect(html).toContain('sr-only">預定班次</span>');
+    expect(html).toContain('>12<');
+    expect(html).toContain('>分鐘<');
+    expect(html).toContain('w-[72px]');
+    expect(html).toContain('items-center justify-center text-center');
+  });
   it('上车站名为空时不渲染空白主行，仍正常显示往终点站', () => {
     const html = renderToStaticMarkup(
       <FavoriteRouteStopRow
-        item={{ ...baseFavorite, stopName: { zhHant: '', zhHans: '', en: '' } }}
+        item={{ ...baseStory, stopName: { zhHant: '', zhHans: '', en: '' } }}
         entry={result({ items: [prediction({ minutesLeft: 5 })] })}
         locale="zh-HK"
         onSelect={() => undefined}
@@ -587,7 +618,7 @@ describe('FavoritesPage 收藏路线行：上车站名与往终点站对调', ()
 });
 
 describe('EtaCountdown 全站四态统一规格', () => {
-  it('即将 / 实时分钟 / 预定班次 / 无班次共用 72px 居中槽位与统一字号 token', () => {
+  it('即将 / 实时分钟 / 预定班次 / 无班次共用 72px 居中槽位与统一字号 token（预定班次无视觉胶囊）', () => {
     const arriving = renderToStaticMarkup(<EtaCountdown state={{ kind: 'arriving' }} locale="zh-HK" />);
     expect(arriving).toContain('w-[72px]');
     expect(arriving).toContain('items-center justify-center text-center');
@@ -603,11 +634,12 @@ describe('EtaCountdown 全站四态统一规格', () => {
     expect(live).toContain('>分鐘<');
     expect(live).not.toContain('eta-scheduled-pill');
     const scheduled = renderToStaticMarkup(<EtaCountdown state={{ kind: 'minutes', minutes: 20, scheduled: true }} locale="zh-CN" />);
-    expect(scheduled).toContain('eta-scheduled-pill');
-    expect(scheduled).toContain('>预定班次<');
+    expect(scheduled).not.toContain('eta-scheduled-pill');
+    expect(scheduled).toContain('sr-only">预定班次</span>');
     expect(scheduled).toContain('text-countdown-number');
     expect(scheduled).toContain('>20<');
     expect(scheduled).toContain('>分钟<');
+    expect(scheduled).not.toContain('mt-1 whitespace-nowrap">预定班次');
     const none = renderToStaticMarkup(<EtaCountdown state={{ kind: 'none', label: '無班次' }} locale="zh-HK" />);
     expect(none).toContain('w-[72px]');
     expect(none).toContain('items-center justify-center text-center');
