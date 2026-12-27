@@ -101,6 +101,7 @@ export const en = {
   'nearby.unfavoriteStop': 'Remove saved stop',
   'nearby.favoriteRoute': 'Save route',
   'nearby.unfavoriteRoute': 'Remove saved route',
+  'nearby.navigateToStop': 'Navigate to {stopName} in Google Maps',
 
   'eta.realtimeTitle': 'Live arrivals',
 

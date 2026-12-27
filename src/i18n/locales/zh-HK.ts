@@ -101,6 +101,7 @@ export const zhHK = {
   'nearby.unfavoriteStop': '取消收藏站點',
   'nearby.favoriteRoute': '收藏路線',
   'nearby.unfavoriteRoute': '取消收藏路線',
+  'nearby.navigateToStop': '在 Google 地圖導航至 {stopName}',
 
   'eta.realtimeTitle': '實時到站',
 

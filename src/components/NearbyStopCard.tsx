@@ -4,7 +4,9 @@ import { formatDistance } from '../data/query';
 import { staleNoticeText } from '../utils/etaFallback';
 import type { Locale, NormalizedRoute, NormalizedStop } from '../types/transit';
 import { pickLocalized } from '../utils/timeFormat';
+import { buildGoogleMapsWalkingUrl } from '../utils/mapsNavigation';
 import { FavoriteStarButton } from './FavoriteStarButton';
+import { NavigationArrowIcon } from './icons';
 import { TransitArrivalRow, type ArrivalEtaEntry } from './TransitArrivalRow';
 
 export interface CardRouteRow {
@@ -139,6 +141,9 @@ function NearbyStopCardComponent({
         return latest;
       }, 0)
     : 0;
+  const stopName = pickLocalized(stop.name, locale);
+  const mapsUrl = buildGoogleMapsWalkingUrl(stop.lat, stop.lng);
+  const navigationLabel = translate(locale, 'nearby.navigateToStop', { stopName });
 
   return (
     <article ref={cardRef} data-card="nearby-stop" className={`relative ${CARD_SHELL}`}>
@@ -158,13 +163,25 @@ function NearbyStopCardComponent({
           className="pressable-row min-h-[64px] min-w-0 flex-1 rounded-tl-[24px] px-4 pt-4 pb-3 text-left"
         >
           <h3 className="text-stop-title break-words text-[var(--color-text)]">
-            {pickLocalized(stop.name, locale)}
+            {stopName}
           </h3>
           <p className="text-caption-optical mt-1 text-[var(--color-text-muted)] tabular-nums">
             {subtitle}
           </p>
         </button>
-        <div className="flex shrink-0 items-start pt-2">
+        <div className="flex shrink-0 items-start gap-1 pt-2">
+          {mapsUrl ? (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={navigationLabel}
+              onClick={(event) => event.stopPropagation()}
+              className="tap-44 pressable inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-transparent text-[var(--color-text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)]"
+            >
+              <NavigationArrowIcon className="h-[20px] w-[20px]" />
+            </a>
+          ) : null}
           <FavoriteStarButton
             active={favoriteActive}
             label={translate(

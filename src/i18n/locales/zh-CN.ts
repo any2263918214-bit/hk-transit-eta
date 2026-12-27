@@ -101,6 +101,7 @@ export const zhCN = {
   'nearby.unfavoriteStop': '取消收藏站点',
   'nearby.favoriteRoute': '收藏路线',
   'nearby.unfavoriteRoute': '取消收藏路线',
+  'nearby.navigateToStop': '在谷歌地图导航至 {stopName}',
 
   'eta.realtimeTitle': '实时到站',
 

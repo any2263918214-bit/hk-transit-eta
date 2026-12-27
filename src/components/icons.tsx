@@ -88,6 +88,15 @@ export function StarIcon({ filled = false, ...props }: IconProps & { filled?: bo
   );
 }
 
+/** 导航 — 斜右上纸飞机箭头 */
+export function NavigationArrowIcon(props: IconProps) {
+  return (
+    <IconFrame {...props}>
+      <path d="M21 3 3 10.5l7.5 3L14 21 21 3Z" />
+    </IconFrame>
+  );
+}
+
 /** 关闭 — X */
 export function CloseIcon(props: IconProps) {
   return (
