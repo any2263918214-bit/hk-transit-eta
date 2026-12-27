@@ -168,7 +168,8 @@ describe('SearchPage 内凹搜索框与筛选胶囊', () => {
     const html = renderToStaticMarkup(<SearchPage />);
     expect(html).toContain('h-11 w-full rounded-full bg-[var(--color-fill)]');
     expect(html).not.toContain('shadow-[0_1px_3px');
-    expect(html).toContain('min-h-10');
+    expect(html).toContain('min-h-11');
+    expect(html).toContain('pressable');
     expect(html).toContain('bg-[var(--color-track)]');
   });
 });

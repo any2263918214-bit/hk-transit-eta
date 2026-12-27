@@ -96,6 +96,18 @@ describe('favoritesStore', () => {
     expect(useFavoritesStore.getState().favorites.map((item) => item.id)).toEqual(['a', 'b', 'c']);
   });
 
+  it('restoreFavorite 撤销移除时按原索引恢复且不重复插入', () => {
+    useFavoritesStore.getState().addFavorite(stopFavorite('a'));
+    useFavoritesStore.getState().addFavorite(stopFavorite('b'));
+    useFavoritesStore.getState().addFavorite(stopFavorite('c'));
+    const removed = useFavoritesStore.getState().favorites[1]!;
+    useFavoritesStore.getState().removeFavorite('b');
+    useFavoritesStore.getState().restoreFavorite(removed, 1);
+    expect(useFavoritesStore.getState().favorites.map((item) => item.id)).toEqual(['a', 'b', 'c']);
+    useFavoritesStore.getState().restoreFavorite(removed, 0);
+    expect(useFavoritesStore.getState().favorites.filter((item) => item.id === 'b')).toHaveLength(1);
+  });
+
   it('exportJson → importJson 往返，重复导入不重复添加', () => {
     useFavoritesStore.getState().addFavorite(routeStopFavorite('f1'));
     useFavoritesStore.getState().addFavorite(stopFavorite('f2'));

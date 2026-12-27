@@ -256,7 +256,8 @@ describe('ModeBadge / ModeFilterPills', () => {
     for (const label of ['巴士', '港鐵', '輕鐵']) expect(html).toContain(label);
     expect(html).not.toContain('小巴');
     expect(html).not.toContain('全部');
-    expect(html).toContain('min-h-10');
+    expect(html).toContain('min-h-11');
+    expect(html).toContain('pressable');
     expect(html).toContain('bg-[var(--color-track)]');
     expect(html).toContain('bg-[var(--color-text)]');
   });
@@ -272,6 +273,10 @@ describe('ModeBadge / ModeFilterPills', () => {
     expect(html).toContain('grid-cols-3');
     expect(html).not.toContain('bg-[var(--color-segment-active)]');
     expect(html).toContain('translateX(100%)');
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('role="tab"');
+    expect((html.match(/aria-selected="true"/g) ?? []).length).toBe(1);
+    expect((html.match(/tabindex="0"/g) ?? []).length).toBe(1);
   });
 });
 

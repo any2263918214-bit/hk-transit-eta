@@ -6,6 +6,7 @@ import {
   releaseBodyScrollLock,
   removeSheetHistory,
   requestSheetHistoryClose,
+  rubberBandOffset,
   shouldCloseSheetAfterSwipe,
 } from './BottomSheet';
 
@@ -218,5 +219,16 @@ describe('BottomSheet 下滑关闭手势判定', () => {
   it('横向位移超过纵向或向上拖动时不触发关闭', () => {
     expect(shouldCloseSheetAfterSwipe(120, 130, 0.9)).toBe(false);
     expect(shouldCloseSheetAfterSwipe(-120, 0, 0.9)).toBe(false);
+  });
+
+  it('向上拖动施加阻尼橡皮筋：位移被压缩且不超过尺寸上限，向下保持 1:1', () => {
+    expect(rubberBandOffset(0)).toBe(0);
+    expect(rubberBandOffset(72)).toBe(72);
+    const lightUp = rubberBandOffset(-40);
+    const deepUp = rubberBandOffset(-600);
+    expect(lightUp).toBeLessThan(0);
+    expect(Math.abs(lightUp)).toBeLessThan(40);
+    expect(Math.abs(deepUp)).toBeLessThanOrEqual(160);
+    expect(deepUp).toBeLessThan(lightUp);
   });
 });

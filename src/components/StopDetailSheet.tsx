@@ -52,6 +52,7 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
   const [etaState, setEtaState] = useState<Record<string, ArrivalEtaEntry>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [mtrLookup, setMtrLookup] = useState<MtrStopLookup | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const routesRef = useRef<NormalizedRoute[]>([]);
   const routesByIdRef = useRef<Map<string, NormalizedRoute>>(new Map());
@@ -320,6 +321,16 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
     addFavorite(createRouteStopFavorite(route, stop));
   };
 
+  const handleRefreshAll = async (): Promise<void> => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await refreshAll(true);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const title = pickLocalized(stop.name, locale);
 
   return (
@@ -339,10 +350,12 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
               type="button"
               aria-label={translate(locale, 'common.refresh')}
               title={translate(locale, 'common.refresh')}
-              onClick={() => void refreshAll(true)}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+              aria-busy={refreshing}
+              disabled={refreshing}
+              onClick={() => void handleRefreshAll()}
+              className="pressable inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text-muted)] disabled:opacity-50 hover:text-[var(--color-text)]"
             >
-              <RefreshIcon className="h-[18px] w-[18px]" />
+              <RefreshIcon className={`h-[18px] w-[18px] ${refreshing ? 'animate-spin motion-reduce:animate-none' : ''}`} />
             </button>
           ) : null}
           <FavoriteStarButton
@@ -429,7 +442,7 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
                             routeNumber: route.routeNumber,
                             dest: route.dest,
                           }}
-                          onRefresh={() => void refreshOne(route)}
+                          onRefresh={() => refreshOne(route)}
                           pollIntervalSec={45}
                         />
                       )}
@@ -439,7 +452,7 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
                           aria-label={translate(locale, 'common.collapse')}
                           title={translate(locale, 'common.collapse')}
                           onClick={() => setExpandedId(null)}
-                          className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                          className="tap-44 pressable flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                         >
                           <ChevronDownIcon className="h-4 w-4 rotate-180" />
                         </button>
@@ -473,7 +486,7 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
                             aria-label={translate(locale, 'search.tapStopForEta')}
                             aria-expanded={expanded}
                             onClick={() => toggleExpanded(route)}
-                            className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                            className="tap-44 pressable flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                           >
                             <ChevronDownIcon
                               className={`h-4 w-4 transition-transform ${expanded ? 'rotate-180' : ''}`}
