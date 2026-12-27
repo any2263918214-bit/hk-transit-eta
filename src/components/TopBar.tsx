@@ -23,7 +23,7 @@ export interface TopBarProps {
 
 /** 顶栏右侧 40px 圆形玻璃图标按钮统一样式（含深浅色自适应与清晰焦点环） */
 export const topBarIconButtonClass =
-  'liquid-glass inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)] disabled:cursor-not-allowed disabled:opacity-40';
+  'liquid-glass tap-44 pressable inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)] disabled:cursor-not-allowed disabled:opacity-40';
 
 const LOCALE_NATIVE_NAMES: Record<Locale, string> = {
   'zh-HK': '繁體中文',
@@ -129,7 +129,7 @@ function LanguageSwitcher({ locale, onLocaleChange }: LanguageSwitcherProps) {
         aria-controls={menuId}
         onClick={() => setOpen((value) => !value)}
         onKeyDown={handleTriggerKeyDown}
-        className="liquid-glass inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
+        className="liquid-glass tap-44 pressable inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"
       >
         <span aria-hidden="true" className="text-[14px] leading-none">
           🌐
@@ -146,9 +146,15 @@ function LanguageSwitcher({ locale, onLocaleChange }: LanguageSwitcherProps) {
         id={menuId}
         role="menu"
         aria-label={translate(locale, 'locale.switchLabel')}
-        hidden={!open}
+        aria-hidden={!open}
         onKeyDown={handleMenuKeyDown}
-        className="liquid-glass absolute top-full right-0 z-50 mt-2 w-44 max-w-[calc(100vw-2rem)] rounded-[22px] p-1.5"
+        className={`liquid-glass absolute top-full right-0 z-50 mt-2 w-44 max-w-[calc(100vw-2rem)] origin-top-right rounded-[22px] p-1.5 transition-[transform,opacity] duration-[180ms] ease-[var(--ease-out-ios)] ${
+          open ? 'pointer-events-auto' : 'pointer-events-none'
+        }`}
+        style={{
+          transform: open ? 'scale(1)' : 'scale(0.95)',
+          opacity: open ? 1 : 0,
+        }}
       >
         {LOCALES.map((item, index) => {
           const active = item === locale;
@@ -161,9 +167,10 @@ function LanguageSwitcher({ locale, onLocaleChange }: LanguageSwitcherProps) {
               type="button"
               role="menuitemradio"
               aria-checked={active}
+              tabIndex={open ? 0 : -1}
               lang={item}
               onClick={() => handleSelect(item)}
-              className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-2xl px-3 text-left text-[13px] font-semibold transition-transform duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)] ${
+              className={`pressable flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl px-3 text-left text-[13px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)] ${
                 active
                   ? 'bg-[var(--color-track)] text-[var(--color-text)]'
                   : 'text-[var(--color-text)]'

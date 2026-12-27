@@ -87,7 +87,7 @@ export function FavoriteRouteStopRow({
     <button
       type="button"
       onClick={onSelect}
-      className="flex min-h-[76px] w-full min-w-0 flex-1 items-center gap-3.5 px-4 py-3.5 text-left transition-opacity duration-150 active:opacity-70"
+      className="pressable-row flex min-h-[76px] w-full min-w-0 flex-1 items-center gap-3.5 px-4 py-3.5 text-left"
     >
       <RouteBadge operator={item.operator} mode={item.mode} routeNumber={item.routeNumber} />
       <div className="min-w-0 flex-1">
@@ -260,7 +260,7 @@ function FavoriteDrawerEtaCard({
           <button
             type="button"
             onClick={onRetry}
-            className="inline-flex h-8 items-center rounded-full bg-[var(--color-fill)] px-3.5 text-[12px] font-semibold text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97]"
+            className="pressable inline-flex h-11 items-center rounded-full bg-[var(--color-fill)] px-3.5 text-[12px] font-semibold text-[var(--color-text)]"
           >
             {translate(locale, 'common.retry')}
           </button>
@@ -275,6 +275,7 @@ export function FavoritesPage() {
   const locale = useLocaleStore((state) => state.locale);
   const favorites = useFavoritesStore((state) => state.favorites);
   const removeFavorite = useFavoritesStore((state) => state.removeFavorite);
+  const restoreFavorite = useFavoritesStore((state) => state.restoreFavorite);
   const updateLabel = useFavoritesStore((state) => state.updateLabel);
   const moveFavorite = useFavoritesStore((state) => state.moveFavorite);
   const exportJson = useFavoritesStore((state) => state.exportJson);
@@ -290,19 +291,37 @@ export function FavoritesPage() {
   const [importText, setImportText] = useState('');
   const [backupMessage, setBackupMessage] = useState<BackupMessage | null>(null);
   const [copied, setCopied] = useState(false);
+  const [labelSaved, setLabelSaved] = useState(false);
+  const [drawerRefreshing, setDrawerRefreshing] = useState(false);
+  const [drawerRefreshed, setDrawerRefreshed] = useState(false);
+  const [refreshingAll, setRefreshingAll] = useState(false);
+  const [removedToast, setRemovedToast] = useState<{ item: FavoriteItem; index: number } | null>(null);
+  const [moveNotice, setMoveNotice] = useState<string | null>(null);
   const requestRef = useRef(0);
   const aliveRef = useRef(true);
   const oneSeqRef = useRef<Map<string, number>>(new Map());
   const copyTimerRef = useRef<number | null>(null);
+  const labelSavedTimerRef = useRef<number | null>(null);
+  const drawerRefreshedTimerRef = useRef<number | null>(null);
+  const removedToastTimerRef = useRef<number | null>(null);
+  const moveNoticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
       requestRef.current += 1;
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = null;
+      for (const timerRef of [
+        copyTimerRef,
+        labelSavedTimerRef,
+        drawerRefreshedTimerRef,
+        removedToastTimerRef,
+        moveNoticeTimerRef,
+      ]) {
+        if (timerRef.current !== null) {
+          window.clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
       }
     };
   }, []);
@@ -416,23 +435,27 @@ export function FavoritesPage() {
   );
 
   const refreshOne = useCallback(
-    async (favorite: FavoriteRouteStop): Promise<void> => {
+    async (favorite: FavoriteRouteStop): Promise<boolean> => {
       const requestId = requestRef.current;
       const token = (oneSeqRef.current.get(favorite.id) ?? 0) + 1;
       oneSeqRef.current.set(favorite.id, token);
       const isCurrent = (): boolean =>
         aliveRef.current && requestRef.current === requestId && oneSeqRef.current.get(favorite.id) === token;
       setEtaMap((previous) => ({ ...previous, [favorite.id]: 'loading' }));
+      let succeeded = false;
       try {
         const query = await buildQuery(favorite);
         const result = query
           ? await fetchEta(query, { bypassCache: true })
           : createErrorResult('error', 'client', '', Date.now());
-        if (!isCurrent()) return;
+        if (!isCurrent()) return false;
         setEtaMap((previous) => ({ ...previous, [favorite.id]: result }));
-        if (!isFailure(result)) setLastUpdated(result.fetchedAt);
+        if (!isFailure(result)) {
+          succeeded = true;
+          setLastUpdated(result.fetchedAt);
+        }
       } catch (error) {
-        if (!isCurrent()) return;
+        if (!isCurrent()) return false;
         const message = error instanceof Error && error.message ? error.message : 'ETA 请求异常';
         setEtaMap((previous) => ({
           ...previous,
@@ -442,11 +465,12 @@ export function FavoritesPage() {
         if (isCurrent()) {
           setEtaMap((previous) =>
             previous[favorite.id] === 'loading'
-              ? { ...previous, [favorite.id]: createErrorResult('error', 'client', 'ETA 請求已中斷', Date.now()) }
+              ? { ...previous, [favorite.id]: createErrorResult('error', 'client', 'ETA 请求已中断', Date.now()) }
               : previous,
           );
         }
       }
+      return succeeded;
     },
     [buildQuery],
   );
@@ -464,12 +488,78 @@ export function FavoritesPage() {
   const openActions = (item: FavoriteItem): void => {
     setActiveId(item.id);
     setLabelDraft(item.label ?? '');
+    setLabelSaved(false);
+    setDrawerRefreshed(false);
+    setMoveNotice(null);
   };
+  const activeLabelUnchanged =
+    activeItem !== null && labelDraft.trim() === (activeItem.label ?? '').trim();
+
   const submitLabel = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (!activeItem) return;
+    if (!activeItem || activeLabelUnchanged) return;
     updateLabel(activeItem.id, labelDraft);
+    setLabelDraft(labelDraft.trim());
+    setLabelSaved(true);
+    if (labelSavedTimerRef.current !== null) window.clearTimeout(labelSavedTimerRef.current);
+    labelSavedTimerRef.current = window.setTimeout(() => {
+      labelSavedTimerRef.current = null;
+      setLabelSaved(false);
+    }, 1200);
+  };
+
+  const handleDrawerRefresh = async (): Promise<void> => {
+    if (!activeRouteFavorite || drawerRefreshing) return;
+    setDrawerRefreshing(true);
+    setDrawerRefreshed(false);
+    try {
+      const ok = await refreshOne(activeRouteFavorite);
+      if (ok) {
+        setDrawerRefreshed(true);
+        if (drawerRefreshedTimerRef.current !== null) {
+          window.clearTimeout(drawerRefreshedTimerRef.current);
+        }
+        drawerRefreshedTimerRef.current = window.setTimeout(() => {
+          drawerRefreshedTimerRef.current = null;
+          setDrawerRefreshed(false);
+        }, 1200);
+      }
+    } finally {
+      setDrawerRefreshing(false);
+    }
+  };
+
+  const handleRefreshAll = async (): Promise<void> => {
+    if (refreshingAll) return;
+    setRefreshingAll(true);
+    try {
+      await refreshAll(true);
+    } finally {
+      setRefreshingAll(false);
+    }
+  };
+
+  const handleRemoveWithUndo = (item: FavoriteItem): void => {
+    const index = favorites.findIndex((entry) => entry.id === item.id);
+    if (index < 0) return;
+    removeFavorite(item.id);
     setActiveId(null);
+    setRemovedToast({ item, index });
+    if (removedToastTimerRef.current !== null) window.clearTimeout(removedToastTimerRef.current);
+    removedToastTimerRef.current = window.setTimeout(() => {
+      removedToastTimerRef.current = null;
+      setRemovedToast(null);
+    }, 4000);
+  };
+
+  const handleUndoRemove = (): void => {
+    if (!removedToast) return;
+    restoreFavorite(removedToast.item, removedToast.index);
+    setRemovedToast(null);
+    if (removedToastTimerRef.current !== null) {
+      window.clearTimeout(removedToastTimerRef.current);
+      removedToastTimerRef.current = null;
+    }
   };
   const sameKind = useCallback(
     (kind: FavoriteItem['kind']): FavoriteItem[] => favorites.filter((item) => item.kind === kind),
@@ -492,8 +582,16 @@ export function FavoritesPage() {
       const from = favorites.findIndex((entry) => entry.id === item.id);
       const to = favorites.findIndex((entry) => entry.id === target.id);
       moveFavorite(from, to);
+      setMoveNotice(
+        translate(locale, direction < 0 ? 'favorites.moveUp' : 'favorites.moveDown'),
+      );
+      if (moveNoticeTimerRef.current !== null) window.clearTimeout(moveNoticeTimerRef.current);
+      moveNoticeTimerRef.current = window.setTimeout(() => {
+        moveNoticeTimerRef.current = null;
+        setMoveNotice(null);
+      }, 1200);
     },
-    [favorites, sameKind, moveFavorite],
+    [favorites, locale, sameKind, moveFavorite],
   );
 
   const handleCopy = async (): Promise<void> => {
@@ -571,11 +669,12 @@ export function FavoritesPage() {
               type="button"
               aria-label={translate(locale, 'favorites.refreshAll')}
               title={translate(locale, 'favorites.refreshAll')}
-              onClick={() => void refreshAll(true)}
-              disabled={routeStops.length === 0}
+              aria-busy={refreshingAll}
+              onClick={() => void handleRefreshAll()}
+              disabled={routeStops.length === 0 || refreshingAll}
               className={topBarIconButtonClass}
             >
-              <RefreshIcon className="h-[18px] w-[18px]" />
+              <RefreshIcon className={`h-[18px] w-[18px] ${refreshingAll ? 'animate-spin' : ''}`} />
             </button>
             <button
               type="button"
@@ -601,13 +700,13 @@ export function FavoritesPage() {
           >
             <a
               href="#/nearby"
-              className="inline-flex min-h-11 items-center rounded-full bg-[var(--color-text)] px-5 text-sm font-semibold text-[var(--color-bg)] transition-transform duration-150 active:scale-[0.97]"
+              className="pressable inline-flex min-h-11 items-center rounded-full bg-[var(--color-text)] px-5 text-sm font-semibold text-[var(--color-bg)]"
             >
               {translate(locale, 'nav.nearby')}
             </a>
             <a
               href="#/search"
-              className="inline-flex min-h-11 items-center rounded-full bg-[var(--color-fill)] px-5 text-sm font-semibold text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97]"
+              className="pressable inline-flex min-h-11 items-center rounded-full bg-[var(--color-fill)] px-5 text-sm font-semibold text-[var(--color-text)]"
             >
               {translate(locale, 'nav.search')}
             </a>
@@ -642,7 +741,7 @@ export function FavoritesPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedStop(stopRefFromFavorite(item))}
-                        className="flex min-h-[64px] min-w-0 flex-1 items-center gap-2 py-2.5 text-left transition-opacity duration-150 active:opacity-70"
+                        className="pressable-row flex min-h-[64px] min-w-0 flex-1 items-center gap-2 py-2.5 text-left"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex min-w-0 items-center gap-2">
@@ -669,7 +768,7 @@ export function FavoritesPage() {
                         type="button"
                         aria-label={translate(locale, 'favorites.moreActions')}
                         onClick={() => openActions(item)}
-                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-transform duration-150 active:scale-[0.97]"
+                        className="pressable inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)]"
                       >
                         <MoreIcon className="h-5 w-5" />
                       </button>
@@ -723,14 +822,14 @@ export function FavoritesPage() {
                 <button
                   type="button"
                   onClick={() => void handleCopy()}
-                  className="min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
+                  className="pressable min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
                 >
                   {translate(locale, copied ? 'common.copied' : 'common.copy')}
                 </button>
                 <button
                   type="button"
                   onClick={handleDownload}
-                  className="min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
+                  className="pressable min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
                 >
                   {translate(locale, 'common.download')}
                 </button>
@@ -759,7 +858,7 @@ export function FavoritesPage() {
               <button
                 type="button"
                 onClick={handleImport}
-                className="mt-2 min-h-11 rounded-full bg-[var(--color-segment-active)] px-5 text-sm font-semibold text-[var(--color-surface)]"
+                className="pressable mt-2 min-h-11 rounded-full bg-[var(--color-segment-active)] px-5 text-sm font-semibold text-[var(--color-surface)]"
               >
                 {translate(locale, 'favorites.importButton')}
               </button>
@@ -812,10 +911,16 @@ export function FavoritesPage() {
                           type="button"
                           aria-label={translate(locale, 'common.refresh')}
                           title={translate(locale, 'common.refresh')}
-                          onClick={() => void refreshOne(activeRouteFavorite)}
-                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-fill)] text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97]"
+                          aria-busy={drawerRefreshing}
+                          disabled={drawerRefreshing}
+                          onClick={() => void handleDrawerRefresh()}
+                          className="tap-44 pressable inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-fill)] text-[var(--color-text)] disabled:opacity-50"
                         >
-                          <RefreshIcon className="h-4 w-4" />
+                          {drawerRefreshed ? (
+                            <span aria-hidden="true" className="text-[13px] font-bold text-[var(--color-accent-teal)]">✓</span>
+                          ) : (
+                            <RefreshIcon className={`h-4 w-4 ${drawerRefreshing ? 'animate-spin' : ''}`} />
+                          )}
                         </button>
                       ) : null}
                       {closeButton}
@@ -832,7 +937,7 @@ export function FavoritesPage() {
                   result={activeEtaResult}
                   locale={locale}
                   onRetry={() => {
-                    if (activeRouteFavorite) void refreshOne(activeRouteFavorite);
+                    void handleDrawerRefresh();
                   }}
                 />
               ) : null}
@@ -847,16 +952,25 @@ export function FavoritesPage() {
                       type="text"
                       value={labelDraft}
                       maxLength={MAX_FAVORITE_LABEL_LENGTH}
-                      onChange={(event) => setLabelDraft(event.target.value)}
+                      onChange={(event) => {
+                        setLabelDraft(event.target.value);
+                        setLabelSaved(false);
+                      }}
                       placeholder={labelCopy.placeholder}
                       className="mt-1.5 h-7 w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-[15px] leading-none font-medium text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus-visible:rounded-md"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="h-9 shrink-0 rounded-full bg-[var(--color-segment-active)] px-4 text-[13px] font-semibold text-[var(--color-surface)] transition-transform duration-150 active:scale-[0.97]"
+                    disabled={activeLabelUnchanged || labelSaved}
+                    className={`tap-44 pressable h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold ${
+                      labelSaved
+                        ? 'bg-[var(--color-accent-teal)] text-white'
+                        : 'bg-[var(--color-segment-active)] text-[var(--color-surface)] disabled:cursor-not-allowed disabled:opacity-40'
+                    }`}
+                    aria-live="polite"
                   >
-                    {translate(locale, 'common.save')}
+                    {labelSaved ? `✓ ${translate(locale, 'favorites.saved')}` : translate(locale, 'common.save')}
                   </button>
                 </div>
               </form>
@@ -875,7 +989,7 @@ export function FavoritesPage() {
                   }
                   setActiveId(null);
                 }}
-                className="h-12 w-full rounded-full bg-[var(--color-segment-active)] text-[15px] font-semibold text-[var(--color-surface)] transition-transform duration-150 active:scale-[0.98]"
+                className="pressable h-12 w-full rounded-full bg-[var(--color-segment-active)] text-[15px] font-semibold text-[var(--color-surface)]"
               >
                 {translate(locale, activeItem.kind === 'stop' ? 'favorites.openStopEta' : 'route.viewStops')} ›
               </button>
@@ -884,7 +998,7 @@ export function FavoritesPage() {
                   type="button"
                   onClick={() => moveWithinKind(activeItem, -1)}
                   disabled={!canMove(activeItem, -1)}
-                  className="inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[var(--color-fill)] px-2 text-[13px] font-semibold whitespace-nowrap text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97] disabled:opacity-40"
+                  className="pressable inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[var(--color-fill)] px-2 text-[13px] font-semibold whitespace-nowrap text-[var(--color-text)] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-35"
                 >
                   ↑ {translate(locale, 'favorites.moveUp')}
                 </button>
@@ -892,24 +1006,45 @@ export function FavoritesPage() {
                   type="button"
                   onClick={() => moveWithinKind(activeItem, 1)}
                   disabled={!canMove(activeItem, 1)}
-                  className="inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[var(--color-fill)] px-2 text-[13px] font-semibold whitespace-nowrap text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97] disabled:opacity-40"
+                  className="pressable inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[var(--color-fill)] px-2 text-[13px] font-semibold whitespace-nowrap text-[var(--color-text)] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-35"
                 >
                   ↓ {translate(locale, 'favorites.moveDown')}
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    removeFavorite(activeItem.id);
-                    setActiveId(null);
-                  }}
-                  className="inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[#FEECEC] px-2 text-[13px] font-semibold whitespace-nowrap text-[#D02A1F] transition-transform duration-150 active:scale-[0.97] dark:bg-[#2E1517] dark:text-[#FF6B6B]"
+                  onClick={() => handleRemoveWithUndo(activeItem)}
+                  className="pressable inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[#FEECEC] px-2 text-[13px] font-semibold whitespace-nowrap text-[#D02A1F] dark:bg-[#2E1517] dark:text-[#FF6B6B]"
                 >
                   {translate(locale, 'favorites.remove')}
                 </button>
               </div>
+              <p
+                role="status"
+                aria-live="polite"
+                className="min-h-4 text-center text-[12px] font-medium text-[var(--color-text-muted)]"
+              >
+                {moveNotice ? translate(locale, 'favorites.orderUpdated') : ''}
+              </p>
             </div>
           ) : null}
         </BottomSheet>
+
+        {removedToast ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="toast-in fixed bottom-[calc(86px+env(safe-area-inset-bottom))] left-1/2 z-[70] flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2.5 rounded-full bg-[var(--color-text)] py-1 pr-1 pl-4 text-[13px] font-semibold whitespace-nowrap text-[var(--color-bg)] shadow-[0_8px_28px_rgba(0,0,0,0.22)]"
+          >
+            <span className="truncate">{translate(locale, 'favorites.removed')}</span>
+            <button
+              type="button"
+              onClick={handleUndoRemove}
+              className="pressable min-h-11 shrink-0 rounded-full bg-[var(--color-bg)] px-4 text-[13px] font-semibold text-[var(--color-text)]"
+            >
+              {translate(locale, 'common.undo')}
+            </button>
+          </div>
+        ) : null}
 
         {selectedRoute ? (
           <RouteDetailSheet

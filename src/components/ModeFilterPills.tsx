@@ -34,7 +34,7 @@ export function ModeFilterPills({ value, onChange, locale, className = '' }: Mod
             type="button"
             aria-pressed={active}
             onClick={() => onChange(active ? 'all' : option)}
-            className={`inline-flex min-h-10 shrink-0 items-center justify-center rounded-full px-4 text-[13px] tracking-[0.005em] transition-transform duration-150 active:scale-[0.97] ${
+            className={`pressable inline-flex min-h-11 shrink-0 items-center justify-center rounded-full px-4 text-[13px] tracking-[0.005em] ${
               active
                 ? 'bg-[var(--color-text)] font-bold text-[var(--color-bg)]'
                 : 'bg-[var(--color-track)] font-semibold text-[var(--color-text-muted)]'

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ChevronRightIcon, CloseIcon, SearchIcon } from '../components/icons';
 import { ModeBadge } from '../components/ModeBadge';
 import { ModeFilterPills } from '../components/ModeFilterPills';
@@ -16,6 +16,7 @@ import { useSearchHistoryStore } from '../stores/searchHistoryStore';
 import { OPERATOR_CODES, type StaticIndexManifest } from '../types/transit';
 import { showOperatorLabel } from '../utils/operatorLabel';
 import { pickLocalized } from '../utils/timeFormat';
+import { runViewTransition } from '../utils/viewTransition';
 
 const RESULT_LIMIT_STEP = 30;
 
@@ -38,6 +39,7 @@ export function SearchPage() {
   const [limit, setLimit] = useState(RESULT_LIMIT_STEP);
   const [selectedRoute, setSelectedRoute] = useState<RouteDetailTarget | null>(null);
   const [selectedStop, setSelectedStop] = useState<StopRef | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -94,6 +96,22 @@ export function SearchPage() {
   const clearInput = (): void => {
     setInput('');
     setDebounced('');
+    inputRef.current?.focus();
+  };
+
+  const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key === 'Escape' && input) {
+      event.preventDefault();
+      clearInput();
+    }
+  };
+
+  const handleRemoveQuery = (query: string): void => {
+    runViewTransition(() => removeQuery(query));
+  };
+
+  const handleClearHistory = (): void => {
+    runViewTransition(() => clearHistory());
   };
 
   const hasMoreResults = result
@@ -107,22 +125,24 @@ export function SearchPage() {
       <form role="search" onSubmit={handleSubmit} className="relative">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-4 h-[18px] w-[18px] -translate-y-1/2 text-[var(--color-text-muted)]" />
         <input
+          ref={inputRef}
           type="text"
           inputMode="search"
           enterKeyHint="search"
           autoComplete="off"
           value={input}
           onChange={(event) => setInput(event.target.value)}
+          onKeyDown={handleInputKeyDown}
           placeholder={translate(locale, 'search.placeholder')}
           aria-label={translate(locale, 'search.placeholder')}
-          className="h-11 w-full rounded-full bg-[var(--color-fill)] pr-11 pl-11 text-[15px] font-medium text-[var(--color-text)] placeholder:text-[var(--color-placeholder)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)]"
+          className="h-11 w-full rounded-full bg-[var(--color-fill)] pr-12 pl-11 text-[15px] font-medium text-[var(--color-text)] placeholder:text-[var(--color-placeholder)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)]"
         />
         {input ? (
           <button
             type="button"
             aria-label={translate(locale, 'search.clearInput')}
             onClick={clearInput}
-            className="absolute top-1/2 right-0.5 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-transform duration-150 active:scale-[0.97]"
+            className="pressable absolute top-1/2 right-0 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-[var(--color-text-muted)]"
           >
             <CloseIcon className="h-[18px] w-[18px]" />
           </button>
@@ -164,7 +184,7 @@ export function SearchPage() {
                             routeNumber: route.routeNumber,
                           })
                         }
-                        className="flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left transition-opacity duration-150 active:opacity-70"
+                        className="pressable-row flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left"
                       >
                         <RouteBadge
                           operator={route.operator}
@@ -201,7 +221,7 @@ export function SearchPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedStop(stopRefFromSearchStop(stop))}
-                        className="flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left transition-opacity duration-150 active:opacity-70"
+                        className="pressable-row flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left"
                       >
                         <span className="flex h-[30px] w-[52px] shrink-0 items-center justify-center rounded-[8px] bg-[var(--color-fill)]">
                           <ModeBadge mode={stop.mode} locale={locale} />
@@ -228,7 +248,7 @@ export function SearchPage() {
               <button
                 type="button"
                 onClick={() => setLimit((value) => value + RESULT_LIMIT_STEP)}
-                className="min-h-12 w-full rounded-full bg-[var(--color-fill)] px-4 text-[13px] font-semibold text-[var(--color-text)] transition-transform duration-150 active:scale-[0.98]"
+                className="pressable min-h-12 w-full rounded-full bg-[var(--color-fill)] px-4 text-[13px] font-semibold text-[var(--color-text)]"
               >
                 {translate(locale, 'nearby.showMore')}
               </button>
@@ -236,15 +256,15 @@ export function SearchPage() {
           </div>
         )
       ) : queries.length > 0 ? (
-        <section aria-label={translate(locale, 'search.history')} className="space-y-2.5">
+        <section aria-label={translate(locale, 'search.history')} className="search-history space-y-2.5">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-[13px] font-bold tracking-[0.005em] text-[var(--color-text)]">
               {translate(locale, 'search.history')}
             </h2>
             <button
               type="button"
-              onClick={clearHistory}
-              className="min-h-10 px-2 text-[13px] font-semibold text-[var(--color-tint-strong)] transition-transform duration-150 active:scale-[0.97]"
+              onClick={handleClearHistory}
+              className="pressable min-h-11 px-2 text-[13px] font-semibold text-[var(--color-tint-strong)]"
             >
               {translate(locale, 'search.clearHistory')}
             </button>
@@ -258,15 +278,15 @@ export function SearchPage() {
                 <button
                   type="button"
                   onClick={() => applyQuery(query)}
-                  className="min-h-10 max-w-[60vw] truncate rounded-full px-3 text-[13px] font-medium text-[var(--color-text)] transition-opacity duration-150 active:opacity-70"
+                  className="pressable min-h-11 max-w-[60vw] truncate rounded-full px-3 text-[13px] font-medium text-[var(--color-text)]"
                 >
                   {query}
                 </button>
                 <button
                   type="button"
                   aria-label={`${translate(locale, 'search.removeHistory')}: ${query}`}
-                  onClick={() => removeQuery(query)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-transform duration-150 active:scale-[0.97]"
+                  onClick={() => handleRemoveQuery(query)}
+                  className="pressable inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text-muted)]"
                 >
                   <CloseIcon className="h-3.5 w-3.5" />
                 </button>
