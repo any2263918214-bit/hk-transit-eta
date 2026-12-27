@@ -191,7 +191,7 @@ export function StopEtaCard({
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex h-7 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-3 text-[12px] font-semibold text-[var(--color-text)]"
+          className="tap-44 pressable inline-flex h-7 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-3 text-[12px] font-semibold text-[var(--color-text)]"
         >
           {translate(locale, 'common.retry')}
         </button>
@@ -212,7 +212,7 @@ export function StopEtaCard({
           aria-label={favoriteLabel}
           title={favoriteLabel}
           onClick={onToggleFavorite}
-          className={`inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[12px] font-semibold transition-colors ${
+          className={`tap-44 pressable inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[12px] font-semibold ${
             favoriteActive
               ? 'border-[#FCD34D] bg-[#FEF3C7] text-[#B45309] dark:border-[#5B4416] dark:bg-[#3A2C12] dark:text-[#F4C469]'
               : 'border-black/[0.08] bg-[var(--color-surface)] text-[var(--color-text)] dark:border-white/10'
@@ -265,6 +265,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
   const [expandedStopId, setExpandedStopId] = useState<string | null>(null);
   const [etaByStop, setEtaByStop] = useState<Record<string, EtaEntry>>({});
   const [mtrLookup, setMtrLookup] = useState<MtrStopLookup | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const generationRef = useRef(0);
   const pendingRef = useRef<Set<string>>(new Set());
@@ -474,18 +475,28 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
   }, [activeRoute, stopsById, loadStopEta, stopRefFor]);
 
   const refreshVisible = useCallback(
-    (bypassCache: boolean): void => {
+    async (bypassCache: boolean): Promise<void> => {
       if (!activeRoute || !stopsById) return;
       const ids =
         visibleStopIdsRef.current.size > 0
           ? Array.from(visibleStopIdsRef.current).filter((id) => loadedStopIdsRef.current.has(id))
           : windowIndices.map((index) => activeRoute.stopIds[index]).filter((id): id is string => Boolean(id));
-      for (const stopId of ids) {
-        void loadStopEta(stopRefFor(activeRoute, stopId), activeRoute, bypassCache);
-      }
+      await Promise.all(
+        ids.map((stopId) => loadStopEta(stopRefFor(activeRoute, stopId), activeRoute, bypassCache)),
+      );
     },
     [activeRoute, stopsById, windowIndices, loadStopEta, stopRefFor],
   );
+
+  const handleRefresh = async (): Promise<void> => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await refreshVisible(true);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   usePolling(() => refreshVisible(true), {
     intervalMs: 45_000,
@@ -553,10 +564,12 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
               type="button"
               aria-label={translate(locale, 'common.refresh')}
               title={translate(locale, 'common.refresh')}
-              onClick={() => refreshVisible(true)}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-[var(--color-surface)] text-[var(--color-text)] dark:border-white/10"
+              aria-busy={refreshing}
+              disabled={refreshing}
+              onClick={() => void handleRefresh()}
+              className="tap-44 pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-[var(--color-surface)] text-[var(--color-text)] disabled:opacity-50 dark:border-white/10"
             >
-              <RefreshIcon className="h-4 w-4" />
+              <RefreshIcon className={`h-4 w-4 ${refreshing ? 'animate-spin motion-reduce:animate-none' : ''}`} />
             </button>
             {closeButton}
           </div>
@@ -591,7 +604,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                   type="button"
                   aria-pressed={active}
                   onClick={() => setActiveId(variant.id)}
-                  className={`h-full rounded-full text-[12.5px] transition-colors ${
+                  className={`pressable h-full rounded-full text-[12.5px] ${
                     variants.length > 3
                       ? 'shrink-0 px-3 whitespace-nowrap'
                       : 'min-w-0 flex-1 truncate px-2'
@@ -638,7 +651,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
         <button
           type="button"
           onClick={onRetry}
-          className="text-[12px] font-semibold text-[var(--color-text-muted)] underline decoration-dotted"
+          className="tap-44 rounded-md text-[12px] font-semibold text-[var(--color-text-muted)] underline decoration-dotted"
         >
           {translate(locale, 'common.retry')}
         </button>
@@ -736,7 +749,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                     type="button"
                     aria-expanded={expanded}
                     onClick={() => handleToggleStop(stopRef)}
-                    className="flex min-h-[52px] min-w-0 flex-1 items-center gap-2 py-2 pr-2 text-left"
+                    className="pressable-row flex min-h-[52px] min-w-0 flex-1 items-center gap-2 py-2 pr-2 text-left"
                   >
                     <span
                       className={`min-w-0 flex-1 truncate text-[16px] font-bold ${

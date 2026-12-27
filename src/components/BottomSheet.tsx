@@ -15,7 +15,7 @@ export interface BottomSheetProps {
 
 /** 自定义头部共用的圆形关闭按钮：与收藏操作抽屉的刷新钮同尺寸同底色，保证同一行对齐 */
 const HEADER_CLOSE_BUTTON_CLASS =
-  'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-fill)] text-[var(--color-text-muted)] transition-transform duration-150 active:scale-[0.97]';
+  'tap-44 pressable inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-fill)] text-[var(--color-text-muted)]';
 
 /**
  * 模块级背景滚动锁引用计数：允许站点详情 -> 路线详情等多层抽屉叠加打开，
@@ -48,7 +48,21 @@ export function releaseBodyScrollLock(): void {
 export const SHEET_SWIPE_CLOSE_DISTANCE = 96;
 export const SHEET_SWIPE_VELOCITY = 0.5;
 export const SHEET_SWIPE_MIN_DISTANCE = 40;
-export const SHEET_SWIPE_TRANSITION_MS = 200;
+export const SHEET_SWIPE_TRANSITION_MS = 280;
+
+const RUBBER_BAND_CONSTANT = 0.55;
+const RUBBER_BAND_DIMENSION = 160;
+
+/** 向上拖动时施加 Apple 风格橡皮筋阻尼，向下拖动保持 1:1 跟手。 */
+// eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证橡皮筋曲线
+export function rubberBandOffset(deltaY: number): number {
+  if (deltaY >= 0) return deltaY;
+  const distance = Math.min(600, Math.abs(deltaY));
+  const damped =
+    (1 - 1 / ((distance * RUBBER_BAND_CONSTANT) / RUBBER_BAND_DIMENSION + 1)) *
+    RUBBER_BAND_DIMENSION;
+  return -damped;
+}
 
 // eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证手势判定
 export function shouldCloseSheetAfterSwipe(
@@ -219,6 +233,10 @@ interface DragSession {
   startX: number;
   startY: number;
   startTime: number;
+  lastY: number;
+  lastTime: number;
+  velocityY: number;
+  hasSample: boolean;
 }
 
 function pointerTime(event: ReactPointerEvent<HTMLElement>): number {
@@ -367,12 +385,15 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
     }
   };
 
+  const SHEET_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  const reduceMotion = (): boolean => prefersReducedMotion();
+
   const resetDragStyles = (animate: boolean): void => {
     const dialog = dialogRef.current;
     const backdrop = backdropRef.current;
     clearSnapTimer();
     if (!dialog) return;
-    if (!animate || prefersReducedMotion()) {
+    if (!animate || reduceMotion()) {
       dialog.style.transition = '';
       dialog.style.transform = '';
       if (backdrop) {
@@ -381,10 +402,10 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
       }
       return;
     }
-    dialog.style.transition = `transform ${SHEET_SWIPE_TRANSITION_MS}ms ease-out`;
+    dialog.style.transition = `transform ${SHEET_SWIPE_TRANSITION_MS}ms ${SHEET_EASE}`;
     dialog.style.transform = 'translateY(0px)';
     if (backdrop) {
-      backdrop.style.transition = `opacity ${SHEET_SWIPE_TRANSITION_MS}ms ease-out`;
+      backdrop.style.transition = `opacity ${SHEET_SWIPE_TRANSITION_MS}ms ${SHEET_EASE}`;
       backdrop.style.opacity = '1';
     }
     snapTimerRef.current = setTimeout(() => {
@@ -413,14 +434,15 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
     closingRef.current = true;
     clearCloseTimer();
     clearSnapTimer();
-    if (!dialog || prefersReducedMotion()) {
+    if (!dialog || reduceMotion()) {
       requestClose();
       return;
     }
-    dialog.style.transition = `transform ${SHEET_SWIPE_TRANSITION_MS}ms ease-out`;
+    // 从当前拖拽位移直接接续到完全关闭，避免松手后先跳回原位
+    dialog.style.transition = `transform ${SHEET_SWIPE_TRANSITION_MS}ms ${SHEET_EASE}`;
     dialog.style.transform = 'translateY(100%)';
     if (backdrop) {
-      backdrop.style.transition = `opacity ${SHEET_SWIPE_TRANSITION_MS}ms ease-out`;
+      backdrop.style.transition = `opacity ${SHEET_SWIPE_TRANSITION_MS}ms ${SHEET_EASE}`;
       backdrop.style.opacity = '0';
     }
     closeTimerRef.current = setTimeout(() => {
@@ -429,14 +451,15 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
     }, SHEET_SWIPE_TRANSITION_MS);
   };
 
-  const applyDragOffset = (offsetY: number): void => {
+  const applyDragOffset = (visualOffsetY: number): void => {
     const dialog = dialogRef.current;
     const backdrop = backdropRef.current;
     if (!dialog) return;
-    dialog.style.transform = `translateY(${offsetY}px)`;
+    dialog.style.transform = `translateY(${visualOffsetY}px)`;
     if (backdrop) {
-      // 遮罩随拖动线性微弱变淡，但保持最低可见度避免完全失去遮罩层次
-      backdrop.style.opacity = String(Math.max(0.35, 1 - offsetY / 360));
+      const height = dialog.offsetHeight || 420;
+      const progress = Math.min(1, Math.max(0, visualOffsetY / height));
+      backdrop.style.opacity = String(1 - progress);
     }
   };
 
@@ -454,6 +477,10 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
       startX: event.clientX,
       startY: event.clientY,
       startTime: now,
+      lastY: event.clientY,
+      lastTime: now,
+      velocityY: 0,
+      hasSample: false,
     };
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -467,19 +494,29 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
     if (!session || session.pointerId !== event.pointerId) return;
     const deltaX = event.clientX - session.startX;
     const deltaY = event.clientY - session.startY;
-    if (deltaY <= 0 || Math.abs(deltaY) <= Math.abs(deltaX)) {
-      // 仅响应明确的垂直向下拖动；横向/向上拖动不接管页面
-      if (Math.abs(deltaX) > 4 || deltaY < 0) {
-        dragRef.current = null;
-        resetDragStyles(false);
-      }
+    if (Math.abs(deltaX) > 6 && Math.abs(deltaX) > Math.abs(deltaY)) {
+      // 明确横向手势不接管抽屉
+      dragRef.current = null;
+      resetDragStyles(false);
       return;
+    }
+    if (Math.abs(deltaY) <= Math.abs(deltaX)) return;
+    const now = pointerTime(event);
+    const dt = now - session.lastTime;
+    if (dt > 0) {
+      const instantVelocity = (event.clientY - session.lastY) / dt;
+      session.velocityY = session.hasSample
+        ? session.velocityY * 0.3 + instantVelocity * 0.7
+        : instantVelocity;
+      session.hasSample = true;
+      session.lastY = event.clientY;
+      session.lastTime = now;
     }
     const dialog = dialogRef.current;
     const backdrop = backdropRef.current;
     if (dialog) dialog.style.transition = 'none';
     if (backdrop) backdrop.style.transition = 'none';
-    applyDragOffset(deltaY);
+    applyDragOffset(rubberBandOffset(deltaY));
   };
 
   const finishDrag = (event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean): void => {
@@ -496,11 +533,22 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
     if (closingRef.current) return;
 
     const deltaX = cancelled ? 0 : event.clientX - session.startX;
-    const deltaY = cancelled ? 0 : Math.max(0, event.clientY - session.startY);
+    const rawDeltaY = cancelled ? 0 : event.clientY - session.startY;
+    const deltaY = Math.max(0, rawDeltaY);
     const elapsedMs = Math.max(1, pointerTime(event) - session.startTime);
-    const velocityY = cancelled ? 0 : deltaY / elapsedMs;
+    const averageVelocity = deltaY / elapsedMs;
+    const velocityY = cancelled
+      ? 0
+      : session.hasSample && rawDeltaY > 0
+        ? Math.max(0, session.velocityY)
+        : averageVelocity;
 
-    if (!cancelled && shouldCloseSheetAfterSwipe(deltaY, deltaX, velocityY)) {
+    const projectedDeltaY = deltaY + velocityY * 180;
+    const shouldClose =
+      !cancelled &&
+      (shouldCloseSheetAfterSwipe(deltaY, deltaX, velocityY) ||
+        (deltaY >= 24 && velocityY >= 0.35 && projectedDeltaY >= SHEET_SWIPE_CLOSE_DISTANCE));
+    if (shouldClose) {
       animateCloseAndRequest();
     } else {
       resetDragStyles(true);
@@ -584,7 +632,7 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
                 data-sheet-autofocus="true"
                 onClick={requestClose}
                 aria-label={translate(locale, 'common.close')}
-                className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                className="pressable -mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
               >
                 <CloseIcon className="h-5 w-5" />
               </button>

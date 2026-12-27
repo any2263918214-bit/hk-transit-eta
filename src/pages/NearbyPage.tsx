@@ -90,6 +90,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   const [quickStationId, setQuickStationId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [cardEta, setCardEta] = useState<Record<string, StopCardEta>>({});
+  const [refreshingLive, setRefreshingLive] = useState(false);
 
   const cardEtaRef = useRef<Record<string, StopCardEta>>({});
   const loadedStopsRef = useRef<Map<string, NormalizedStop>>(new Map());
@@ -439,15 +440,15 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   }, [ranked, loadStopCard, stopsById]);
 
   const refreshLoadedCards = useCallback(
-    (bypassCache: boolean): void => {
+    async (bypassCache: boolean): Promise<void> => {
       const ids = new Set<string>([
         ...loadedStopsRef.current.keys(),
         ...Object.keys(cardEtaRef.current),
       ]);
-      for (const id of ids) {
-        const stop = stopsById.get(id);
-        if (stop) void loadStopCard(stop, bypassCache);
-      }
+      const stops = Array.from(ids)
+        .map((id) => stopsById.get(id))
+        .filter((stop): stop is NormalizedStop => stop !== undefined);
+      await Promise.all(stops.map((stop) => loadStopCard(stop, bypassCache)));
     },
     [loadStopCard, stopsById],
   );
@@ -459,8 +460,10 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   });
 
   const handleRefreshLive = (): void => {
+    if (refreshingLive) return;
+    setRefreshingLive(true);
     clearEtaCache();
-    refreshLoadedCards(true);
+    void refreshLoadedCards(true).finally(() => setRefreshingLive(false));
   };
 
   const handleOpenStop = useCallback((stop: StopRef): void => {
@@ -512,7 +515,9 @@ export function NearbyPage({ geo }: NearbyPageProps) {
             type="button"
             aria-label={translate(locale, 'status.locationRetry')}
             title={translate(locale, 'status.locationRetry')}
+            aria-busy={locating}
             onClick={requestLocation}
+            disabled={locating}
             className={topBarIconButtonClass}
           >
             <LocateIcon className={`h-[18px] w-[18px] ${locating ? 'animate-spin' : ''}`} />
@@ -533,7 +538,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
           <button
             type="button"
             onClick={() => setReloadToken((value) => value + 1)}
-            className="inline-flex min-h-9 shrink-0 items-center rounded-full bg-[var(--color-track)] px-3 text-[12px] font-semibold text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97]"
+            className="pressable inline-flex min-h-11 shrink-0 items-center rounded-full bg-[var(--color-track)] px-3 text-[12px] font-semibold text-[var(--color-text)]"
           >
             {translate(locale, 'common.retry')}
           </button>
@@ -566,10 +571,12 @@ export function NearbyPage({ geo }: NearbyPageProps) {
               type="button"
               aria-label={translate(locale, 'common.refresh')}
               title={translate(locale, 'common.refresh')}
+              aria-busy={refreshingLive}
               onClick={handleRefreshLive}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-transform duration-150 active:scale-[0.97]"
+              disabled={refreshingLive}
+              className="tap-44 pressable flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-muted)] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <RefreshIcon className="h-4 w-4" />
+              <RefreshIcon className={`h-4 w-4 ${refreshingLive ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
@@ -605,7 +612,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setQuickStationId(station.id)}
-                      className={`min-h-11 rounded-full px-4 text-[13px] font-semibold tracking-[0.005em] transition-transform duration-150 active:scale-[0.97] ${
+                      className={`pressable min-h-11 rounded-full px-4 text-[13px] font-semibold tracking-[0.005em] ${
                         active
                           ? 'bg-[var(--color-text)] text-[var(--color-bg)]'
                           : 'bg-[var(--color-fill)] text-[var(--color-text)]'
@@ -664,7 +671,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
                     <button
                       type="button"
                       onClick={() => setVisibleCount((value) => value + PAGE_SIZE)}
-                      className="min-h-12 w-full rounded-full bg-[var(--color-fill)] px-4 text-[13px] font-semibold text-[var(--color-text)] transition-transform duration-150 active:scale-[0.98]"
+                      className="pressable min-h-12 w-full rounded-full bg-[var(--color-fill)] px-4 text-[13px] font-semibold text-[var(--color-text)]"
                     >
                       {translate(locale, 'nearby.showMore')}
                     </button>
