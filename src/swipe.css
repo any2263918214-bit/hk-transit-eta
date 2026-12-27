@@ -1,0 +1,43 @@
+/* 收藏列表行左滑操作：仅用于收藏页，独立于全局设计 token */
+:root {
+  /* 左滑操作主色（白字对比度均 ≥ 4.5:1） */
+  --accent-fill: #0071ec;
+  --red-fill: #de332a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent-fill: #0974df;
+    --red-fill: #d83b31;
+  }
+}
+
+/* 纵向滚动完全交给浏览器 pan-y；仅动画 transform */
+.swipe-row-foreground {
+  touch-action: pan-y;
+  transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform;
+}
+
+.swipe-row-foreground.is-dragging {
+  transition: none;
+}
+
+.swipe-action {
+  transition: opacity var(--dur-press) var(--ease-out-ios);
+}
+
+.swipe-action:active:not(:disabled) {
+  opacity: 0.8;
+}
+
+/* 行分隔线在滑动前景之上保持可见 */
+.inset-divider::after {
+  z-index: 20;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-row-foreground {
+    transition: none !important;
+  }
+}

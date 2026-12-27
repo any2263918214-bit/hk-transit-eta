@@ -78,6 +78,8 @@ export interface FavoritesState {
   isFavorite: (id: string) => boolean;
   updateLabel: (id: string, label: string) => void;
   moveFavorite: (fromIndex: number, toIndex: number) => void;
+  /** 置顶到列表首位；已在首位或不存在时幂等 */
+  pinFavorite: (id: string) => void;
   exportJson: () => string;
   importJson: (raw: string) => FavoritesImportResult;
 }
@@ -135,6 +137,16 @@ export const useFavoritesStore = create<FavoritesState>()(
           const [moved] = next.splice(fromIndex, 1);
           if (!moved) return state;
           next.splice(toIndex, 0, moved);
+          return { favorites: next };
+        }),
+      pinFavorite: (id) =>
+        set((state) => {
+          const index = state.favorites.findIndex((item) => item.id === id);
+          if (index <= 0) return state;
+          const next = state.favorites.slice();
+          const [moved] = next.splice(index, 1);
+          if (!moved) return state;
+          next.unshift(moved);
           return { favorites: next };
         }),
       exportJson: () =>
