@@ -23,6 +23,7 @@ import type {
 } from '../types/transit';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
 import {
+  buildRouteVariantLabels,
   collectRouteVariants,
   etaCardColumnsClass,
   INITIAL_OBSERVER_SETTLE_MS,
@@ -460,6 +461,10 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
   }, [target.operator]);
 
   const activeRoute = (variants ? variants.find((route) => route.id === activeId) : null) ?? (variants ? variants[0] : null) ?? null;
+  const variantLabels = useMemo(
+    () => (variants ? buildRouteVariantLabels(variants, locale) : null),
+    [variants, locale],
+  );
 
   const showEtaDestination = useMemo(() => {
     if (!activeRoute) return false;
@@ -708,11 +713,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
             }`}
           >
             {variants.map((variant) => {
-              const destination = pickLocalized(variant.dest, locale);
-              const duplicateDest =
-                variants.filter((item) => pickLocalized(item.dest, locale) === destination).length > 1;
-              const label =
-                duplicateDest && variant.serviceType ? `${destination} · ${variant.serviceType}` : destination;
+              const label = variantLabels?.get(variant.id) ?? pickLocalized(variant.dest, locale);
               const active = variant.id === activeRoute.id;
               return (
                 <button

@@ -100,3 +100,118 @@ export function isCircularRoute(route: NormalizedRoute, locale: Locale): boolean
   if (/循環線|循环线|circular/i.test(dest)) return true;
   return origin.length > 0 && origin === dest;
 }
+
+const CIRCULAR_ROUTE_MARKER = /循環線|循环线|circular/i;
+
+/** 与界面语言无关的循环线判断：任一语言出现环线标记，或三语起讫点同名 */
+function isCircularRouteAnyLocale(route: NormalizedRoute): boolean {
+  if (route.bound === 'CIRCULAR') return true;
+  const origins = [route.origin.zhHant, route.origin.zhHans, route.origin.en];
+  const dests = [route.dest.zhHant, route.dest.zhHans, route.dest.en];
+  if (dests.some((value) => CIRCULAR_ROUTE_MARKER.test(value ?? ''))) return true;
+  return origins.some((origin, index) => {
+    const value = origin.trim();
+    return value.length > 0 && value === (dests[index] ?? '').trim();
+  });
+}
+
+/**
+ * 非循环线路的末站是终点到达变体，不应作为「附近可上车班次」展示。
+ * 单站路线与循环线不受此过滤影响；未知站点返回 false。
+ */
+export function isBoardableRouteAtStop(route: NormalizedRoute, stopId: string): boolean {
+  const stopIndex = route.stopIds.indexOf(stopId);
+  if (stopIndex < 0) return false;
+  if (route.stopIds.length <= 1 || stopIndex !== route.stopIds.length - 1) return true;
+  return isCircularRouteAnyLocale(route);
+}
+
+export function filterBoardableRoutesAtStop(
+  routes: readonly NormalizedRoute[],
+  stopId: string,
+): NormalizedRoute[] {
+  return routes.filter((route) => isBoardableRouteAtStop(route, stopId));
+}
+
+/**
+ * 方向切换条标签：
+ * - 默认目的地；同目的地多班次时追加 serviceType
+ * - 若拼接后仍重复，依次补充 bound（O/I）与 origin，最后用 variant.id 兜底，保证按钮文案唯一
+ */
+export function buildRouteVariantLabels(
+  variants: readonly NormalizedRoute[],
+  locale: Locale,
+): Map<string, string> {
+  const destinations = new Map<string, string>();
+  const destCounts = new Map<string, number>();
+  for (const variant of variants) {
+    const destination = pickLocalized(variant.dest, locale).trim();
+    destinations.set(variant.id, destination);
+    destCounts.set(destination, (destCounts.get(destination) ?? 0) + 1);
+  }
+
+  const labels = new Map<string, string>();
+  for (const variant of variants) {
+    const destination = destinations.get(variant.id) ?? '';
+    const duplicateDest = (destCounts.get(destination) ?? 0) > 1;
+    labels.set(
+      variant.id,
+      duplicateDest && variant.serviceType?.trim()
+        ? `${destination} · ${variant.serviceType.trim()}`
+        : destination,
+    );
+  }
+
+  const uniqueLabelsForGroup = (ids: string[], append: (id: string, label: string) => string) => {
+    const groups = new Map<string, string[]>();
+    for (const id of ids) {
+      const label = labels.get(id) ?? '';
+      const group = groups.get(label) ?? [];
+      group.push(id);
+      groups.set(label, group);
+    }
+    for (const group of groups.values()) {
+      if (group.length <= 1) continue;
+      for (const id of group) {
+        const current = labels.get(id) ?? '';
+        const next = append(id, current);
+        if (next && next !== current) labels.set(id, next);
+      }
+    }
+  };
+
+  const ids = variants.map((variant) => variant.id);
+  const variantById = new Map(variants.map((variant) => [variant.id, variant]));
+  // 1) 先补充 bound（仅当组内 bound 确实不同）
+  const baseGroups = new Map<string, string[]>();
+  for (const variant of variants) {
+    const label = labels.get(variant.id) ?? '';
+    const group = baseGroups.get(label) ?? [];
+    group.push(variant.id);
+    baseGroups.set(label, group);
+  }
+  for (const group of baseGroups.values()) {
+    if (group.length <= 1) continue;
+    const bounds = new Set<string>();
+    for (const id of group) {
+      const bound = variantById.get(id)?.bound;
+      if (bound && bound !== 'UNKNOWN') bounds.add(bound);
+    }
+    if (bounds.size <= 1) continue;
+    for (const id of group) {
+      const bound = variantById.get(id)?.bound;
+      if (bound && bound !== 'UNKNOWN') {
+        labels.set(id, `${labels.get(id) ?? ''} · ${bound}`);
+      }
+    }
+  }
+
+  // 2) 次要补充 origin，再兜底 variant.id
+  uniqueLabelsForGroup(ids, (id, label) => {
+    const origin = pickLocalized(variantById.get(id)?.origin, locale).trim();
+    return origin ? `${label} · ${origin}` : label;
+  });
+  uniqueLabelsForGroup(ids, (id, label) => `${label} · ${id}`);
+
+  return labels;
+}

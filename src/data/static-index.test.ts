@@ -223,3 +223,115 @@ describe('public/data 静态索引', () => {
     expect(mtrOnly.stops.some((stop) => stop.id === 'MTR:CEN')).toBe(true);
   });
 });
+
+
+describe('routes-gmb.json 方向元数据不变量（非循环 I/O 首末站不再互换）', () => {
+  interface GmbRoute {
+    id: string;
+    routeNumber: string;
+    bound: string;
+    origin: LocalizedText;
+    dest: LocalizedText;
+    stopIds: string[];
+  }
+  interface GmbStop {
+    id: string;
+    name: LocalizedText;
+  }
+  const routes = JSON.parse(
+    readFileSync(resolve(DATA_DIR, 'routes-gmb.json'), 'utf8'),
+  ) as GmbRoute[];
+  const stops = new Map(
+    (JSON.parse(readFileSync(resolve(DATA_DIR, 'stops-gmb.json'), 'utf8')) as GmbStop[]).map(
+      (stop) => [stop.id, stop.name],
+    ),
+  );
+  const normalize = (value: string | undefined): string =>
+    String(value ?? '')
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/[\s\-–—_.·,，、/\\()（）[\]]/g, '');
+  const matchesLocale = (
+    value: string | undefined,
+    stopName: LocalizedText | undefined,
+    locale: keyof LocalizedText,
+  ): boolean => {
+    const left = normalize(value);
+    const right = normalize(stopName?.[locale]);
+    if (!left || !right) return false;
+    return left === right || left.includes(right) || right.includes(left);
+  };
+  const matchesAnyLocale = (text: LocalizedText, stopName: LocalizedText): boolean =>
+    (['zhHant', 'zhHans', 'en'] as const).some((locale) =>
+      matchesLocale(text[locale], stopName, locale),
+    );
+  const isCircular = (route: GmbRoute): boolean => {
+    if (route.bound === 'CIRCULAR') return true;
+    const locales: Array<keyof LocalizedText> = ['zhHant', 'zhHans', 'en'];
+    if (locales.some((locale) => /循環線|循环线|circular/i.test(route.dest[locale] ?? ''))) {
+      return true;
+    }
+    return locales.some(
+      (locale) =>
+        (route.origin[locale] ?? '').trim().length > 0 &&
+        route.origin[locale].trim() === route.dest[locale].trim(),
+    );
+  };
+
+  it('全量非循环 I/O 变体无「origin≈末站 且 dest≈首站」未修互换，且英/简体方向不与繁体相反', () => {
+    const swapped: string[] = [];
+    const localeContradictions: string[] = [];
+    let checked = 0;
+    for (const route of routes) {
+      if (route.bound !== 'I' && route.bound !== 'O') continue;
+      if (isCircular(route) || route.stopIds.length < 2) continue;
+      const first = stops.get(route.stopIds[0] ?? '');
+      const last = stops.get(route.stopIds[route.stopIds.length - 1] ?? '');
+      if (!first || !last) continue;
+      checked += 1;
+
+      const originAtLast = matchesAnyLocale(route.origin, last);
+      const destAtFirst = matchesAnyLocale(route.dest, first);
+      const originAtFirst = matchesAnyLocale(route.origin, first);
+      const destAtLast = matchesAnyLocale(route.dest, last);
+      if (originAtLast && destAtFirst && !originAtFirst && !destAtLast) {
+        swapped.push(`${route.id}(${route.routeNumber})`);
+      }
+
+      // 以繁体方向为锚：若明确 origin=首站、dest=末站，则其余语言不得反向贴合相反端点
+      if (matchesLocale(route.origin.zhHant, first, 'zhHant') && matchesLocale(route.dest.zhHant, last, 'zhHant')) {
+        for (const locale of ['zhHans', 'en'] as const) {
+          const originOpposite =
+            matchesLocale(route.origin[locale], last, locale) &&
+            !matchesLocale(route.origin[locale], first, locale);
+          const destOpposite =
+            matchesLocale(route.dest[locale], first, locale) &&
+            !matchesLocale(route.dest[locale], last, locale);
+          if (originOpposite || destOpposite) {
+            localeContradictions.push(`${route.id}(${route.routeNumber}).${locale}`);
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(800);
+    expect(swapped).toEqual([]);
+    expect(localeContradictions).toEqual([]);
+  });
+
+  it('83A（GMB:2008587:I）不再是往 安蔭邨(安捷街)，I/O 互为正反且三语正确', () => {
+    const outward = routes.find((route) => route.id === 'GMB:2008587:O');
+    const inward = routes.find((route) => route.id === 'GMB:2008587:I');
+    expect(outward?.origin.zhHant).toBe('荃灣(川龍街)');
+    expect(outward?.dest.zhHant).toBe('安蔭邨(安捷街)');
+    expect(inward?.origin).toEqual({
+      zhHant: '安蔭邨(安捷街)',
+      zhHans: '安荫邨(安捷街)',
+      en: 'On Yam Estate (On Chit Street)',
+    });
+    expect(inward?.dest).toEqual({
+      zhHant: '荃灣(川龍街)',
+      zhHans: '荃湾(川龙街)',
+      en: 'Tsuen Wan (Chuen Lung Street)',
+    });
+  });
+});

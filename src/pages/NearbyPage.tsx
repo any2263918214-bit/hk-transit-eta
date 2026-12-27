@@ -43,6 +43,7 @@ import {
   type RouteEtaState,
 } from '../utils/etaSort';
 import { matchesModeFilter } from '../utils/modeFilter';
+import { filterBoardableRoutesAtStop } from '../utils/routeDetail';
 import { pickLocalized } from '../utils/timeFormat';
 
 const PAGE_SIZE = 25;
@@ -303,7 +304,10 @@ export function NearbyPage({ geo }: NearbyPageProps) {
       }
 
       try {
-        const routes = await getRoutesForStop(stop.operator, stop.id);
+        const routes = filterBoardableRoutesAtStop(
+          await getRoutesForStop(stop.operator, stop.id),
+          stop.id,
+        );
         if (!isCurrent()) return;
         const routeById = new Map(routes.map((route) => [route.id, route]));
         const oldEntries = new Map<string, RouteEtaState>();

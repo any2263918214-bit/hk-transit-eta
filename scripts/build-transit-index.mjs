@@ -130,6 +130,74 @@ function localized(zhHant, zhHans, en) {
   };
 }
 
+function normalizePlaceName(value) {
+  return cleanText(value)
+    .toLowerCase()
+    .replace(/[\s\-–—_.·,，、/\\()（）[\]]/g, '');
+}
+
+function placeNameVariants(value) {
+  return [value?.zhHant, value?.zhHans, value?.en]
+    .map(normalizePlaceName)
+    .filter((name) => name.length > 0);
+}
+
+function placeNameMatches(left, right) {
+  if (left.length === 0 || right.length === 0) return false;
+  return left.some((a) => right.some((b) => a === b || a.includes(b) || b.includes(a)));
+}
+
+function samePlaceName(left, right) {
+  return left.some((a) => right.some((b) => a === b));
+}
+
+/**
+ * GMB 方向元数据校验：
+ * - 循环线（bound=CIRCULAR、起讫点相同、目的地含「循環線/circular」、首末站同名）不处理
+ * - 仅当非循环线明确出现「origin≈末站 且 dest≈首站，且反向不匹配」时交换全部三语字段
+ */
+function repairGmbDirectionMetadata(origin, dest, firstStopName, lastStopName) {
+  const originNames = placeNameVariants(origin);
+  const destNames = placeNameVariants(dest);
+  const firstNames = placeNameVariants(firstStopName);
+  const lastNames = placeNameVariants(lastStopName);
+  if (
+    originNames.length === 0 ||
+    destNames.length === 0 ||
+    firstNames.length === 0 ||
+    lastNames.length === 0
+  ) {
+    return { origin, dest, swapped: false };
+  }
+  const allNames = [origin, dest].flatMap((value) => [
+    cleanText(value?.zhHant),
+    cleanText(value?.zhHans),
+    cleanText(value?.en),
+  ]);
+  if (allNames.some((name) => /循環線|循环线|circular/i.test(name))) {
+    return { origin, dest, swapped: false };
+  }
+  if (samePlaceName(originNames, destNames) || samePlaceName(firstNames, lastNames)) {
+    return { origin, dest, swapped: false };
+  }
+  const originAtLast = placeNameMatches(originNames, lastNames);
+  const destAtFirst = placeNameMatches(destNames, firstNames);
+  const originAtFirst = placeNameMatches(originNames, firstNames);
+  const destAtLast = placeNameMatches(destNames, lastNames);
+  if (originAtLast && destAtFirst && !originAtFirst && !destAtLast) {
+    return { origin: dest, dest: origin, swapped: true };
+  }
+  return { origin, dest, swapped: false };
+}
+
+function sameLocalizedText(left, right) {
+  return (
+    cleanText(left?.zhHant) === cleanText(right?.zhHant) &&
+    cleanText(left?.zhHans) === cleanText(right?.zhHans) &&
+    cleanText(left?.en) === cleanText(right?.en)
+  );
+}
+
 function isFiniteNumber(value) {
   return typeof value === 'number' && Number.isFinite(value);
 }
@@ -1010,6 +1078,7 @@ async function buildGmbFromApi() {
 
   /** @type {{ routeId: string; routeSeq: string; routeCode: string; routeSeqIndex: number; rawStopIds: string[]; names: Map<string, {name: object}> }[]} */
   const variants = [];
+  let apiDirectionFixes = 0;
   let done = 0;
   await Promise.all(
     routeRefs.map(async ({ region, code }) => {
@@ -1042,6 +1111,15 @@ async function buildGmbFromApi() {
                 rawStopIds.push(rawId);
               }
               if (rawStopIds.length === 0) continue;
+              const origin = localized(direction.orig_tc, direction.orig_sc, direction.orig_en);
+              const dest = localized(direction.dest_tc, direction.dest_sc, direction.dest_en);
+              const repaired = repairGmbDirectionMetadata(
+                origin,
+                dest,
+                names.get(rawStopIds[0]),
+                names.get(rawStopIds[rawStopIds.length - 1]),
+              );
+              if (repaired.swapped) apiDirectionFixes += 1;
               variants.push({
                 routeId,
                 routeSeq,
@@ -1049,8 +1127,8 @@ async function buildGmbFromApi() {
                 routeCode: String(record.route_code ?? code),
                 rawStopIds,
                 names,
-                origin: localized(direction.orig_tc, direction.orig_sc, direction.orig_en),
-                dest: localized(direction.dest_tc, direction.dest_sc, direction.dest_en),
+                origin: repaired.origin,
+                dest: repaired.dest,
               });
             } catch (error) {
               report.failedRoutes += 1;
@@ -1161,6 +1239,7 @@ async function buildGmbFromApi() {
       lng: stop.lng,
     }));
   appendNote(report, cacheSummaryNote(cache));
+  if (apiDirectionFixes > 0) appendNote(report, `首末站方向校验修正 ${apiDirectionFixes} 条`);
   if (MAX_ROUTES) {
     report.note = `${report.note ? `${report.note}；` : ''}调试截断：仅构建前 ${MAX_ROUTES} 条路线`;
   }
@@ -1236,9 +1315,141 @@ async function buildGmbFromTdBulk() {
   );
   if (MAX_ROUTES) groupList = groupList.slice(0, MAX_ROUTES);
 
-  const usedStops = new Map();
+  // 首末站校验：TD GeoJSON 对部分 GMB routeSeq=2（I）把 locStart/locEnd 写反。
+  // 仅对非循环线且「origin≈末站 且 dest≈首站」的明确反向记录交换全部三语字段。
+  const directionCandidates = [];
   for (const group of groupList) {
     group.rows.sort((a, b) => a.stopSeq - b.stopSeq);
+    const firstStop = stopCatalog.get(group.rows[0]?.stopId);
+    const lastStop = stopCatalog.get(group.rows[group.rows.length - 1]?.stopId);
+    const repaired = repairGmbDirectionMetadata(
+      group.origin,
+      group.dest,
+      firstStop?.name,
+      lastStop?.name,
+    );
+    if (repaired.swapped) {
+      group.origin = repaired.origin;
+      group.dest = repaired.dest;
+      directionCandidates.push({
+        group,
+        originalOrigin: group.dest,
+        originalDest: group.origin,
+        firstStopName: firstStop?.name,
+        lastStopName: lastStop?.name,
+      });
+    }
+  }
+
+  // 对疑似反向变体调用官方 /route/{routeId} 交叉复核；单条失败不中断整份构建。
+  let officialChecked = 0;
+  let officialConfirmed = 0;
+  let officialDiff = 0;
+  let officialFailed = 0;
+  let officialFieldRejected = 0;
+  if (directionCandidates.length > 0) {
+    const routeIds = [...new Set(directionCandidates.map(({ group }) => group.routeId))];
+    const officialDirectionsByRoute = new Map();
+    await Promise.all(
+      routeIds.map(async (routeId) => {
+        try {
+          const detail = await fetchJson(`${GMB_BASE}/route/${encodeURIComponent(routeId)}`, {
+            timeoutMs: 20000,
+            maxRetries: 1,
+          });
+          const records = Array.isArray(detail?.data) ? detail.data : [];
+          const record =
+            records.find((item) => String(item?.route_id ?? '').trim() === routeId) ?? records[0];
+          const directions = Array.isArray(record?.directions) ? record.directions : null;
+          if (!directions) throw new Error('directions 缺失');
+          officialDirectionsByRoute.set(routeId, directions);
+        } catch (error) {
+          officialFailed += 1;
+          console.warn(
+            `[GMB] 官方方向复核失败 routeId=${routeId}: ${cleanText(error?.message ?? error).slice(0, 120)}`,
+          );
+        }
+      }),
+    );
+    for (const candidate of directionCandidates) {
+      const { group } = candidate;
+      const directions = officialDirectionsByRoute.get(group.routeId);
+      if (!directions) continue;
+      const direction = directions.find(
+        (item) => String(item?.route_seq ?? '').trim() === group.routeSeq,
+      );
+      if (!direction) {
+        officialDiff += 1;
+        console.warn(
+          `[GMB] 官方方向复核缺少 routeSeq routeId=${group.routeId} routeSeq=${group.routeSeq}，保留首末站校验结果`,
+        );
+        continue;
+      }
+      const officialOrigin = localized(direction.orig_tc, direction.orig_sc, direction.orig_en);
+      const officialDest = localized(direction.dest_tc, direction.dest_sc, direction.dest_en);
+      officialChecked += 1;
+      if (
+        sameLocalizedText(officialOrigin, group.origin) &&
+        sameLocalizedText(officialDest, group.dest)
+      ) {
+        officialConfirmed += 1;
+        continue;
+      }
+      officialDiff += 1;
+      console.warn(
+        `[GMB] 官方与首末站校验不一致 ${group.id ?? `${group.routeId}:${group.routeSeq}`}：` +
+          `首末站=${group.origin.zhHant}→${group.dest.zhHant}，官方=${officialOrigin.zhHant}→${officialDest.zhHant}`,
+      );
+      if (cleanText(officialOrigin.zhHant) && cleanText(officialDest.zhHant)) {
+        // 官方 API 个别路线存在单语字段写反（如 52K route_seq=2 的 en）。
+        // 逐语言校验：官方字段若命中相反端点则该语言保留首末站校验结果，其余语言仍采用官方值。
+        const firstNames = placeNameVariants(candidate.firstStopName);
+        const lastNames = placeNameVariants(candidate.lastStopName);
+        const mergedOrigin = { ...group.origin };
+        const mergedDest = { ...group.dest };
+        for (const field of ['zhHant', 'zhHans', 'en']) {
+          const origValue = cleanText(officialOrigin?.[field]);
+          const destValue = cleanText(officialDest?.[field]);
+          if (!origValue || !destValue) continue;
+          const origNorm = normalizePlaceName(origValue);
+          const destNorm = normalizePlaceName(destValue);
+          const matchesAny = (norm, names) =>
+            norm.length > 0 && names.some((name) => name === norm || name.includes(norm) || norm.includes(name));
+          const origOpposite = matchesAny(origNorm, lastNames);
+          const destOpposite = matchesAny(destNorm, firstNames);
+          if (origOpposite || destOpposite) {
+            officialFieldRejected += 1;
+            console.warn(
+              `[GMB] 官方 ${field} 字段方向与首末站相反，保留校验结果 ${candidate.group.id ?? candidate.group.routeId}: ` +
+                `官方=${origValue}→${destValue}，首末站=${group.origin[field]}→${group.dest[field]}`,
+            );
+            continue;
+          }
+          mergedOrigin[field] = officialOrigin[field];
+          mergedDest[field] = officialDest[field];
+        }
+        group.origin = mergedOrigin;
+        group.dest = mergedDest;
+      }
+    }
+  }
+  let directionFixedCount = 0;
+  for (const { group, originalOrigin, originalDest } of directionCandidates) {
+    if (
+      !sameLocalizedText(group.origin, originalOrigin) ||
+      !sameLocalizedText(group.dest, originalDest)
+    ) {
+      directionFixedCount += 1;
+    }
+  }
+  console.log(
+    `[GMB] direction metadata repaired=${directionFixedCount} (candidates=${directionCandidates.length}, ` +
+      `official checked=${officialChecked}, confirmed=${officialConfirmed}, diff=${officialDiff}, ` +
+      `fieldRejected=${officialFieldRejected}, failed=${officialFailed})`,
+  );
+
+  const usedStops = new Map();
+  for (const group of groupList) {
     const stopIdsOut = [];
     for (const row of group.rows) {
       const stop = stopCatalog.get(row.stopId);
@@ -1279,6 +1490,12 @@ async function buildGmbFromTdBulk() {
   report.note =
     '官方批量源：运输署 Routes and fares GeoJSON JSON_GMB.json（单文件含 routeId/routeSeq/stopSeq/stopId/三语站名/WGS84 坐标，' +
     `features=${features.length}）；与 GMB API 站序/坐标实测一致，无需逐站请求`;
+  if (directionCandidates.length > 0) {
+    appendNote(
+      report,
+      `首末站方向校验修正 ${directionFixedCount} 条（官方 route 交叉复核 ${officialChecked} 条，一致 ${officialConfirmed}，差异 ${officialDiff}，官方字段反向保留 ${officialFieldRejected}，失败 ${officialFailed}）`,
+    );
+  }
   if (MAX_ROUTES) {
     report.note = `${report.note}；调试截断：仅构建前 ${MAX_ROUTES} 条路线`;
   }
