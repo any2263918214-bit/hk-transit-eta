@@ -138,12 +138,16 @@ export function fetchEta(query: EtaQuery, options: FetchEtaOptions = {}): Promis
     const adapterOptions: AdapterFetchOptions = {
       ...(options.bypassCache !== undefined ? { bypassCache: options.bypassCache } : {}),
       ...(options.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
-      ...(options.signal !== undefined ? { signal: options.signal } : {}),
     };
-    return getOrFetchEta(key, () => executeEtaQuery(query, adapterOptions), {
-      ...(options.bypassCache !== undefined ? { bypassCache: options.bypassCache } : {}),
-      ...(options.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
-    }).catch((error: unknown) => {
+    return getOrFetchEta(
+      key,
+      (sharedSignal) => executeEtaQuery(query, { ...adapterOptions, signal: sharedSignal }),
+      {
+        ...(options.bypassCache !== undefined ? { bypassCache: options.bypassCache } : {}),
+        ...(options.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
+        ...(options.signal !== undefined ? { signal: options.signal } : {}),
+      },
+    ).catch((error: unknown) => {
       const message = error instanceof Error && error.message ? error.message : 'ETA 请求异常';
       return createErrorResult('error', 'client', message, options.nowMs ?? Date.now());
     });

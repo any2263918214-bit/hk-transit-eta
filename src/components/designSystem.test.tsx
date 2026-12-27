@@ -159,6 +159,33 @@ describe('NearbyStopCard 纯平 24px 卡片规范', () => {
     expect(html).toContain('text-countdown-number');
     expect(html).toContain('>9<');
   });
+
+  it('弱网回退 stale 行保留班次并展示过期提示与上次更新时间', () => {
+    const html = renderToStaticMarkup(
+      <NearbyStopCard
+        stop={stop}
+        distance={16600}
+        rank={0}
+        locale="zh-HK"
+        eta={{
+          loading: false,
+          failed: false,
+          routeTotal: 3,
+          rows: [{ route, entry: { ...eta, status: 'stale' } }],
+          probedRouteIds: [route.id],
+        }}
+        lazyLoad={false}
+        onRequestEta={() => undefined}
+        onOpenStop={() => undefined}
+        onOpenRoute={() => undefined}
+        favoriteActive={false}
+        onToggleFavorite={() => undefined}
+      />,
+    );
+    expect(html).toContain('資料可能已過時 · 更新於 08:00');
+    expect(html).toContain('>9<');
+    expect(html).not.toContain('暫無路線');
+  });
 });
 
 describe('SearchPage 内凹搜索框与筛选胶囊', () => {

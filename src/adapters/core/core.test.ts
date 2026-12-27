@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EtaFetchResult } from '../../types/transit';
-import { clearEtaCache, getOrFetchEta } from './cache';
+import { clearEtaCache, getOrFetchEta, getOrFetchRawJson } from './cache';
 import { fetchJsonWithTimeout } from './http';
 import { DomainQueue } from './queue';
 import { computeMinutesLeft, parseHkTimestamp, parseLrtTimeText } from './time';
@@ -199,6 +199,101 @@ describe('ETA TTL 缓存与 In-Flight 去重', () => {
     expect((await getOrFetchEta('key-error', fetcher, { nowMs: t0 })).status).toBe('timeout');
     expect((await getOrFetchEta('key-error', fetcher, { nowMs: t0 + 1 })).status).toBe('ok');
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('共享 in-flight Promise 的调用方级 AbortSignal 隔离', () => {
+  it('同 key 两个调用方：abort 其中一个不影响另一个，底层共享请求继续完成', async () => {
+    clearEtaCache();
+    let sharedSignal: AbortSignal | undefined;
+    let resolveFetch: (value: EtaFetchResult) => void = () => undefined;
+    const sharedResult = okResult('shared');
+    const fetcher = vi.fn((signal: AbortSignal) => {
+      sharedSignal = signal;
+      return new Promise<EtaFetchResult>((resolve) => {
+        resolveFetch = resolve;
+      });
+    });
+    const controllerA = new AbortController();
+    const pA = getOrFetchEta('key-signal-isolation', fetcher, {
+      nowMs: 1_000,
+      signal: controllerA.signal,
+    });
+    const pB = getOrFetchEta('key-signal-isolation', fetcher, { nowMs: 1_000 });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    controllerA.abort();
+    await expect(pA).rejects.toMatchObject({ name: 'AbortError' });
+    expect(sharedSignal?.aborted).toBe(false);
+
+    resolveFetch(sharedResult);
+    await expect(pB).resolves.toBe(sharedResult);
+  });
+
+  it('所有等待者都取消后才 abort 底层共享请求', async () => {
+    clearEtaCache();
+    let sharedSignal: AbortSignal | undefined;
+    let resolveFetch: (value: EtaFetchResult) => void = () => undefined;
+    const fetcher = vi.fn((signal: AbortSignal) => {
+      sharedSignal = signal;
+      return new Promise<EtaFetchResult>((resolve) => {
+        resolveFetch = resolve;
+      });
+    });
+    const a = new AbortController();
+    const b = new AbortController();
+    const pA = getOrFetchEta('key-signal-all', fetcher, { nowMs: 1_000, signal: a.signal });
+    const pB = getOrFetchEta('key-signal-all', fetcher, { nowMs: 1_000, signal: b.signal });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    a.abort();
+    await expect(pA).rejects.toMatchObject({ name: 'AbortError' });
+    expect(sharedSignal?.aborted).toBe(false);
+
+    b.abort();
+    await expect(pB).rejects.toMatchObject({ name: 'AbortError' });
+    expect(sharedSignal?.aborted).toBe(true);
+    resolveFetch(okResult());
+    await Promise.resolve();
+  });
+
+  it('signal 已取消时直接拒绝且不发起底层请求', async () => {
+    clearEtaCache();
+    const fetcher = vi.fn(async () => okResult());
+    await expect(
+      getOrFetchEta('key-signal-pre-aborted', fetcher, {
+        nowMs: 1_000,
+        signal: AbortSignal.abort(),
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('raw JSON 共享缓存同样隔离调用方 signal', async () => {
+    clearEtaCache();
+    let sharedSignal: AbortSignal | undefined;
+    let resolveFetch: (value: { ok: true; httpStatus: number; data: { value: number } }) => void =
+      () => undefined;
+    const fetcher = vi.fn((signal: AbortSignal) => {
+      sharedSignal = signal;
+      return new Promise<{ ok: true; httpStatus: number; data: { value: number } }>((resolve) => {
+        resolveFetch = resolve;
+      });
+    });
+    const a = new AbortController();
+    const pA = getOrFetchRawJson('https://example.test/shared', fetcher, {
+      nowMs: 1_000,
+      signal: a.signal,
+    });
+    const pB = getOrFetchRawJson('https://example.test/shared', fetcher, { nowMs: 1_000 });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    a.abort();
+    await expect(pA).rejects.toMatchObject({ name: 'AbortError' });
+    expect(sharedSignal?.aborted).toBe(false);
+
+    resolveFetch({ ok: true, httpStatus: 200, data: { value: 7 } });
+    await expect(pB).resolves.toEqual({ ok: true, httpStatus: 200, data: { value: 7 } });
   });
 });
 

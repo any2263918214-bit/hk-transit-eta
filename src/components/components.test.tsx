@@ -146,11 +146,14 @@ describe('EtaDisplay', () => {
     expect(timeout).toContain('rounded-[24px]');
     expect(timeout).toContain('最後更新 22:00');
   });
-  it('stale 状态在保留班次的同时展示过期提示', () => {
+  it('stale 状态在保留班次的同时展示过期提示与上次更新时间', () => {
     const html = renderToStaticMarkup(<EtaDisplay result={result({ status: 'stale' })} locale="en" />);
-    expect(html).toContain('Data may be stale');
+    expect(html).toContain('Data may be stale · Updated 22:00');
     expect(html).toContain('>5<');
     expect(html).toContain('>min<');
+    const cn = renderToStaticMarkup(<EtaDisplay result={result({ status: 'stale' })} locale="zh-CN" />);
+    expect(cn).toContain('数据可能已过时 · 更新于 22:00');
+    expect(cn).not.toContain('暂时无法取得实时到站资料');
   });
 });
 
@@ -417,6 +420,22 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
       expect(failed).toContain('rounded-[20px]');
     }
   });
+it('弱网回退 stale：保留 3 列班次并展示过期提示与上次更新时间', () => {
+    const html = renderToStaticMarkup(
+      <StopEtaCard
+        eta={result({ status: 'stale' })}
+        locale="zh-HK"
+        favoriteActive={false}
+        onToggleFavorite={noop}
+        onRetry={noop}
+      />,
+    );
+    expect(html).toContain('資料可能已過時 · 更新於 22:00');
+    expect(html).toContain('grid-cols-1');
+    expect(html).toContain('>5<');
+    expect(html).not.toContain('暫時無法取得實時到站資料');
+    expect(html).toContain('更新 22:00 · 45秒自動更新');
+  });
 it('预定班次折叠行：仅蓝字分钟 + sr-only 提示，不渲染彩色胶囊', () => {
     const html = renderToStaticMarkup(<RouteStopSummary eta={result({ items: [prediction({ minutesLeft: 18, isScheduled: true })] })} locale="zh-HK" onRetry={noop} />);
     expect(html).toContain('data-stop-minutes="true"');
@@ -472,6 +491,15 @@ describe('FavoriteDrawerEtaCard（收藏操作抽屉 3 列 ETA 卡：纯文字�
     expect(en).toContain('Next 2 · Sched');
     expect(en).toContain('Next 3 · Live');
     expect(en).not.toContain('eta-scheduled-pill');
+  });
+  it('弱网回退 stale：保留倒计时并渲染过期提示而非「暂时无法取得」', () => {
+    const html = renderToStaticMarkup(
+      <FavoriteDrawerEtaCard result={result({ status: 'stale' })} locale="zh-CN" onRetry={noop} />,
+    );
+    expect(html).toContain('数据可能已过时 · 更新于 22:00');
+    expect(html).toContain('>5<');
+    expect(html).toContain('分钟');
+    expect(html).not.toContain('暂时无法取得实时到站资料');
   });
 });
 

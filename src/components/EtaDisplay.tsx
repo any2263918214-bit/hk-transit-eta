@@ -9,6 +9,7 @@ import type {
   TransportMode,
 } from '../types/transit';
 import { formatHkClock, formatHkClockFromMs, isDelayedRemark, pickLocalized } from '../utils/timeFormat';
+import { staleNoticeText } from '../utils/etaFallback';
 import { RefreshIcon } from './icons';
 import { EtaCountdown, type EtaCountdownState } from './EtaCountdown';
 import { RouteBadge } from './RouteBadge';
@@ -175,7 +176,7 @@ export function EtaDisplay({
           role="status"
           className="bg-warning-soft px-4 py-2 text-[12px] font-medium text-warning"
         >
-          {translate(locale, 'eta.stale')}
+          {staleNoticeText(locale, result.fetchedAt)}
         </p>
       ) : null}
       <ul className="divide-y divide-[var(--color-divider)]">

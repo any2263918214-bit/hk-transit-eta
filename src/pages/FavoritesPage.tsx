@@ -32,6 +32,12 @@ import { MAX_FAVORITES_IMPORT_BYTES, useFavoritesStore } from '../stores/favorit
 import { useLocaleStore } from '../stores/localeStore';
 import type { EtaFetchResult, FavoriteItem, FavoriteRouteStop, FavoriteStop, Locale } from '../types/transit';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
+import {
+  hasLastGoodEta,
+  mergeEtaResultWithFallback,
+  RouteRefreshSequencer,
+  staleNoticeText,
+} from '../utils/etaFallback';
 import { showOperatorLabel } from '../utils/operatorLabel';
 import { formatHkClock, formatHkClockFromMs, isDelayedRemark, pickLocalized } from '../utils/timeFormat';
 import {
@@ -577,8 +583,8 @@ export function FavoriteDrawerEtaCard({
           })}
         </div>
         {result.status === 'stale' ? (
-          <p role="status" className="border-t border-[var(--color-separator)] bg-warning-soft px-3 py-1.5 text-center text-[11px] leading-none font-medium text-warning">
-            {translate(locale, 'eta.stale')}
+          <p role="status" className="border-t border-[var(--color-separator)] bg-warning-soft px-3 py-1.5 text-center text-[11px] leading-none font-medium text-warning tabular-nums">
+            {staleNoticeText(locale, result.fetchedAt)}
           </p>
         ) : null}
         {footer}
@@ -752,18 +758,19 @@ export function FavoritesPage() {
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
   const [toast, setToast] = useState<FavoriteToast | null>(null);
-  const requestRef = useRef(0);
   const aliveRef = useRef(true);
-  const oneSeqRef = useRef<Map<string, number>>(new Map());
+  /** 按路线粒度维护刷新 token：refreshAll/refreshOne 互不打断，旧回包不会覆盖新回包 */
+  const seqRef = useRef(new RouteRefreshSequencer());
   const copyTimerRef = useRef<number | null>(null);
   const drawerRefreshedTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    const sequencer = seqRef.current;
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
-      requestRef.current += 1;
+      sequencer.reset();
       for (const timerRef of [copyTimerRef, drawerRefreshedTimerRef, toastTimerRef]) {
         if (timerRef.current !== null) {
           window.clearTimeout(timerRef.current);
@@ -842,9 +849,12 @@ export function FavoritesPage() {
 
   const refreshAll = useCallback(
     async (bypassCache: boolean): Promise<void> => {
-      const requestId = ++requestRef.current;
       const items = routeStopsRef.current;
       if (items.length === 0) return;
+      const tokens = new Map<string, number>();
+      for (const item of items) {
+        tokens.set(item.id, seqRef.current.begin(item.id));
+      }
       setEtaMap((previous) => {
         const next = { ...previous };
         for (const item of items) {
@@ -857,38 +867,52 @@ export function FavoritesPage() {
       let newest = 0;
       await Promise.all(
         items.map(async (favorite) => {
+          const token = tokens.get(favorite.id);
+          if (token === undefined) return;
+          const isCurrent = (): boolean =>
+            aliveRef.current && seqRef.current.isCurrent(favorite.id, token);
           try {
             const query = await buildQuery(favorite);
             const result = query
               ? await fetchEta(query, { bypassCache })
               : createErrorResult('error', 'client', '', Date.now());
-            if (!aliveRef.current || requestRef.current !== requestId) return;
+            if (!isCurrent()) return;
             if (!isFailure(result)) newest = Math.max(newest, result.fetchedAt);
-            setEtaMap((previous) => ({ ...previous, [favorite.id]: result }));
+            setEtaMap((previous) => ({
+              ...previous,
+              [favorite.id]: mergeEtaResultWithFallback(previous[favorite.id], result),
+            }));
           } catch (error) {
-            if (!aliveRef.current || requestRef.current !== requestId) return;
+            if (!isCurrent()) return;
             const message = error instanceof Error && error.message ? error.message : 'ETA 请求异常';
             setEtaMap((previous) => ({
               ...previous,
-              [favorite.id]: createErrorResult('error', 'client', message, Date.now()),
+              [favorite.id]: mergeEtaResultWithFallback(
+                previous[favorite.id],
+                createErrorResult('error', 'client', message, Date.now()),
+              ),
             }));
           }
         }),
       );
-      if (!aliveRef.current || requestRef.current !== requestId) return;
-      if (newest > 0) setLastUpdated(newest);
+      if (!aliveRef.current) return;
+      if (newest > 0) {
+        setLastUpdated((previous) => (previous === null ? newest : Math.max(previous, newest)));
+      }
     },
     [buildQuery],
   );
 
   const refreshOne = useCallback(
     async (favorite: FavoriteRouteStop): Promise<boolean> => {
-      const requestId = requestRef.current;
-      const token = (oneSeqRef.current.get(favorite.id) ?? 0) + 1;
-      oneSeqRef.current.set(favorite.id, token);
+      const token = seqRef.current.begin(favorite.id);
       const isCurrent = (): boolean =>
-        aliveRef.current && requestRef.current === requestId && oneSeqRef.current.get(favorite.id) === token;
-      setEtaMap((previous) => ({ ...previous, [favorite.id]: 'loading' }));
+        aliveRef.current && seqRef.current.isCurrent(favorite.id, token);
+      setEtaMap((previous) =>
+        hasLastGoodEta(previous[favorite.id])
+          ? previous
+          : { ...previous, [favorite.id]: 'loading' },
+      );
       let succeeded = false;
       try {
         const query = await buildQuery(favorite);
@@ -896,17 +920,25 @@ export function FavoritesPage() {
           ? await fetchEta(query, { bypassCache: true })
           : createErrorResult('error', 'client', '', Date.now());
         if (!isCurrent()) return false;
-        setEtaMap((previous) => ({ ...previous, [favorite.id]: result }));
+        setEtaMap((previous) => ({
+          ...previous,
+          [favorite.id]: mergeEtaResultWithFallback(previous[favorite.id], result),
+        }));
         if (!isFailure(result)) {
           succeeded = true;
-          setLastUpdated(result.fetchedAt);
+          setLastUpdated((previous) =>
+            previous === null ? result.fetchedAt : Math.max(previous, result.fetchedAt),
+          );
         }
       } catch (error) {
         if (!isCurrent()) return false;
         const message = error instanceof Error && error.message ? error.message : 'ETA 请求异常';
         setEtaMap((previous) => ({
           ...previous,
-          [favorite.id]: createErrorResult('error', 'client', message, Date.now()),
+          [favorite.id]: mergeEtaResultWithFallback(
+            previous[favorite.id],
+            createErrorResult('error', 'client', message, Date.now()),
+          ),
         }));
       } finally {
         if (isCurrent()) {

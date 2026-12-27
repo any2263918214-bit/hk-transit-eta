@@ -138,15 +138,12 @@ export async function fetchLrtEta(
   const url = `${LRT_ETA_BASE}?station_id=${encodeURIComponent(params.stationId)}`;
   const result = await getOrFetchRawJson<unknown>(
     url,
-    () =>
-      fetchJsonQueued<unknown>(
-        url,
-        options.signal ? { signal: options.signal } : {},
-        LRT_FETCH_TIMEOUT_MS,
-      ),
+    (sharedSignal) =>
+      fetchJsonQueued<unknown>(url, { signal: sharedSignal }, LRT_FETCH_TIMEOUT_MS),
     {
       ...(options.bypassCache ? { bypassCache: true } : {}),
       ...(options.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
+      ...(options.signal ? { signal: options.signal } : {}),
     },
   );
   if (!result.ok) return failureToEtaResult(result, LRT_ETA_SOURCE, options.nowMs);

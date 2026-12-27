@@ -43,6 +43,7 @@ import {
   type RouteEtaState,
 } from '../utils/etaSort';
 import { matchesModeFilter } from '../utils/modeFilter';
+import { hasLastGoodEta, mergeEtaResultWithFallback } from '../utils/etaFallback';
 import { filterBoardableRoutesAtStop } from '../utils/routeDetail';
 import { pickLocalized } from '../utils/timeFormat';
 
@@ -96,6 +97,8 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   const cardEtaRef = useRef<Record<string, StopCardEta>>({});
   const loadedStopsRef = useRef<Map<string, NormalizedStop>>(new Map());
   const pendingRef = useRef<Set<string>>(new Set());
+  /** 每张卡片当前在途请求的 AbortController，切换会话/卸载/重跑时中止旧请求 */
+  const stopAbortRef = useRef<Map<string, AbortController>>(new Map());
   const generationRef = useRef<Record<string, number>>({});
   /** 页面会话代际：制式/锚点切换及卸载时自增，用于丢弃过期回包 */
   const sessionGenerationRef = useRef(0);
@@ -199,6 +202,8 @@ export function NearbyPage({ geo }: NearbyPageProps) {
       bumpedIds.add(id);
     }
     pendingRef.current.clear();
+    for (const controller of stopAbortRef.current.values()) controller.abort();
+    stopAbortRef.current.clear();
 
     const invalidatedIds = new Set<string>([
       ...loadedStopsRef.current.keys(),
@@ -229,6 +234,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   useEffect(() => {
     const pending = pendingRef.current;
     const generations = generationRef.current;
+    const stopControllers = stopAbortRef.current;
     return () => {
       sessionGenerationRef.current += 1;
       allowedStopIdsRef.current = new Set();
@@ -236,6 +242,8 @@ export function NearbyPage({ geo }: NearbyPageProps) {
         generations[id] = (generations[id] ?? 0) + 1;
       }
       pending.clear();
+      for (const controller of stopControllers.values()) controller.abort();
+      stopControllers.clear();
     };
   }, []);
 
@@ -274,13 +282,17 @@ export function NearbyPage({ geo }: NearbyPageProps) {
       const refreshProbedOnly = bypassCache && previousProbedIds.length > 0;
 
       pendingRef.current.add(stopId);
+      stopAbortRef.current.get(stopId)?.abort();
+      const controller = new AbortController();
+      stopAbortRef.current.set(stopId, controller);
       loadedStopsRef.current.set(stopId, stop);
       const session = sessionGenerationRef.current;
       const generation = (generationRef.current[stopId] ?? 0) + 1;
       generationRef.current[stopId] = generation;
       const isCurrent = (): boolean =>
         generationRef.current[stopId] === generation &&
-        sessionGenerationRef.current === session;
+        sessionGenerationRef.current === session &&
+        !controller.signal.aborted;
 
       if (!existing || existing.failed) {
         commitCard(stopId, () => ({
@@ -325,10 +337,13 @@ export function NearbyPage({ geo }: NearbyPageProps) {
             await Promise.all(
               probedRoutes.map(async (route) => {
                 const query = routeToEtaQuery(route, stop, routes);
-                const entry = query
-                  ? await fetchEta(query, { bypassCache: true })
+                const rawEntry = query
+                  ? await fetchEta(query, { bypassCache: true, signal: controller.signal })
                   : createErrorResult('error', 'client', '', Date.now());
-                entries.set(route.id, entry);
+                entries.set(
+                  route.id,
+                  mergeEtaResultWithFallback(oldEntries.get(route.id), rawEntry),
+                );
               }),
             );
             if (!isCurrent()) return;
@@ -369,10 +384,13 @@ export function NearbyPage({ geo }: NearbyPageProps) {
             await Promise.all(
               batch.map(async (route) => {
                 const query = routeToEtaQuery(route, stop, routes);
-                const entry = query
-                  ? await fetchEta(query, { bypassCache })
+                const rawEntry = query
+                  ? await fetchEta(query, { bypassCache, signal: controller.signal })
                   : createErrorResult('error', 'client', '', Date.now());
-                batchEntries.set(route.id, entry);
+                batchEntries.set(
+                  route.id,
+                  mergeEtaResultWithFallback(oldEntries.get(route.id), rawEntry),
+                );
               }),
             );
             if (!isCurrent()) return batchEntries;
@@ -399,14 +417,44 @@ export function NearbyPage({ geo }: NearbyPageProps) {
       } catch {
         if (!isCurrent()) return;
         loadedStopsRef.current.delete(stopId);
-        commitCard(stopId, () => ({
-          loading: false,
-          failed: true,
-          routeTotal: null,
-          rows: [],
-          probedRouteIds: [],
-        }));
+        const fallbackRows =
+          existing?.rows.map((row) => {
+            const entry = row.entry;
+            if (!entry || entry === 'loading' || !hasLastGoodEta(entry)) return row;
+            return {
+              ...row,
+              entry: mergeEtaResultWithFallback(
+                entry,
+                createErrorResult('error', 'client', '', Date.now()),
+              ),
+            };
+          }) ?? [];
+        if (fallbackRows.some((row) => hasLastGoodEta(row.entry))) {
+          commitCard(stopId, (previous) => ({
+            ...(previous ?? {
+              failed: false,
+              routeTotal: null,
+              rows: [],
+              probedRouteIds: [],
+            }),
+            loading: false,
+            failed: false,
+            rows: fallbackRows,
+            probedRouteIds: previous?.probedRouteIds ?? previousProbedIds,
+          }));
+        } else {
+          commitCard(stopId, () => ({
+            loading: false,
+            failed: true,
+            routeTotal: null,
+            rows: [],
+            probedRouteIds: [],
+          }));
+        }
       } finally {
+        if (stopAbortRef.current.get(stopId) === controller) {
+          stopAbortRef.current.delete(stopId);
+        }
         if (generationRef.current[stopId] === generation) {
           pendingRef.current.delete(stopId);
         }

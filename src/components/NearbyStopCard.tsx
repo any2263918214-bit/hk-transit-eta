@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { translate } from '../i18n';
 import { formatDistance } from '../data/query';
+import { staleNoticeText } from '../utils/etaFallback';
 import type { Locale, NormalizedRoute, NormalizedStop } from '../types/transit';
 import { pickLocalized } from '../utils/timeFormat';
 import { FavoriteStarButton } from './FavoriteStarButton';
@@ -129,6 +130,15 @@ function NearbyStopCardComponent({
           minutes: walkMinutes,
         })}`;
   const hasRows = Boolean(eta && !eta.failed && eta.rows.length > 0);
+  const staleFetchedAt = eta
+    ? eta.rows.reduce((latest, row) => {
+        const entry = row.entry;
+        if (entry && entry !== 'loading' && entry.status === 'stale') {
+          return Math.max(latest, entry.fetchedAt);
+        }
+        return latest;
+      }, 0)
+    : 0;
 
   return (
     <article ref={cardRef} data-card="nearby-stop" className={`relative ${CARD_SHELL}`}>
@@ -188,24 +198,34 @@ function NearbyStopCardComponent({
           {translate(locale, 'nearby.noRoutes')}
         </p>
       ) : (
-        <ul>
-          {eta.rows.map(({ route, entry }) => (
-            <li key={route.id} className="inset-divider inset-divider-route">
-              <TransitArrivalRow
-                operator={route.operator}
-                mode={route.mode}
-                routeNumber={route.routeNumber}
-                dest={route.dest}
-                entry={entry}
-                locale={locale}
-                onSelect={() => {
-                  if (onOpenRoute) onOpenRoute(route, stop);
-                  else onOpenStop(stop);
-                }}
-              />
-            </li>
-          ))}
-        </ul>
+        <>
+          {staleFetchedAt > 0 ? (
+            <p
+              role="status"
+              className="bg-warning-soft px-4 py-2 text-[12px] font-medium text-warning tabular-nums"
+            >
+              {staleNoticeText(locale, staleFetchedAt)}
+            </p>
+          ) : null}
+          <ul>
+            {eta.rows.map(({ route, entry }) => (
+              <li key={route.id} className="inset-divider inset-divider-route">
+                <TransitArrivalRow
+                  operator={route.operator}
+                  mode={route.mode}
+                  routeNumber={route.routeNumber}
+                  dest={route.dest}
+                  entry={entry}
+                  locale={locale}
+                  onSelect={() => {
+                    if (onOpenRoute) onOpenRoute(route, stop);
+                    else onOpenStop(stop);
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {hasRows && routeTotal !== null && routeTotal > 3 ? (

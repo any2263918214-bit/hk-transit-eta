@@ -113,15 +113,12 @@ export async function fetchMtrEta(
     `${MTR_ETA_BASE}?line=${encodeURIComponent(params.line)}&sta=${encodeURIComponent(params.sta)}`;
   const result = await getOrFetchRawJson<unknown>(
     url,
-    () =>
-      fetchJsonQueued<unknown>(
-        url,
-        options.signal ? { signal: options.signal } : {},
-        DEFAULT_FETCH_TIMEOUT_MS,
-      ),
+    (sharedSignal) =>
+      fetchJsonQueued<unknown>(url, { signal: sharedSignal }, DEFAULT_FETCH_TIMEOUT_MS),
     {
       ...(options.bypassCache ? { bypassCache: true } : {}),
       ...(options.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
+      ...(options.signal ? { signal: options.signal } : {}),
     },
   );
   if (!result.ok) return failureToEtaResult(result, MTR_ETA_SOURCE, options.nowMs);

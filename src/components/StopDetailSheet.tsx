@@ -17,6 +17,7 @@ import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
 import { useFavoritesStore } from '../stores/favoritesStore';
 import type { Locale, NormalizedRoute } from '../types/transit';
 import { sortRoutesByLiveEta } from '../utils/etaSort';
+import { hasLastGoodEta, mergeEtaResultWithFallback } from '../utils/etaFallback';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
 import { showOperatorLabel } from '../utils/operatorLabel';
 import { pickLocalized } from '../utils/timeFormat';
@@ -203,7 +204,8 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
         else counts.set(route.id, remaining);
       }
       if (!isCurrent()) return;
-      queueEtaUpdate(route.id, entry);
+      const previous = pendingUpdatesRef.current[route.id] ?? etaStateRef.current[route.id];
+      queueEtaUpdate(route.id, mergeEtaResultWithFallback(previous, entry));
     },
     [queryTarget, queueEtaUpdate],
   );
@@ -241,6 +243,7 @@ export function StopDetailSheet({ stop, locale, onClose, onOpenRoute }: StopDeta
       oneSeqRef.current.set(route.id, token);
       delete pendingUpdatesRef.current[route.id];
       setEtaState((previous) => {
+        if (hasLastGoodEta(previous[route.id])) return previous;
         const next: Record<string, ArrivalEtaEntry> = { ...previous, [route.id]: 'loading' };
         etaStateRef.current = next;
         return next;

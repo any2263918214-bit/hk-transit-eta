@@ -22,6 +22,7 @@ import type {
   OperatorCode,
 } from '../types/transit';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
+import { mergeEtaResultWithFallback, staleNoticeText } from '../utils/etaFallback';
 import {
   buildRouteVariantLabels,
   collectRouteVariants,
@@ -319,6 +320,14 @@ export function StopEtaCard({
   return (
     <div className={CARD_SHELL_CLASS}>
       {body}
+      {eta && eta !== 'loading' && eta.status === 'stale' ? (
+        <p
+          role="status"
+          className="border-t border-[var(--color-divider)] bg-warning-soft px-3 py-2 text-[12px] font-medium text-warning tabular-nums"
+        >
+          {staleNoticeText(locale, eta.fetchedAt)}
+        </p>
+      ) : null}
       <div className="flex items-center justify-between gap-2 border-t border-[var(--color-divider)] bg-[var(--color-surface-subtle)] px-3 py-2">
         <span className="min-w-0 truncate text-[11.5px] text-[var(--color-text-muted)] tabular-nums">
           {updatedText}
@@ -386,6 +395,8 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
 
   const generationRef = useRef(0);
   const pendingRef = useRef<Set<string>>(new Set());
+  /** 每个站点当前在途请求的 AbortController，切换方向/重新加载/卸载时统一中止 */
+  const stopAbortRef = useRef<Map<string, AbortController>>(new Map());
   const loadedStopIdsRef = useRef<Set<string>>(new Set());
   const visibleStopIdsRef = useRef<Set<string>>(new Set());
   const etaByStopRef = useRef<Record<string, EtaEntry>>({});
@@ -403,6 +414,8 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
   const resetEtaState = useCallback(() => {
     generationRef.current += 1;
     pendingRef.current.clear();
+    for (const controller of stopAbortRef.current.values()) controller.abort();
+    stopAbortRef.current.clear();
     loadedStopIdsRef.current.clear();
     visibleStopIdsRef.current.clear();
   }, []);
@@ -483,25 +496,37 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
       if (pendingRef.current.has(stopId)) return;
       const generation = generationRef.current;
       pendingRef.current.add(stopId);
+      stopAbortRef.current.get(stopId)?.abort();
+      const controller = new AbortController();
+      stopAbortRef.current.set(stopId, controller);
       setEtaByStop((previous) =>
         previous[stopId] === undefined ? { ...previous, [stopId]: 'loading' } : previous,
       );
       try {
         const query = routeToEtaQuery(route, stop, variants ?? undefined);
         const result = query
-          ? await fetchEta(query, { bypassCache })
+          ? await fetchEta(query, { bypassCache, signal: controller.signal })
           : createErrorResult('error', 'client', '', Date.now());
         if (generationRef.current !== generation) return;
         loadedStopIdsRef.current.add(stopId);
-        setEtaByStop((previous) => ({ ...previous, [stopId]: result }));
+        setEtaByStop((previous) => ({
+          ...previous,
+          [stopId]: mergeEtaResultWithFallback(previous[stopId], result),
+        }));
       } catch (error) {
         if (generationRef.current !== generation) return;
         const message = error instanceof Error && error.message ? error.message : 'ETA 请求异常';
         setEtaByStop((previous) => ({
           ...previous,
-          [stopId]: createErrorResult('error', 'client', message, Date.now()),
+          [stopId]: mergeEtaResultWithFallback(
+            previous[stopId],
+            createErrorResult('error', 'client', message, Date.now()),
+          ),
         }));
       } finally {
+        if (stopAbortRef.current.get(stopId) === controller) {
+          stopAbortRef.current.delete(stopId);
+        }
         if (generationRef.current === generation) pendingRef.current.delete(stopId);
       }
     },
