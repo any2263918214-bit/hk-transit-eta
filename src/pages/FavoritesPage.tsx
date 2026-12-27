@@ -10,7 +10,6 @@ import {
 import { createErrorResult } from '../adapters/core/http';
 import { fetchEta, type EtaQuery } from '../adapters/registry';
 import { BottomSheet } from '../components/BottomSheet';
-import { EtaDisplay } from '../components/EtaDisplay';
 import { ArchiveIcon, ChevronRightIcon, MoreIcon, RefreshIcon } from '../components/icons';
 import { ModeBadge } from '../components/ModeBadge';
 import { RouteBadge } from '../components/RouteBadge';
@@ -35,13 +34,16 @@ import {
 } from '../stores/favoritesStore';
 import { useLocaleStore } from '../stores/localeStore';
 import type {
+  EtaFetchResult,
+  EtaPrediction,
   FavoriteItem,
   FavoriteRouteStop,
   FavoriteStop,
+  Locale,
 } from '../types/transit';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
 import { showOperatorLabel } from '../utils/operatorLabel';
-import { formatHkClockFromMs, pickLocalized } from '../utils/timeFormat';
+import { formatHkClock, formatHkClockFromMs, pickLocalized } from '../utils/timeFormat';
 
 type EtaEntry = ArrivalEtaEntry;
 
@@ -52,6 +54,177 @@ interface BackupMessage {
 
 function isFailure(result: { status: string }): boolean {
   return result.status === 'error' || result.status === 'timeout' || result.status === 'cors_blocked';
+}
+
+/** 收藏操作抽屉内的紧凑备注文案（仅该抽屉使用，保持 FavoritesPage 单文件改动边界） */
+const FAVORITE_DRAWER_LABEL_COPY: Record<Locale, { label: string; placeholder: string }> = {
+  'zh-HK': { label: '備註', placeholder: '例如：上班' },
+  'zh-CN': { label: '备注', placeholder: '例如：上班' },
+  en: { label: 'Label', placeholder: 'e.g. Commute' },
+};
+
+const DRAWER_CARD_CLASS =
+  'overflow-hidden rounded-[20px] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]';
+
+function FavoriteEtaCountdown({ item, locale }: { item: EtaPrediction; locale: Locale }) {
+  const departed = item.isDeparted === true;
+  const minutes = item.minutesLeft;
+  const arriving = !departed && minutes !== null && minutes <= 0;
+
+  if (departed) {
+    return (
+      <span className="text-[13px] leading-none font-medium text-[var(--color-text-muted)] whitespace-nowrap">
+        {translate(locale, 'eta.departedShort')}
+      </span>
+    );
+  }
+  if (arriving) {
+    return (
+      <span className="flex flex-col items-center gap-1 tabular-nums">
+        <span className="text-eta-arriving">{translate(locale, 'eta.arrivingTop')}</span>
+        <span className="text-[11px] leading-none font-bold text-[var(--color-text)]">
+          {translate(locale, 'eta.arrivingBottom')}
+        </span>
+      </span>
+    );
+  }
+  if (minutes === null) {
+    return (
+      <span className="text-[13px] leading-none font-medium text-[var(--color-text-muted)] whitespace-nowrap">
+        {translate(locale, 'eta.noServiceShort')}
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-col items-center gap-1 tabular-nums">
+      <span className="text-countdown-number">{minutes}</span>
+      <span className="text-[11px] leading-none font-bold text-[var(--color-text)]">
+        {translate(locale, 'eta.unit')}
+      </span>
+    </span>
+  );
+}
+
+function FavoriteDrawerEtaCard({
+  result,
+  locale,
+  onRetry,
+}: {
+  result: EtaFetchResult | null;
+  locale: Locale;
+  onRetry: () => void;
+}) {
+  if (result === null) {
+    return (
+      <section
+        aria-busy="true"
+        aria-label={translate(locale, 'status.loading')}
+        className={DRAWER_CARD_CLASS}
+      >
+        <div className="grid grid-cols-3">
+          {[0, 1, 2].map((index) => (
+            <div
+              key={index}
+              className={`flex flex-col items-center justify-center px-2 py-3 ${
+                index > 0 ? 'border-l-[0.5px] border-[var(--color-separator)]' : ''
+              }`}
+            >
+              <span className="h-3 w-10 animate-pulse rounded bg-[var(--color-fill)]" />
+              <span className="mt-3 h-6 w-12 animate-pulse rounded bg-[var(--color-fill)]" />
+              <span className="mt-2 h-2.5 w-6 animate-pulse rounded bg-[var(--color-fill)]" />
+              <span className="mt-2.5 h-3 w-9 animate-pulse rounded bg-[var(--color-fill)]" />
+            </div>
+          ))}
+        </div>
+        <p className="border-t border-[var(--color-separator)] px-3 py-2 text-center text-[11.5px] leading-none font-medium text-[var(--color-text-muted)]">
+          {translate(locale, 'status.loading')}
+        </p>
+      </section>
+    );
+  }
+
+  const hasTrips =
+    (result.status === 'ok' || result.status === 'stale') && result.items.length > 0;
+  const footer = (
+    <p className="border-t border-[var(--color-separator)] px-3 py-2 text-center text-[11.5px] leading-none font-medium text-[var(--color-text-muted)] tabular-nums">
+      {translate(locale, 'eta.footer', {
+        time: formatHkClockFromMs(result.fetchedAt),
+        n: 30,
+      })}
+    </p>
+  );
+
+  if (hasTrips) {
+    return (
+      <section className={DRAWER_CARD_CLASS}>
+        <div className="grid grid-cols-3">
+          {result.items.slice(0, 3).map((item, index) => (
+            <div
+              key={`${item.seq}-${index}`}
+              className={`flex min-w-0 flex-col items-center justify-center px-1 py-3 text-center ${
+                index > 0 ? 'border-l-[0.5px] border-[var(--color-separator)]' : ''
+              }`}
+            >
+              <span className="text-[11px] leading-none font-medium text-[var(--color-text-muted)]">
+                {translate(locale, 'eta.tripOrdinal', { n: index + 1 })}
+              </span>
+              <div className="mt-1 flex h-4 items-center justify-center">
+                {item.isScheduled ? (
+                  <span className="eta-scheduled-pill">
+                    {translate(locale, 'eta.scheduledBadge')}
+                  </span>
+                ) : null}
+              </div>
+              <div className="mt-1 flex min-h-[25px] items-center justify-center">
+                <FavoriteEtaCountdown item={item} locale={locale} />
+              </div>
+              <span className="mt-1.5 text-[12px] leading-none font-medium text-[var(--color-text-muted)] tabular-nums">
+                {formatHkClock(item.etaTimestamp)}
+              </span>
+            </div>
+          ))}
+        </div>
+        {result.status === 'stale' ? (
+          <p
+            role="status"
+            className="border-t border-[var(--color-separator)] bg-warning-soft px-3 py-1.5 text-center text-[11px] leading-none font-medium text-warning"
+          >
+            {translate(locale, 'eta.stale')}
+          </p>
+        ) : null}
+        {footer}
+      </section>
+    );
+  }
+
+  const isEnded = result.status === 'ended';
+  const isEmpty = result.status === 'empty';
+  const failureMessage = isEnded
+    ? translate(locale, 'eta.ended')
+    : isEmpty
+      ? translate(locale, 'eta.empty')
+      : translate(locale, 'eta.unavailable');
+
+  return (
+    <section className={DRAWER_CARD_CLASS}>
+      <div
+        role={isEnded || isEmpty ? 'status' : 'alert'}
+        className="flex min-h-[92px] flex-col items-center justify-center gap-2 px-4 py-4 text-center"
+      >
+        <p className="text-[13px] font-medium text-[var(--color-text-muted)]">{failureMessage}</p>
+        {!isEnded && !isEmpty ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex h-8 items-center rounded-full bg-[var(--color-fill)] px-3.5 text-[12px] font-semibold text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97]"
+          >
+            {translate(locale, 'common.retry')}
+          </button>
+        ) : null}
+      </div>
+      {footer}
+    </section>
+  );
 }
 
 export function FavoritesPage() {
@@ -381,6 +554,17 @@ export function FavoritesPage() {
     'favorites.lastUpdated',
     { time: formatHkClockFromMs(lastUpdated) },
   )}`;
+  const activeEtaRaw = activeRouteFavorite ? etaMap[activeRouteFavorite.id] : undefined;
+  const activeEtaResult =
+    activeRouteFavorite && activeEtaRaw && activeEtaRaw !== 'loading'
+      ? localizeMtrEtaResult(
+          activeEtaRaw,
+          activeRouteFavorite.operator,
+          mtrLookup,
+          locale,
+        )
+      : null;
+  const labelCopy = FAVORITE_DRAWER_LABEL_COPY[locale];
 
   return (
     <>
@@ -617,156 +801,150 @@ export function FavoritesPage() {
         onClose={() => setActiveId(null)}
         title={translate(locale, 'favorites.manageTitle')}
         locale={locale}
+        header={
+          activeItem
+            ? (titleId, closeButton) => (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    {activeItem.kind === 'route_stop' ? (
+                      <RouteBadge
+                        operator={activeItem.operator}
+                        mode={activeItem.mode}
+                        routeNumber={activeItem.routeNumber}
+                      />
+                    ) : (
+                      <ModeBadge mode={activeItem.mode} locale={locale} />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <h2
+                        id={titleId}
+                        className="min-w-0 truncate text-[17px] leading-tight font-bold tracking-[-0.015em] text-[var(--color-text)]"
+                      >
+                        {activeItem.kind === 'route_stop'
+                          ? `${translate(locale, 'eta.towards')} ${pickLocalized(activeItem.dest, locale)}`
+                          : pickLocalized(activeItem.stopName, locale)}
+                      </h2>
+                      <p className="mt-0.5 truncate text-[12.5px] leading-tight font-medium text-[var(--color-text-muted)]">
+                        {activeItem.kind === 'route_stop'
+                          ? pickLocalized(activeItem.stopName, locale)
+                          : `${
+                              showOperatorLabel(activeItem.operator, activeItem.mode)
+                                ? `${translate(locale, OPERATOR_LABEL_KEYS[activeItem.operator])} · `
+                                : ''
+                            }${translate(locale, 'favorites.stopEta')}`}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {activeRouteFavorite ? (
+                      <button
+                        type="button"
+                        aria-label={translate(locale, 'common.refresh')}
+                        title={translate(locale, 'common.refresh')}
+                        onClick={() => void refreshOne(activeRouteFavorite)}
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-fill)] text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97]"
+                      >
+                        <RefreshIcon className="h-4 w-4" />
+                      </button>
+                    ) : null}
+                    {closeButton}
+                  </div>
+                </div>
+              )
+            : undefined
+        }
       >
         {activeItem ? (
           <div className="space-y-3">
             {activeItem.kind === 'route_stop' ? (
-              <section className="rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <RouteBadge
-                      operator={activeItem.operator}
-                      mode={activeItem.mode}
-                      routeNumber={activeItem.routeNumber}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[20px] leading-tight font-bold text-[var(--color-text)]">
-                        {translate(locale, 'eta.towards')} {pickLocalized(activeItem.dest, locale)}
-                      </p>
-                      <p className="mt-0.5 truncate text-[13px] text-[var(--color-text-muted)]">
-                        {pickLocalized(activeItem.stopName, locale)} ·{' '}
-                        {translate(locale, 'eta.realtimeTitle')}
-                      </p>
-                    </div>
-                  </div>
-                  {activeRouteFavorite ? (
-                    <button
-                      type="button"
-                      aria-label={translate(locale, 'common.refresh')}
-                      title={translate(locale, 'common.refresh')}
-                      onClick={() => void refreshOne(activeRouteFavorite)}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-[var(--color-surface)] text-[var(--color-text)] dark:border-white/10"
-                    >
-                      <RefreshIcon className="h-4 w-4" />
-                    </button>
-                  ) : null}
-                </div>
-                <div className="mt-3">
-                  {etaMap[activeItem.id] === undefined || etaMap[activeItem.id] === 'loading' ? (
-                    <div
-                      role="status"
-                      aria-label={translate(locale, 'status.loading')}
-                      className="py-2"
-                    >
-                      <div className="h-4 w-24 animate-pulse rounded bg-[var(--color-divider)]" />
-                    </div>
-                  ) : activeRouteFavorite ? (
-                    <EtaDisplay
-                      result={localizeMtrEtaResult(
-                        etaMap[activeRouteFavorite.id] as Exclude<EtaEntry, 'loading'>,
-                        activeRouteFavorite.operator,
-                        mtrLookup,
-                        locale,
-                      )}
-                      locale={locale}
-                      showHeader={false}
-                      onRetry={() => void refreshOne(activeRouteFavorite)}
-                      pollIntervalSec={30}
-                    />
-                  ) : null}
-                </div>
-              </section>
-            ) : (
-              <section className="flex items-center gap-2.5 rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4">
-                <ModeBadge mode={activeItem.mode} locale={locale} />
-                <p className="min-w-0 flex-1 truncate text-[17px] font-bold text-[var(--color-text)]">
-                  {pickLocalized(activeItem.stopName, locale)}
-                </p>
-              </section>
-            )}
+              <FavoriteDrawerEtaCard
+                result={activeEtaResult}
+                locale={locale}
+                onRetry={() => {
+                  if (activeRouteFavorite) void refreshOne(activeRouteFavorite);
+                }}
+              />
+            ) : null}
 
             <form
               onSubmit={submitLabel}
-              className="rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4"
+              className="rounded-[18px] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]"
             >
-              <label
-                htmlFor="favorite-label-input"
-                className="text-[12px] font-semibold text-[var(--color-text-muted)]"
-              >
-                {translate(locale, 'favorites.editLabel')}
-              </label>
-              <div className="mt-2 flex items-center gap-2">
-                <input
-                  id="favorite-label-input"
-                  type="text"
-                  value={labelDraft}
-                  maxLength={MAX_FAVORITE_LABEL_LENGTH}
-                  onChange={(event) => setLabelDraft(event.target.value)}
-                  placeholder={translate(locale, 'favorites.labelPlaceholder')}
-                  className="min-h-11 min-w-0 flex-1 rounded-full border border-[var(--color-divider)] bg-[var(--color-bg)] px-4 text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-eta-primary)] focus:outline-none"
-                />
+              <div className="flex items-center gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <label
+                    htmlFor="favorite-label-input"
+                    className="block text-[11px] leading-none font-medium text-[var(--color-text-muted)]"
+                  >
+                    {labelCopy.label}
+                  </label>
+                  <input
+                    id="favorite-label-input"
+                    type="text"
+                    value={labelDraft}
+                    maxLength={MAX_FAVORITE_LABEL_LENGTH}
+                    onChange={(event) => setLabelDraft(event.target.value)}
+                    placeholder={labelCopy.placeholder}
+                    className="mt-1.5 h-7 w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-[15px] leading-none font-medium text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus-visible:rounded-md"
+                  />
+                </div>
                 <button
                   type="submit"
-                  className="min-h-11 shrink-0 rounded-full bg-[var(--color-segment-active)] px-4 text-sm font-semibold text-[var(--color-surface)]"
+                  className="h-9 shrink-0 rounded-full bg-[var(--color-segment-active)] px-4 text-[13px] font-semibold text-[var(--color-surface)] transition-transform duration-150 active:scale-[0.97]"
                 >
                   {translate(locale, 'common.save')}
                 </button>
               </div>
             </form>
 
+            <button
+              type="button"
+              onClick={() => {
+                if (activeItem.kind === 'stop') {
+                  setSelectedStop(stopRefFromFavorite(activeItem));
+                } else {
+                  setSelectedRoute({
+                    id: activeItem.routeId,
+                    operator: activeItem.operator,
+                    routeNumber: activeItem.routeNumber,
+                    highlightedStopId: activeItem.stopId,
+                  });
+                }
+                setActiveId(null);
+              }}
+              className="h-12 w-full rounded-full bg-[var(--color-segment-active)] text-[15px] font-semibold text-[var(--color-surface)] transition-transform duration-150 active:scale-[0.98]"
+            >
+              {translate(
+                locale,
+                activeItem.kind === 'stop' ? 'favorites.openStopEta' : 'route.viewStops',
+              )}{' '}
+              ›
+            </button>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-3 gap-2.5">
               <button
                 type="button"
                 onClick={() => moveWithinKind(activeItem, -1)}
                 disabled={!canMove(activeItem, -1)}
-                className="inline-flex min-h-11 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-[13px] font-semibold text-[var(--color-text)] disabled:opacity-40"
+                className="inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[var(--color-fill)] px-2 text-[13px] font-semibold whitespace-nowrap text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97] disabled:opacity-40"
               >
-                {translate(locale, 'favorites.moveUp')}
+                ↑ {translate(locale, 'favorites.moveUp')}
               </button>
               <button
                 type="button"
                 onClick={() => moveWithinKind(activeItem, 1)}
                 disabled={!canMove(activeItem, 1)}
-                className="inline-flex min-h-11 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-[13px] font-semibold text-[var(--color-text)] disabled:opacity-40"
+                className="inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[var(--color-fill)] px-2 text-[13px] font-semibold whitespace-nowrap text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97] disabled:opacity-40"
               >
-                {translate(locale, 'favorites.moveDown')}
+                ↓ {translate(locale, 'favorites.moveDown')}
               </button>
-              {activeItem.kind === 'stop' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedStop(stopRefFromFavorite(activeItem));
-                    setActiveId(null);
-                  }}
-                  className="inline-flex min-h-11 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-[13px] font-semibold text-[var(--color-text)]"
-                >
-                  {translate(locale, 'favorites.openStopEta')}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedRoute({
-                      id: activeItem.routeId,
-                      operator: activeItem.operator,
-                      routeNumber: activeItem.routeNumber,
-                      highlightedStopId: activeItem.stopId,
-                    });
-                    setActiveId(null);
-                  }}
-                  className="inline-flex min-h-11 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-[13px] font-semibold text-[var(--color-text)]"
-                >
-                  {translate(locale, 'route.viewStops')}
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => {
                   removeFavorite(activeItem.id);
                   setActiveId(null);
                 }}
-                className="inline-flex min-h-11 items-center rounded-full border border-danger/40 bg-[var(--color-surface)] px-4 text-[13px] font-semibold text-danger"
+                className="inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[#FEECEC] px-2 text-[13px] font-semibold whitespace-nowrap text-[#D02A1F] transition-transform duration-150 active:scale-[0.97] dark:bg-[#2E1517] dark:text-[#FF6B6B]"
               >
                 {translate(locale, 'favorites.remove')}
               </button>
