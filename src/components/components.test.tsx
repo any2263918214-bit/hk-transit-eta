@@ -602,7 +602,7 @@ describe('FavoritesPage 收藏路线行：上车站名与往终点站对调', ()
   it('上车站名为空时不渲染空白主行，仍正常显示往终点站', () => {
     const html = renderToStaticMarkup(
       <FavoriteRouteStopRow
-        item={{ ...baseStory, stopName: { zhHant: '', zhHans: '', en: '' } }}
+        item={{ ...baseFavorite, stopName: { zhHant: '', zhHans: '', en: '' } }}
         entry={result({ items: [prediction({ minutesLeft: 5 })] })}
         locale="zh-HK"
         onSelect={() => undefined}
