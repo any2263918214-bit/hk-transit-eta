@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { createErrorResult } from '../adapters/core/http';
 import { fetchEta, type EtaQuery } from '../adapters/registry';
 import { BottomSheet } from '../components/BottomSheet';
@@ -21,27 +13,12 @@ import { EmptyState } from '../components/StatusViews';
 import type { ArrivalEtaEntry } from '../components/TransitArrivalRow';
 import { loadOperatorRoutes } from '../data/loader';
 import { loadMtrStopLookup } from '../data/mtrStops';
-import {
-  favoriteToEtaQuery,
-  stopRefFromFavorite,
-  type StopRef,
-} from '../data/query';
+import { favoriteToEtaQuery, stopRefFromFavorite, type StopRef } from '../data/query';
 import { usePolling } from '../hooks/usePolling';
 import { OPERATOR_LABEL_KEYS, translate, type TranslationKey } from '../i18n';
-import {
-  MAX_FAVORITES_IMPORT_BYTES,
-  MAX_FAVORITE_LABEL_LENGTH,
-  useFavoritesStore,
-} from '../stores/favoritesStore';
+import { MAX_FAVORITES_IMPORT_BYTES, MAX_FAVORITE_LABEL_LENGTH, useFavoritesStore } from '../stores/favoritesStore';
 import { useLocaleStore } from '../stores/localeStore';
-import type {
-  EtaFetchResult,
-  EtaPrediction,
-  FavoriteItem,
-  FavoriteRouteStop,
-  FavoriteStop,
-  Locale,
-} from '../types/transit';
+import type { EtaFetchResult, EtaPrediction, FavoriteItem, FavoriteRouteStop, FavoriteStop, Locale } from '../types/transit';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
 import { showOperatorLabel } from '../utils/operatorLabel';
 import { formatHkClock, formatHkClockFromMs, isDelayedRemark, pickLocalized } from '../utils/timeFormat';
@@ -57,10 +34,7 @@ function isFailure(result: { status: string }): boolean {
   return result.status === 'error' || result.status === 'timeout' || result.status === 'cors_blocked';
 }
 
-function resolveFavoriteRowCountdown(
-  entry: EtaEntry | undefined,
-  locale: Locale,
-): { state: EtaCountdownState; delayed: boolean } {
+function resolveFavoriteRowCountdown(entry: EtaEntry | undefined, locale: Locale): { state: EtaCountdownState; delayed: boolean } {
   if (entry === undefined || entry === 'loading') {
     return { state: { kind: 'loading', pulse: entry === 'loading' }, delayed: false };
   }
@@ -68,32 +42,18 @@ function resolveFavoriteRowCountdown(
     return { state: { kind: 'none', label: translate(locale, 'eta.endedShort') }, delayed: false };
   }
   if (entry.status === 'empty') {
-    return {
-      state: { kind: 'none', label: translate(locale, 'eta.noServiceShort') },
-      delayed: false,
-    };
+    return { state: { kind: 'none', label: translate(locale, 'eta.noServiceShort') }, delayed: false };
   }
   if (entry.status !== 'ok' && entry.status !== 'stale') {
-    return {
-      state: { kind: 'none', label: translate(locale, 'eta.errorShort') },
-      delayed: false,
-    };
+    return { state: { kind: 'none', label: translate(locale, 'eta.errorShort') }, delayed: false };
   }
-
   const first = entry.items[0];
   if (!first) {
-    return {
-      state: { kind: 'none', label: translate(locale, 'eta.noServiceShort') },
-      delayed: false,
-    };
+    return { state: { kind: 'none', label: translate(locale, 'eta.noServiceShort') }, delayed: false };
   }
   if (first.isDeparted === true) {
-    return {
-      state: { kind: 'none', label: translate(locale, 'eta.departedShort') },
-      delayed: false,
-    };
+    return { state: { kind: 'none', label: translate(locale, 'eta.departedShort') }, delayed: false };
   }
-
   const minutes = first.minutesLeft;
   if (minutes === null) {
     return { state: { kind: 'none', label: '--' }, delayed: false };
@@ -101,7 +61,6 @@ function resolveFavoriteRowCountdown(
   if (minutes <= 0) {
     return { state: { kind: 'arriving' }, delayed: false };
   }
-
   return {
     state: { kind: 'minutes', minutes, scheduled: first.isScheduled === true },
     delayed: isDelayedRemark(first.remark),
@@ -128,7 +87,7 @@ export function FavoriteRouteStopRow({
     <button
       type="button"
       onClick={onSelect}
-      className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-opacity duration-150 active:opacity-70"
+      className="flex min-h-[76px] w-full min-w-0 flex-1 items-center gap-3.5 px-4 py-3.5 text-left transition-opacity duration-150 active:opacity-70"
     >
       <RouteBadge operator={item.operator} mode={item.mode} routeNumber={item.routeNumber} />
       <div className="min-w-0 flex-1">
@@ -160,7 +119,6 @@ export function FavoriteRouteStopRow({
   );
 }
 
-/** 收藏操作抽屉内的紧凑备注文案（仅该抽屉使用，保持 FavoritesPage 单文件改动边界） */
 const FAVORITE_DRAWER_LABEL_COPY: Record<Locale, { label: string; placeholder: string }> = {
   'zh-HK': { label: '備註', placeholder: '例如：上班' },
   'zh-CN': { label: '备注', placeholder: '例如：上班' },
@@ -174,7 +132,6 @@ function FavoriteEtaCountdown({ item, locale }: { item: EtaPrediction; locale: L
   const departed = item.isDeparted === true;
   const minutes = item.minutesLeft;
   const arriving = !departed && minutes !== null && minutes <= 0;
-
   if (departed) {
     return (
       <span className="text-[13px] leading-none font-medium text-[var(--color-text-muted)] whitespace-nowrap">
@@ -220,11 +177,7 @@ function FavoriteDrawerEtaCard({
 }) {
   if (result === null) {
     return (
-      <section
-        aria-busy="true"
-        aria-label={translate(locale, 'status.loading')}
-        className={DRAWER_CARD_CLASS}
-      >
+      <section aria-busy="true" aria-label={translate(locale, 'status.loading')} className={DRAWER_CARD_CLASS}>
         <div className="grid grid-cols-3">
           {[0, 1, 2].map((index) => (
             <div
@@ -246,18 +199,12 @@ function FavoriteDrawerEtaCard({
       </section>
     );
   }
-
-  const hasTrips =
-    (result.status === 'ok' || result.status === 'stale') && result.items.length > 0;
+  const hasTrips = (result.status === 'ok' || result.status === 'stale') && result.items.length > 0;
   const footer = (
     <p className="border-t border-[var(--color-separator)] px-3 py-2 text-center text-[11.5px] leading-none font-medium text-[var(--color-text-muted)] tabular-nums">
-      {translate(locale, 'eta.footer', {
-        time: formatHkClockFromMs(result.fetchedAt),
-        n: 30,
-      })}
+      {translate(locale, 'eta.footer', { time: formatHkClockFromMs(result.fetchedAt), n: 30 })}
     </p>
   );
-
   if (hasTrips) {
     return (
       <section className={DRAWER_CARD_CLASS}>
@@ -274,9 +221,7 @@ function FavoriteDrawerEtaCard({
               </span>
               <div className="mt-1 flex h-4 items-center justify-center">
                 {item.isScheduled ? (
-                  <span className="eta-scheduled-pill">
-                    {translate(locale, 'eta.scheduledBadge')}
-                  </span>
+                  <span className="eta-scheduled-pill">{translate(locale, 'eta.scheduledBadge')}</span>
                 ) : null}
               </div>
               <div className="mt-1 flex min-h-[25px] items-center justify-center">
@@ -289,10 +234,7 @@ function FavoriteDrawerEtaCard({
           ))}
         </div>
         {result.status === 'stale' ? (
-          <p
-            role="status"
-            className="border-t border-[var(--color-separator)] bg-warning-soft px-3 py-1.5 text-center text-[11px] leading-none font-medium text-warning"
-          >
+          <p role="status" className="border-t border-[var(--color-separator)] bg-warning-soft px-3 py-1.5 text-center text-[11px] leading-none font-medium text-warning">
             {translate(locale, 'eta.stale')}
           </p>
         ) : null}
@@ -300,7 +242,6 @@ function FavoriteDrawerEtaCard({
       </section>
     );
   }
-
   const isEnded = result.status === 'ended';
   const isEmpty = result.status === 'empty';
   const failureMessage = isEnded
@@ -308,7 +249,6 @@ function FavoriteDrawerEtaCard({
     : isEmpty
       ? translate(locale, 'eta.empty')
       : translate(locale, 'eta.unavailable');
-
   return (
     <section className={DRAWER_CARD_CLASS}>
       <div
@@ -339,7 +279,6 @@ export function FavoritesPage() {
   const moveFavorite = useFavoritesStore((state) => state.moveFavorite);
   const exportJson = useFavoritesStore((state) => state.exportJson);
   const importJson = useFavoritesStore((state) => state.importJson);
-
   const [etaMap, setEtaMap] = useState<Record<string, EtaEntry>>({});
   const [mtrLookup, setMtrLookup] = useState<MtrStopLookup | null>(null);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
@@ -351,7 +290,6 @@ export function FavoritesPage() {
   const [importText, setImportText] = useState('');
   const [backupMessage, setBackupMessage] = useState<BackupMessage | null>(null);
   const [copied, setCopied] = useState(false);
-
   const requestRef = useRef(0);
   const aliveRef = useRef(true);
   const oneSeqRef = useRef<Map<string, number>>(new Map());
@@ -373,24 +311,16 @@ export function FavoritesPage() {
     () => favorites.filter((item): item is FavoriteRouteStop => item.kind === 'route_stop'),
     [favorites],
   );
-
   const routeStopsRef = useRef(routeStops);
   useEffect(() => {
     routeStopsRef.current = routeStops;
   }, [routeStops]);
 
-  // 仅以「排序后的 route_stop 稳定 ID 签名」驱动自动全量刷新：
-  // 改备注 / 移动顺序 / 增删站点收藏不会改变签名，不触发全量 ETA 刷新。
   const routeStopIdsKey = useMemo(
-    () =>
-      routeStops
-        .map((item) => item.id)
-        .sort()
-        .join('|'),
+    () => routeStops.map((item) => item.id).sort().join('|'),
     [routeStops],
   );
 
-  // 收藏列表变化时清理已删除 route_stop 的旧 ETA，避免已删条目继续占内存或被渲染
   useEffect(() => {
     const ids = new Set(routeStops.map((item) => item.id));
     setEtaMap((previous) => {
@@ -408,15 +338,11 @@ export function FavoritesPage() {
     () => favorites.filter((item): item is FavoriteStop => item.kind === 'stop'),
     [favorites],
   );
-
   const activeItem = useMemo(
     () => (activeId ? favorites.find((item) => item.id === activeId) ?? null : null),
     [favorites, activeId],
   );
-
-  const activeRouteFavorite =
-    activeItem && activeItem.kind === 'route_stop' ? activeItem : null;
-
+  const activeRouteFavorite = activeItem && activeItem.kind === 'route_stop' ? activeItem : null;
   const hasMtrFavorite = useMemo(
     () => favorites.some((item) => item.operator === 'MTR'),
     [favorites],
@@ -441,7 +367,6 @@ export function FavoritesPage() {
       return favoriteToEtaQuery(favorite);
     }
     try {
-      // GMB 需站序推导 stopSeq；MTR 支线需终点码 destCodes
       const routes = await loadOperatorRoutes(favorite.operator);
       return favoriteToEtaQuery(favorite, routes);
     } catch {
@@ -463,7 +388,6 @@ export function FavoritesPage() {
         }
         return next;
       });
-
       let newest = 0;
       await Promise.all(
         items.map(async (favorite) => {
@@ -477,8 +401,7 @@ export function FavoritesPage() {
             setEtaMap((previous) => ({ ...previous, [favorite.id]: result }));
           } catch (error) {
             if (!aliveRef.current || requestRef.current !== requestId) return;
-            const message =
-              error instanceof Error && error.message ? error.message : 'ETA 请求异常';
+            const message = error instanceof Error && error.message ? error.message : 'ETA 请求异常';
             setEtaMap((previous) => ({
               ...previous,
               [favorite.id]: createErrorResult('error', 'client', message, Date.now()),
@@ -498,10 +421,7 @@ export function FavoritesPage() {
       const token = (oneSeqRef.current.get(favorite.id) ?? 0) + 1;
       oneSeqRef.current.set(favorite.id, token);
       const isCurrent = (): boolean =>
-        aliveRef.current &&
-        requestRef.current === requestId &&
-        oneSeqRef.current.get(favorite.id) === token;
-
+        aliveRef.current && requestRef.current === requestId && oneSeqRef.current.get(favorite.id) === token;
       setEtaMap((previous) => ({ ...previous, [favorite.id]: 'loading' }));
       try {
         const query = await buildQuery(favorite);
@@ -513,8 +433,7 @@ export function FavoritesPage() {
         if (!isFailure(result)) setLastUpdated(result.fetchedAt);
       } catch (error) {
         if (!isCurrent()) return;
-        const message =
-          error instanceof Error && error.message ? error.message : 'ETA 请求异常';
+        const message = error instanceof Error && error.message ? error.message : 'ETA 请求异常';
         setEtaMap((previous) => ({
           ...previous,
           [favorite.id]: createErrorResult('error', 'client', message, Date.now()),
@@ -523,10 +442,7 @@ export function FavoritesPage() {
         if (isCurrent()) {
           setEtaMap((previous) =>
             previous[favorite.id] === 'loading'
-              ? {
-                  ...previous,
-                  [favorite.id]: createErrorResult('error', 'client', 'ETA 请求已中断', Date.now()),
-                }
+              ? { ...previous, [favorite.id]: createErrorResult('error', 'client', 'ETA 請求已中斷', Date.now()) }
               : previous,
           );
         }
@@ -537,35 +453,28 @@ export function FavoritesPage() {
 
   useEffect(() => {
     if (routeStopIdsKey === '') {
-      // 列表清空时也调用 refreshAll，确保 requestRef 自增并作废在途旧请求
       void refreshAll(false);
       return;
     }
     void refreshAll(false);
   }, [routeStopIdsKey, refreshAll]);
 
-  usePolling(() => refreshAll(true), {
-    intervalMs: 30_000,
-    enabled: routeStops.length > 0,
-  });
+  usePolling(() => refreshAll(true), { intervalMs: 30_000, enabled: routeStops.length > 0 });
 
   const openActions = (item: FavoriteItem): void => {
     setActiveId(item.id);
     setLabelDraft(item.label ?? '');
   };
-
   const submitLabel = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (!activeItem) return;
     updateLabel(activeItem.id, labelDraft);
     setActiveId(null);
   };
-
   const sameKind = useCallback(
     (kind: FavoriteItem['kind']): FavoriteItem[] => favorites.filter((item) => item.kind === kind),
     [favorites],
   );
-
   const canMove = useCallback(
     (item: FavoriteItem, direction: -1 | 1): boolean => {
       const list = sameKind(item.kind);
@@ -574,7 +483,6 @@ export function FavoritesPage() {
     },
     [sameKind],
   );
-
   const moveWithinKind = useCallback(
     (item: FavoriteItem, direction: -1 | 1): void => {
       const list = sameKind(item.kind);
@@ -592,9 +500,7 @@ export function FavoritesPage() {
     try {
       await navigator.clipboard.writeText(exportJson());
       setCopied(true);
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => {
         copyTimerRef.current = null;
         setCopied(false);
@@ -603,7 +509,6 @@ export function FavoritesPage() {
       setBackupMessage({ tone: 'error', text: translate(locale, 'favorites.copyError') });
     }
   };
-
   const handleDownload = (): void => {
     const blob = new Blob([exportJson()], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -615,7 +520,6 @@ export function FavoritesPage() {
     anchor.remove();
     URL.revokeObjectURL(url);
   };
-
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -630,19 +534,13 @@ export function FavoritesPage() {
         setImportText(text);
         setBackupMessage(null);
       })
-      .catch(() => {
-        setBackupMessage({ tone: 'error', text: translate(locale, 'favorites.importError') });
-      });
+      .catch(() => setBackupMessage({ tone: 'error', text: translate(locale, 'favorites.importError') }));
     event.target.value = '';
   };
-
   const handleImport = (): void => {
     const result = importJson(importText);
     if (result.ok) {
-      setBackupMessage({
-        tone: 'ok',
-        text: translate(locale, 'favorites.importSuccess', { n: result.imported }),
-      });
+      setBackupMessage({ tone: 'ok', text: translate(locale, 'favorites.importSuccess', { n: result.imported }) });
       setImportText('');
     } else {
       let errorKey: TranslationKey = 'favorites.importError';
@@ -653,20 +551,11 @@ export function FavoritesPage() {
   };
 
   const exportText = backupOpen ? exportJson() : '';
-  const subtitle = `${translate(locale, 'favorites.count', { n: favorites.length })} · ${translate(
-    locale,
-    'favorites.lastUpdated',
-    { time: formatHkClockFromMs(lastUpdated) },
-  )}`;
+  const subtitle = `${translate(locale, 'favorites.count', { n: favorites.length })} · ${translate(locale, 'favorites.lastUpdated', { time: formatHkClockFromMs(lastUpdated) })}`;
   const activeEtaRaw = activeRouteFavorite ? etaMap[activeRouteFavorite.id] : undefined;
   const activeEtaResult =
     activeRouteFavorite && activeEtaRaw && activeEtaRaw !== 'loading'
-      ? localizeMtrEtaResult(
-          activeEtaRaw,
-          activeRouteFavorite.operator,
-          mtrLookup,
-          locale,
-        )
+      ? localizeMtrEtaResult(activeEtaRaw, activeRouteFavorite.operator, mtrLookup, locale)
       : null;
   const labelCopy = FAVORITE_DRAWER_LABEL_COPY[locale];
 
@@ -704,362 +593,332 @@ export function FavoritesPage() {
         }
       />
       <section aria-label={translate(locale, 'nav.favorites')} className="space-y-3 px-4 pt-2">
-      {favorites.length === 0 ? (
-        <EmptyState
-          locale={locale}
-          title={translate(locale, 'favorites.empty')}
-          description={translate(locale, 'favorites.emptyHint')}
-        >
-          <a
-            href="#/nearby"
-            className="inline-flex min-h-11 items-center rounded-full bg-[var(--color-text)] px-5 text-sm font-semibold text-[var(--color-bg)] transition-transform duration-150 active:scale-[0.97]"
+        {favorites.length === 0 ? (
+          <EmptyState
+            locale={locale}
+            title={translate(locale, 'favorites.empty')}
+            description={translate(locale, 'favorites.emptyHint')}
           >
-            {translate(locale, 'nav.nearby')}
-          </a>
-          <a
-            href="#/search"
-            className="inline-flex min-h-11 items-center rounded-full bg-[var(--color-fill)] px-5 text-sm font-semibold text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97]"
-          >
-            {translate(locale, 'nav.search')}
-          </a>
-        </EmptyState>
-      ) : (
-        <div className="space-y-4">
-          {routeStops.length > 0 ? (
-            <ul className="card-flat overflow-hidden rounded-[24px] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]">
-              {routeStops.map((item) => (
-                <li key={item.id} className="inset-divider inset-divider-route">
-                  <FavoriteRouteStopRow
-                    item={item}
-                    entry={etaMap[item.id]}
-                    locale={locale}
-                    onSelect={() => openActions(item)}
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-
-          {stopFavorites.length > 0 ? (
-            <section aria-label={translate(locale, 'favorites.stopsSection')} className="space-y-3">
-              <h2 className="px-1 text-[12.5px] font-semibold tracking-[0.005em] text-[var(--color-text-muted)]">
-                {translate(locale, 'favorites.stopsSection')}
-              </h2>
-              <ul className="space-y-3">
-                {stopFavorites.map((item) => (
-                  <li
-                    key={item.id}
-                    className="card-flat flex items-center gap-1 overflow-hidden rounded-[24px] bg-[var(--color-surface)] pr-1 pl-4 [box-shadow:var(--color-card-shadow)]"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setSelectedStop(stopRefFromFavorite(item))}
-                      className="flex min-h-[64px] min-w-0 flex-1 items-center gap-2 py-2.5 text-left transition-opacity duration-150 active:opacity-70"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <ModeBadge mode={item.mode} locale={locale} />
-                          {item.label ? (
-                            <span className="truncate rounded-full bg-[var(--color-fill)] px-2 py-0.5 text-[11px] leading-none font-semibold text-[var(--color-text)]">
-                              {item.label}
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="text-stop-title mt-1 truncate text-[var(--color-text)]">
-                          {pickLocalized(item.stopName, locale)}
-                        </p>
-                        <p className="text-caption-optical mt-0.5 truncate text-[var(--color-text-muted)]">
-                          {showOperatorLabel(item.operator, item.mode)
-                            ? `${translate(locale, OPERATOR_LABEL_KEYS[item.operator])} · `
-                            : ''}
-                          {translate(locale, 'favorites.stopEta')}
-                        </p>
-                      </div>
-                      <ChevronRightIcon className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={translate(locale, 'favorites.moreActions')}
-                      onClick={() => openActions(item)}
-                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-transform duration-150 active:scale-[0.97]"
-                    >
-                      <MoreIcon className="h-5 w-5" />
-                    </button>
+            <a
+              href="#/nearby"
+              className="inline-flex min-h-11 items-center rounded-full bg-[var(--color-text)] px-5 text-sm font-semibold text-[var(--color-bg)] transition-transform duration-150 active:scale-[0.97]"
+            >
+              {translate(locale, 'nav.nearby')}
+            </a>
+            <a
+              href="#/search"
+              className="inline-flex min-h-11 items-center rounded-full bg-[var(--color-fill)] px-5 text-sm font-semibold text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97]"
+            >
+              {translate(locale, 'nav.search')}
+            </a>
+          </EmptyState>
+        ) : (
+          <div className="space-y-4">
+            {routeStops.length > 0 ? (
+              <ul className="card-flat overflow-hidden rounded-[24px] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]">
+                {routeStops.map((item) => (
+                  <li key={item.id} className="inset-divider inset-divider-route">
+                    <FavoriteRouteStopRow
+                      item={item}
+                      entry={etaMap[item.id]}
+                      locale={locale}
+                      onSelect={() => openActions(item)}
+                    />
                   </li>
                 ))}
               </ul>
-            </section>
-          ) : null}
-        </div>
-      )}
-
-      {selectedStop ? (
-        <StopDetailSheet
-          key={selectedStop.id}
-          stop={selectedStop}
-          locale={locale}
-          onClose={() => setSelectedStop(null)}
-          onOpenRoute={(route) => {
-            setSelectedRoute({
-              id: route.id,
-              operator: route.operator,
-              routeNumber: route.routeNumber,
-              highlightedStopId: selectedStop.id,
-            });
-          }}
-        />
-      ) : null}
-
-      <BottomSheet
-        open={backupOpen}
-        onClose={() => setBackupOpen(false)}
-        title={translate(locale, 'favorites.backupTitle')}
-        locale={locale}
-      >
-        <div className="space-y-3">
-          <section className="rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4">
-            <h3 className="text-[14px] font-bold text-[var(--color-text)]">
-              {translate(locale, 'favorites.export')}
-            </h3>
-            <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
-              {translate(locale, 'favorites.exportHint')}
-            </p>
-            <textarea
-              readOnly
-              rows={6}
-              value={exportText}
-              aria-label={translate(locale, 'favorites.export')}
-              className="mt-2 w-full resize-none rounded-2xl border border-[var(--color-divider)] bg-[var(--color-bg)] p-3 font-mono text-xs text-[var(--color-text)]"
-            />
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => void handleCopy()}
-                className="min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
-              >
-                {translate(locale, copied ? 'common.copied' : 'common.copy')}
-              </button>
-              <button
-                type="button"
-                onClick={handleDownload}
-                className="min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
-              >
-                {translate(locale, 'common.download')}
-              </button>
-            </div>
-          </section>
-
-          <section className="rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4">
-            <h3 className="text-[14px] font-bold text-[var(--color-text)]">
-              {translate(locale, 'favorites.import')}
-            </h3>
-            <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
-              {translate(locale, 'favorites.importHint')}
-            </p>
-            <label className="mt-2 inline-flex min-h-11 cursor-pointer items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]">
-              {translate(locale, 'favorites.chooseFile')}
-              <input
-                type="file"
-                accept="application/json,.json"
-                onChange={handleFileChange}
-                className="sr-only"
-              />
-            </label>
-            <textarea
-              rows={5}
-              value={importText}
-              maxLength={MAX_FAVORITES_IMPORT_BYTES}
-              onChange={(event) => setImportText(event.target.value)}
-              placeholder={translate(locale, 'favorites.importPlaceholder')}
-              aria-label={translate(locale, 'favorites.import')}
-              className="mt-2 w-full resize-none rounded-2xl border border-[var(--color-divider)] bg-[var(--color-bg)] p-3 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]"
-            />
-            <button
-              type="button"
-              onClick={handleImport}
-              className="mt-2 min-h-11 rounded-full bg-[var(--color-segment-active)] px-5 text-sm font-semibold text-[var(--color-surface)]"
-            >
-              {translate(locale, 'favorites.importButton')}
-            </button>
-            {backupMessage ? (
-              <p
-                role={backupMessage.tone === 'error' ? 'alert' : 'status'}
-                className={`mt-2 text-sm ${
-                  backupMessage.tone === 'error' ? 'text-danger' : 'text-[var(--color-accent-teal)]'
-                }`}
-              >
-                {backupMessage.text}
-              </p>
             ) : null}
-          </section>
-        </div>
-      </BottomSheet>
-
-      <BottomSheet
-        open={activeItem !== null}
-        onClose={() => setActiveId(null)}
-        title={translate(locale, 'favorites.manageTitle')}
-        locale={locale}
-        header={
-          activeItem
-            ? (titleId, closeButton) => (
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    {activeItem.kind === 'route_stop' ? (
-                      <RouteBadge
-                        operator={activeItem.operator}
-                        mode={activeItem.mode}
-                        routeNumber={activeItem.routeNumber}
-                      />
-                    ) : (
-                      <ModeBadge mode={activeItem.mode} locale={locale} />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <h2
-                        id={titleId}
-                        className="min-w-0 truncate text-[17px] leading-tight font-bold tracking-[-0.015em] text-[var(--color-text)]"
-                      >
-                        {activeItem.kind === 'route_stop'
-                          ? `${translate(locale, 'eta.towards')} ${pickLocalized(activeItem.dest, locale)}`
-                          : pickLocalized(activeItem.stopName, locale)}
-                      </h2>
-                      <p className="mt-0.5 truncate text-[12.5px] leading-tight font-medium text-[var(--color-text-muted)]">
-                        {activeItem.kind === 'route_stop'
-                          ? pickLocalized(activeItem.stopName, locale)
-                          : `${
-                              showOperatorLabel(activeItem.operator, activeItem.mode)
-                                ? `${translate(locale, OPERATOR_LABEL_KEYS[activeItem.operator])} · `
-                                : ''
-                            }${translate(locale, 'favorites.stopEta')}`}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {activeRouteFavorite ? (
+            {stopFavorites.length > 0 ? (
+              <section aria-label={translate(locale, 'favorites.stopsSection')} className="space-y-3">
+                <h2 className="px-1 text-[12.5px] font-semibold tracking-[0.005em] text-[var(--color-text-muted)]">
+                  {translate(locale, 'favorites.stopsSection')}
+                </h2>
+                <ul className="space-y-3">
+                  {stopFavorites.map((item) => (
+                    <li
+                      key={item.id}
+                      className="card-flat flex items-center gap-1 overflow-hidden rounded-[24px] bg-[var(--color-surface)] pr-1 pl-4 [box-shadow:var(--color-card-shadow)]"
+                    >
                       <button
                         type="button"
-                        aria-label={translate(locale, 'common.refresh')}
-                        title={translate(locale, 'common.refresh')}
-                        onClick={() => void refreshOne(activeRouteFavorite)}
-                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-fill)] text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97]"
+                        onClick={() => setSelectedStop(stopRefFromFavorite(item))}
+                        className="flex min-h-[64px] min-w-0 flex-1 items-center gap-2 py-2.5 text-left transition-opacity duration-150 active:opacity-70"
                       >
-                        <RefreshIcon className="h-4 w-4" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <ModeBadge mode={item.mode} locale={locale} />
+                            {item.label ? (
+                              <span className="truncate rounded-full bg-[var(--color-fill)] px-2 py-0.5 text-[11px] leading-none font-semibold text-[var(--color-text)]">
+                                {item.label}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-stop-title mt-1 truncate text-[var(--color-text)]">
+                            {pickLocalized(item.stopName, locale)}
+                          </p>
+                          <p className="text-caption-optical mt-0.5 truncate text-[var(--color-text-muted)]">
+                            {showOperatorLabel(item.operator, item.mode)
+                              ? `${translate(locale, OPERATOR_LABEL_KEYS[item.operator])} · `
+                              : ''}
+                            {translate(locale, 'favorites.stopEta')}
+                          </p>
+                        </div>
+                        <ChevronRightIcon className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" />
                       </button>
-                    ) : null}
-                    {closeButton}
-                  </div>
-                </div>
-              )
-            : undefined
-        }
-      >
-        {activeItem ? (
-          <div className="space-y-3">
-            {activeItem.kind === 'route_stop' ? (
-              <FavoriteDrawerEtaCard
-                result={activeEtaResult}
-                locale={locale}
-                onRetry={() => {
-                  if (activeRouteFavorite) void refreshOne(activeRouteFavorite);
-                }}
-              />
+                      <button
+                        type="button"
+                        aria-label={translate(locale, 'favorites.moreActions')}
+                        onClick={() => openActions(item)}
+                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-transform duration-150 active:scale-[0.97]"
+                      >
+                        <MoreIcon className="h-5 w-5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ) : null}
+          </div>
+        )}
 
-            <form
-              onSubmit={submitLabel}
-              className="rounded-[18px] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]"
-            >
-              <div className="flex items-center gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <label
-                    htmlFor="favorite-label-input"
-                    className="block text-[11px] leading-none font-medium text-[var(--color-text-muted)]"
-                  >
-                    {labelCopy.label}
-                  </label>
-                  <input
-                    id="favorite-label-input"
-                    type="text"
-                    value={labelDraft}
-                    maxLength={MAX_FAVORITE_LABEL_LENGTH}
-                    onChange={(event) => setLabelDraft(event.target.value)}
-                    placeholder={labelCopy.placeholder}
-                    className="mt-1.5 h-7 w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-[15px] leading-none font-medium text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus-visible:rounded-md"
-                  />
-                </div>
+        {selectedStop ? (
+          <StopDetailSheet
+            key={selectedStop.id}
+            stop={selectedStop}
+            locale={locale}
+            onClose={() => setSelectedStop(null)}
+            onOpenRoute={(route) => {
+              setSelectedRoute({
+                id: route.id,
+                operator: route.operator,
+                routeNumber: route.routeNumber,
+                highlightedStopId: selectedStop.id,
+              });
+            }}
+          />
+        ) : null}
+
+        <BottomSheet
+          open={backupOpen}
+          onClose={() => setBackupOpen(false)}
+          title={translate(locale, 'favorites.backupTitle')}
+          locale={locale}
+        >
+          <div className="space-y-3">
+            <section className="rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4">
+              <h3 className="text-[14px] font-bold text-[var(--color-text)]">
+                {translate(locale, 'favorites.export')}
+              </h3>
+              <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
+                {translate(locale, 'favorites.exportHint')}
+              </p>
+              <textarea
+                readOnly
+                rows={6}
+                value={exportText}
+                aria-label={translate(locale, 'favorites.export')}
+                className="mt-2 w-full resize-none rounded-2xl border border-[var(--color-divider)] bg-[var(--color-bg)] p-3 font-mono text-xs text-[var(--color-text)]"
+              />
+              <div className="mt-2 flex flex-wrap gap-2">
                 <button
-                  type="submit"
-                  className="h-9 shrink-0 rounded-full bg-[var(--color-segment-active)] px-4 text-[13px] font-semibold text-[var(--color-surface)] transition-transform duration-150 active:scale-[0.97]"
+                  type="button"
+                  onClick={() => void handleCopy()}
+                  className="min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
                 >
-                  {translate(locale, 'common.save')}
+                  {translate(locale, copied ? 'common.copied' : 'common.copy')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  className="min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
+                >
+                  {translate(locale, 'common.download')}
                 </button>
               </div>
-            </form>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (activeItem.kind === 'stop') {
-                  setSelectedStop(stopRefFromFavorite(activeItem));
-                } else {
-                  setSelectedRoute({
-                    id: activeItem.routeId,
-                    operator: activeItem.operator,
-                    routeNumber: activeItem.routeNumber,
-                    highlightedStopId: activeItem.stopId,
-                  });
-                }
-                setActiveId(null);
-              }}
-              className="h-12 w-full rounded-full bg-[var(--color-segment-active)] text-[15px] font-semibold text-[var(--color-surface)] transition-transform duration-150 active:scale-[0.98]"
-            >
-              {translate(
-                locale,
-                activeItem.kind === 'stop' ? 'favorites.openStopEta' : 'route.viewStops',
-              )}{' '}
-              ›
-            </button>
-
-            <div className="grid grid-cols-3 gap-2.5">
+            </section>
+            <section className="rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4">
+              <h3 className="text-[14px] font-bold text-[var(--color-text)]">
+                {translate(locale, 'favorites.import')}
+              </h3>
+              <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
+                {translate(locale, 'favorites.importHint')}
+              </p>
+              <label className="mt-2 inline-flex min-h-11 cursor-pointer items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]">
+                {translate(locale, 'favorites.chooseFile')}
+                <input type="file" accept="application/json,.json" onChange={handleFileChange} className="sr-only" />
+              </label>
+              <textarea
+                rows={5}
+                value={importText}
+                maxLength={MAX_FAVORITES_IMPORT_BYTES}
+                onChange={(event) => setImportText(event.target.value)}
+                placeholder={translate(locale, 'favorites.importPlaceholder')}
+                aria-label={translate(locale, 'favorites.import')}
+                className="mt-2 w-full resize-none rounded-2xl border border-[var(--color-divider)] bg-[var(--color-bg)] p-3 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]"
+              />
               <button
                 type="button"
-                onClick={() => moveWithinKind(activeItem, -1)}
-                disabled={!canMove(activeItem, -1)}
-                className="inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[var(--color-fill)] px-2 text-[13px] font-semibold whitespace-nowrap text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97] disabled:opacity-40"
+                onClick={handleImport}
+                className="mt-2 min-h-11 rounded-full bg-[var(--color-segment-active)] px-5 text-sm font-semibold text-[var(--color-surface)]"
               >
-                ↑ {translate(locale, 'favorites.moveUp')}
+                {translate(locale, 'favorites.importButton')}
               </button>
-              <button
-                type="button"
-                onClick={() => moveWithinKind(activeItem, 1)}
-                disabled={!canMove(activeItem, 1)}
-                className="inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[var(--color-fill)] px-2 text-[13px] font-semibold whitespace-nowrap text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97] disabled:opacity-40"
-              >
-                ↓ {translate(locale, 'favorites.moveDown')}
-              </button>
+              {backupMessage ? (
+                <p
+                  role={backupMessage.tone === 'error' ? 'alert' : 'status'}
+                  className={`mt-2 text-sm ${backupMessage.tone === 'error' ? 'text-danger' : 'text-[var(--color-accent-teal)]'}`}
+                >
+                  {backupMessage.text}
+                </p>
+              ) : null}
+            </section>
+          </div>
+        </BottomSheet>
+
+        <BottomSheet
+          open={activeItem !== null}
+          onClose={() => setActiveId(null)}
+          title={translate(locale, 'favorites.manageTitle')}
+          locale={locale}
+          header={
+            activeItem
+              ? (titleId, closeButton) => (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      {activeItem.kind === 'route_stop' ? (
+                        <RouteBadge operator={activeItem.operator} mode={activeItem.mode} routeNumber={activeItem.routeNumber} />
+                      ) : (
+                        <ModeBadge mode={activeItem.mode} locale={locale} />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <h2
+                          id={titleId}
+                          className="min-w-0 truncate text-[17px] leading-tight font-bold tracking-[-0.015em] text-[var(--color-text)]"
+                        >
+                          {activeItem.kind === 'route_stop'
+                            ? `${translate(locale, 'eta.towards')} ${pickLocalized(activeItem.dest, locale)}`
+                            : pickLocalized(activeItem.stopName, locale)}
+                        </h2>
+                        <p className="mt-0.5 truncate text-[12.5px] leading-tight font-medium text-[var(--color-text-muted)]">
+                          {activeItem.kind === 'route_stop'
+                            ? pickLocalized(activeItem.stopName, locale)
+                            : `${showOperatorLabel(activeItem.operator, activeItem.mode) ? `${translate(locale, OPERATOR_LABEL_KEYS[activeItem.operator])} · ` : ''}${translate(locale, 'favorites.stopEta')}`}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {activeRouteFavorite ? (
+                        <button
+                          type="button"
+                          aria-label={translate(locale, 'common.refresh')}
+                          title={translate(locale, 'common.refresh')}
+                          onClick={() => void refreshOne(activeRouteFavorite)}
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-fill)] text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97]"
+                        >
+                          <RefreshIcon className="h-4 w-4" />
+                        </button>
+                      ) : null}
+                      {closeButton}
+                    </div>
+                  </div>
+                )
+              : undefined
+          }
+        >
+          {activeItem ? (
+            <div className="space-y-3">
+              {activeItem.kind === 'route_stop' ? (
+                <FavoriteDrawerEtaCard
+                  result={activeEtaResult}
+                  locale={locale}
+                  onRetry={() => {
+                    if (activeRouteFavorite) void refreshOne(activeRouteFavorite);
+                  }}
+                />
+              ) : null}
+              <form onSubmit={submitLabel} className="rounded-[18px] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]">
+                <div className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <label htmlFor="favorite-label-input" className="block text-[11px] leading-none font-medium text-[var(--color-text-muted)]">
+                      {labelCopy.label}
+                    </label>
+                    <input
+                      id="favorite-label-input"
+                      type="text"
+                      value={labelDraft}
+                      maxLength={MAX_FAVORITE_LABEL_LENGTH}
+                      onChange={(event) => setLabelDraft(event.target.value)}
+                      placeholder={labelCopy.placeholder}
+                      className="mt-1.5 h-7 w-full min-w-0 appearance-none border-0 bg-transparent p-0 text-[15px] leading-none font-medium text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus-visible:rounded-md"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="h-9 shrink-0 rounded-full bg-[var(--color-segment-active)] px-4 text-[13px] font-semibold text-[var(--color-surface)] transition-transform duration-150 active:scale-[0.97]"
+                  >
+                    {translate(locale, 'common.save')}
+                  </button>
+                </div>
+              </form>
               <button
                 type="button"
                 onClick={() => {
-                  removeFavorite(activeItem.id);
+                  if (activeItem.kind === 'stop') {
+                    setSelectedStop(stopRefFromFavorite(activeItem));
+                  } else {
+                    setSelectedRoute({
+                      id: activeItem.routeId,
+                      operator: activeItem.operator,
+                      routeNumber: activeItem.routeNumber,
+                      highlightedStopId: activeItem.stopId,
+                    });
+                  }
                   setActiveId(null);
                 }}
-                className="inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[#FEECEC] px-2 text-[13px] font-semibold whitespace-nowrap text-[#D02A1F] transition-transform duration-150 active:scale-[0.97] dark:bg-[#2E1517] dark:text-[#FF6B6B]"
+                className="h-12 w-full rounded-full bg-[var(--color-segment-active)] text-[15px] font-semibold text-[var(--color-surface)] transition-transform duration-150 active:scale-[0.98]"
               >
-                {translate(locale, 'favorites.remove')}
+                {translate(locale, activeItem.kind === 'stop' ? 'favorites.openStopEta' : 'route.viewStops')} ›
               </button>
+              <div className="grid grid-cols-3 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => moveWithinKind(activeItem, -1)}
+                  disabled={!canMove(activeItem, -1)}
+                  className="inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[var(--color-fill)] px-2 text-[13px] font-semibold whitespace-nowrap text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97] disabled:opacity-40"
+                >
+                  ↑ {translate(locale, 'favorites.moveUp')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => moveWithinKind(activeItem, 1)}
+                  disabled={!canMove(activeItem, 1)}
+                  className="inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[var(--color-fill)] px-2 text-[13px] font-semibold whitespace-nowrap text-[var(--color-text)] transition-transform duration-150 active:scale-[0.97] disabled:opacity-40"
+                >
+                  ↓ {translate(locale, 'favorites.moveDown')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    removeFavorite(activeItem.id);
+                    setActiveId(null);
+                  }}
+                  className="inline-flex h-11 min-w-0 items-center justify-center rounded-full bg-[#FEECEC] px-2 text-[13px] font-semibold whitespace-nowrap text-[#D02A1F] transition-transform duration-150 active:scale-[0.97] dark:bg-[#2E1517] dark:text-[#FF6B6B]"
+                >
+                  {translate(locale, 'favorites.remove')}
+                </button>
+              </div>
             </div>
-          </div>
-        ) : null}
-      </BottomSheet>
+          ) : null}
+        </BottomSheet>
 
-      {selectedRoute ? (
-        <RouteDetailSheet
-          key={selectedRoute.id + (selectedRoute.highlightedStopId ?? '')}
-          target={selectedRoute}
-          locale={locale}
-          onClose={() => setSelectedRoute(null)}
-        />
-      ) : null}
+        {selectedRoute ? (
+          <RouteDetailSheet
+            key={selectedRoute.id + (selectedRoute.highlightedStopId ?? '')}
+            target={selectedRoute}
+            locale={locale}
+            onClose={() => setSelectedRoute(null)}
+          />
+        ) : null}
       </section>
     </>
   );

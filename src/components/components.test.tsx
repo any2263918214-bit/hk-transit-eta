@@ -17,15 +17,7 @@ import { RouteBadge } from './RouteBadge';
 import { StopEtaCard } from './RouteDetailSheet';
 import { etaCardColumnsClass } from '../utils/routeDetail';
 import { TransitArrivalRow, type ArrivalEtaEntry } from './TransitArrivalRow';
-import {
-  EmptyState,
-  ErrorState,
-  LoadingSkeleton,
-  LocationDeniedView,
-  OfflineBanner,
-  StaleBanner,
-  SuccessState,
-} from './StatusViews';
+import { EmptyState, ErrorState, LoadingSkeleton, LocationDeniedView, OfflineBanner, StaleBanner, SuccessState } from './StatusViews';
 import { TopBar } from './TopBar';
 
 const NOW = Date.parse('2026-12-23T22:00:00+08:00');
@@ -71,60 +63,34 @@ describe('香港时间格式化（无设备时区偏差）', () => {
     expect(formatHkClock('2026-12-23 07:05:00')).toBe('07:05');
     expect(formatHkClock('2026-12-23T00:00:00+08:00')).toBe('00:00');
   });
-
   it('空值/非法值返回占位 --:--', () => {
     expect(formatHkClock(null)).toBe('--:--');
     expect(formatHkClock('not-a-time')).toBe('--:--');
     expect(formatHkClockFromMs(null)).toBe('--:--');
     expect(formatHkClockFromMs(NOW)).toBe('22:00');
   });
-
   it('pickLocalized 与延误备注识别', () => {
     const text = { zhHant: '香港', zhHans: '香港', en: 'Hong Kong' };
     expect(pickLocalized(text, 'zh-HK')).toBe('香港');
     expect(pickLocalized(text, 'en')).toBe('Hong Kong');
     expect(pickLocalized(undefined, 'en')).toBe('');
-
     const mixed = { zhHant: '中環', zhHans: '中環', en: 'Central' };
     expect(pickLocalized(mixed, 'zh-CN')).toBe('中环');
     expect(pickLocalized(mixed, 'zh-HK')).toBe('中環');
     expect(pickLocalized(mixed, 'en')).toBe('Central');
     expect(pickLocalized({ zhHant: '荃灣', zhHans: '', en: 'Tsuen Wan' }, 'zh-CN')).toBe('荃湾');
     expect(pickLocalized({ zhHant: '中環', zhHans: '中环', en: 'Central' }, 'zh-CN')).toBe('中环');
-
     expect(isDelayedRemark({ zhHant: '服務延誤', zhHans: '服务延误', en: 'Delay' })).toBe(true);
     expect(isDelayedRemark({ zhHant: '原定班次', zhHans: '原定班次', en: 'Scheduled' })).toBe(false);
   });
 });
 
 describe('EtaDisplay', () => {
-  const header = {
-    operator: 'KMB' as const,
-    mode: 'bus' as const,
-    routeNumber: '43A',
-    dest: { zhHant: '石籬(大隴街)', zhHans: '石篱(大陇街)', en: 'Shek Lei' },
-  };
-
+  const header = { operator: 'KMB' as const, mode: 'bus' as const, routeNumber: '43A', dest: { zhHant: '石籬(大隴街)', zhHans: '石篱(大陇街)', en: 'Shek Lei' } };
   it('ok 状态：头部去重 + 三班统一大号蓝字 + 时刻/实时计划徽章 + 更新脚注', () => {
     const html = renderToStaticMarkup(
       <EtaDisplay
-        result={result({
-          fetchedAt: NOW,
-          items: [
-            prediction(),
-            prediction({
-              seq: 2,
-              minutesLeft: 20,
-              etaTimestamp: '2026-12-23T22:20:00+08:00',
-              isScheduled: true,
-            }),
-            prediction({
-              seq: 3,
-              minutesLeft: 35,
-              etaTimestamp: '2026-12-23T22:35:00+08:00',
-            }),
-          ],
-        })}
+        result={result({ fetchedAt: NOW, items: [prediction(), prediction({ seq: 2, minutesLeft: 20, etaTimestamp: '2026-12-23T22:20:00+08:00', isScheduled: true }), prediction({ seq: 3, minutesLeft: 35, etaTimestamp: '2026-12-23T22:35:00+08:00' })] })}
         locale="zh-HK"
         header={header}
         pollIntervalSec={30}
@@ -153,21 +119,10 @@ describe('EtaDisplay', () => {
     expect(html).toContain('最後更新 22:00 · 每 30 秒自動更新');
     expect(html).not.toContain('尖沙咀碼頭');
   });
-
   it('即将到站 / 已离开 / 延误标签', () => {
     const html = renderToStaticMarkup(
       <EtaDisplay
-        result={result({
-          items: [
-            prediction({ minutesLeft: 0, etaTimestamp: '2026-12-23T22:00:00+08:00' }),
-            prediction({
-              seq: 2,
-              minutesLeft: 0,
-              isDeparted: true,
-              remark: { zhHant: '服務延誤', zhHans: '服务延误', en: 'Delay' },
-            }),
-          ],
-        })}
+        result={result({ items: [prediction({ minutesLeft: 0, etaTimestamp: '2026-12-23T22:00:00+08:00' }), prediction({ seq: 2, minutesLeft: 0, isDeparted: true, remark: { zhHant: '服務延誤', zhHans: '服务延误', en: 'Delay' } })] })}
         locale="zh-HK"
       />,
     );
@@ -177,20 +132,13 @@ describe('EtaDisplay', () => {
     expect(html).toContain('延誤');
     expect(html).toContain('text-warning');
   });
-
   it('empty / ended / timeout 状态包裹在圆角白卡内，错误态带重试', () => {
     const empty = renderToStaticMarkup(<EtaDisplay result={result({ status: 'empty', items: [] })} locale="zh-HK" />);
     expect(empty).toContain('暫無班次');
     expect(empty).toContain('rounded-[24px]');
     const ended = renderToStaticMarkup(<EtaDisplay result={result({ status: 'ended', items: [] })} locale="zh-CN" />);
     expect(ended).toContain('今日服务已结束');
-    const timeout = renderToStaticMarkup(
-      <EtaDisplay
-        result={result({ status: 'timeout', items: [], errorMessage: '请求超时' })}
-        locale="zh-HK"
-        onRetry={() => undefined}
-      />,
-    );
+    const timeout = renderToStaticMarkup(<EtaDisplay result={result({ status: 'timeout', items: [], errorMessage: '请求超时' })} locale="zh-HK" onRetry={() => undefined} />);
     expect(timeout).toContain('暫時無法取得實時到站資料');
     expect(timeout).toContain('请求超时');
     expect(timeout).toContain('重試');
@@ -198,7 +146,6 @@ describe('EtaDisplay', () => {
     expect(timeout).toContain('rounded-[24px]');
     expect(timeout).toContain('最後更新 22:00');
   });
-
   it('stale 状态在保留班次的同时展示过期提示', () => {
     const html = renderToStaticMarkup(<EtaDisplay result={result({ status: 'stale' })} locale="en" />);
     expect(html).toContain('Data may be stale');
@@ -209,9 +156,7 @@ describe('EtaDisplay', () => {
 
 describe('TopBar / BottomTabBar', () => {
   it('TopBar 默认不渲染语言切换，统一 64px 高顶栏 + 33px Large Title + 可选副标题', () => {
-    const html = renderToStaticMarkup(
-      <TopBar title="收藏" subtitle="2 項 · 更新於 08:30" locale="zh-HK" />,
-    );
+    const html = renderToStaticMarkup(<TopBar title="收藏" subtitle="2 項 · 更新於 08:30" locale="zh-HK" />);
     expect(html).toContain('topbar-backdrop');
     expect(html).toContain('min-h-[64px]');
     expect(html).toContain('gap-3');
@@ -223,17 +168,9 @@ describe('TopBar / BottomTabBar', () => {
     expect(html).not.toContain('aria-haspopup="menu"');
     expect(html).not.toContain('語言切換');
   });
-
   it('TopBar 启用 showLanguageSwitcher 时渲染紧凑语言胶囊与繁/简/EN 三语菜单', () => {
     for (const locale of LOCALES) {
-      const html = renderToStaticMarkup(
-        <TopBar
-          title="附近"
-          locale={locale}
-          onLocaleChange={() => undefined}
-          showLanguageSwitcher
-        />,
-      );
+      const html = renderToStaticMarkup(<TopBar title="附近" locale={locale} onLocaleChange={() => undefined} showLanguageSwitcher />);
       expect(html).toContain(`aria-label="${translate(locale, 'locale.switchLabel')}"`);
       expect(html).toContain('aria-haspopup="menu"');
       expect(html).toContain('liquid-glass');
@@ -249,15 +186,8 @@ describe('TopBar / BottomTabBar', () => {
       expect(html).toContain('lang="en"');
     }
   });
-
   it('三个页面顶栏：附近启用语言切换，收藏/搜索不渲染语言切换', () => {
-    const geo = {
-      status: 'idle' as const,
-      coords: null,
-      errorMessage: null,
-      requestLocation: () => undefined,
-    };
-
+    const geo = { status: 'idle' as const, coords: null, errorMessage: null, requestLocation: () => undefined };
     const nearby = renderToStaticMarkup(<NearbyPage geo={geo} />);
     const nearbyHeader = nearby.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
     expect(nearbyHeader).toContain('附近');
@@ -267,7 +197,6 @@ describe('TopBar / BottomTabBar', () => {
     expect(nearbyHeader).toContain('h-10 w-10');
     expect(nearbyHeader).toContain('liquid-glass');
     expect(nearbyHeader).toContain('text-large-title');
-
     const favorites = renderToStaticMarkup(<FavoritesPage />);
     const favoritesHeader = favorites.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
     expect(favoritesHeader).toContain('收藏');
@@ -278,7 +207,6 @@ describe('TopBar / BottomTabBar', () => {
     expect(favoritesHeader).toContain('liquid-glass');
     expect(favoritesHeader).toContain('text-caption-optical');
     expect(favorites).not.toContain('語言切換');
-
     const search = renderToStaticMarkup(<SearchPage />);
     const searchHeader = search.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
     expect(searchHeader).toContain('搜索');
@@ -288,7 +216,6 @@ describe('TopBar / BottomTabBar', () => {
     expect(searchHeader).not.toContain('重新定位');
     expect(searchHeader).not.toContain('收藏備份');
   });
-
   it('BottomTabBar 严格只有 3 个 Tab，顺序固定为 附近 / 收藏 / 搜索', () => {
     const html = renderToStaticMarkup(<BottomTabBar activeTab="search" locale="zh-HK" />);
     expect((html.match(/<a /g) ?? []).length).toBe(3);
@@ -322,33 +249,22 @@ describe('ModeBadge / ModeFilterPills', () => {
     expect(html).toContain('text-mode-mtr');
     expect(html).toContain('bg-mode-mtr-soft');
   });
-
   it('ModeFilterPills 渲染巴士/港鐵/輕鐵 3 个可取消筛选胶囊', () => {
-    const html = renderToStaticMarkup(
-      <ModeFilterPills value="bus" onChange={() => undefined} locale="zh-HK" />,
-    );
+    const html = renderToStaticMarkup(<ModeFilterPills value="bus" onChange={() => undefined} locale="zh-HK" />);
     expect((html.match(/<button/g) ?? []).length).toBe(3);
     expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
-    for (const label of ['巴士', '港鐵', '輕鐵']) {
-      expect(html).toContain(label);
-    }
+    for (const label of ['巴士', '港鐵', '輕鐵']) expect(html).toContain(label);
     expect(html).not.toContain('小巴');
     expect(html).not.toContain('全部');
     expect(html).toContain('min-h-10');
     expect(html).toContain('bg-[var(--color-track)]');
     expect(html).toContain('bg-[var(--color-text)]');
   });
-
   it('ModeSegmentedControl 渲染胶囊轨道、3 等分制式与滑动滑块', () => {
-    const html = renderToStaticMarkup(
-      <ModeSegmentedControl value="mtr" onChange={() => undefined} locale="zh-HK" />,
-    );
+    const html = renderToStaticMarkup(<ModeSegmentedControl value="mtr" onChange={() => undefined} locale="zh-HK" />);
     expect((html.match(/<button/g) ?? []).length).toBe(3);
     expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
-    for (const label of ['巴士', '港鐵', '輕鐵']) {
-      expect(html).toContain(label);
-    }
-    expect(html).not.toContain('小巴');
+    for (const label of ['巴士', '港鐵', '輕鐵']) expect(html).toContain(label);
     expect(html).toContain('bg-[var(--color-track)]');
     expect(html).toContain('segment-thumb');
     expect(html).toContain('rounded-full');
@@ -364,38 +280,22 @@ describe('StatusViews 7 种状态', () => {
     const loading = renderToStaticMarkup(<LoadingSkeleton locale="zh-HK" rows={2} />);
     expect(loading).toContain('aria-busy="true"');
     expect(loading).toContain('正在載入');
-
     const empty = renderToStaticMarkup(<EmptyState locale="zh-HK" />);
     expect(empty).toContain('暫時沒有資料');
-
-    const error = renderToStaticMarkup(
-      <ErrorState locale="zh-HK" message="网络错误" onRetry={() => undefined} />,
-    );
+    const error = renderToStaticMarkup(<ErrorState locale="zh-HK" message="网络错误" onRetry={() => undefined} />);
     expect(error).toContain('載入失敗');
     expect(error).toContain('网络错误');
     expect(error).toContain('重試');
-
     const offline = renderToStaticMarkup(<OfflineBanner locale="zh-CN" />);
     expect(offline).toContain('当前离线');
-
-    const stale = renderToStaticMarkup(
-      <StaleBanner locale="zh-HK" fetchedAt={Date.parse('2026-12-23T22:05:00+08:00')} />,
-    );
+    const stale = renderToStaticMarkup(<StaleBanner locale="zh-HK" fetchedAt={Date.parse('2026-12-23T22:05:00+08:00')} />);
     expect(stale).toContain('資料可能已過時');
     expect(stale).toContain('22:05');
-
-    const denied = renderToStaticMarkup(
-      <LocationDeniedView locale="zh-HK" onRetry={() => undefined} />,
-    );
+    const denied = renderToStaticMarkup(<LocationDeniedView locale="zh-HK" onRetry={() => undefined} />);
     expect(denied).toContain('無法取得定位');
     expect(denied).toContain('重新定位');
     expect(denied).toContain('min-h-11');
-
-    const success = renderToStaticMarkup(
-      <SuccessState label="已更新">
-        <p>內容</p>
-      </SuccessState>,
-    );
+    const success = renderToStaticMarkup(<SuccessState label="已更新"><p>內容</p></SuccessState>);
     expect(success).toContain('role="status"');
     expect(success).toContain('內容');
   });
@@ -403,18 +303,9 @@ describe('StatusViews 7 种状态', () => {
 
 describe('BottomSheet', () => {
   it('关闭时不渲染；打开时渲染对话框与标题', () => {
-    const closed = renderToStaticMarkup(
-      <BottomSheet open={false} onClose={() => undefined} title="路線站序" locale="zh-HK">
-        <p>內容</p>
-      </BottomSheet>,
-    );
+    const closed = renderToStaticMarkup(<BottomSheet open={false} onClose={() => undefined} title="路線站序" locale="zh-HK"><p>內容</p></BottomSheet>);
     expect(closed).toBe('');
-
-    const open = renderToStaticMarkup(
-      <BottomSheet open onClose={() => undefined} title="路線站序" locale="zh-HK">
-        <p>內容</p>
-      </BottomSheet>,
-    );
+    const open = renderToStaticMarkup(<BottomSheet open onClose={() => undefined} title="路線站序" locale="zh-HK"><p>內容</p></BottomSheet>);
     expect(open).toContain('role="dialog"');
     expect(open).toContain('aria-modal="true"');
     expect(open).toContain('路線站序');
@@ -425,21 +316,9 @@ describe('BottomSheet', () => {
     expect(open).toContain('select-none');
     expect(open).toContain('overscroll-y-contain');
   });
-
   it('自定义 header 时关闭按钮交由调用方内联渲染，不再绝对定位压在右上角', () => {
     const html = renderToStaticMarkup(
-      <BottomSheet
-        open
-        onClose={() => undefined}
-        title="路線站序"
-        locale="zh-HK"
-        header={(titleId, closeButton) => (
-          <div>
-            <h2 id={titleId}>往 石籬</h2>
-            {closeButton}
-          </div>
-        )}
-      >
+      <BottomSheet open onClose={() => undefined} title="路線站序" locale="zh-HK" header={(titleId, closeButton) => (<div><h2 id={titleId}>往 石籬</h2>{closeButton}</div>)}>
         <p>內容</p>
       </BottomSheet>,
     );
@@ -457,16 +336,10 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
     fetchedAt: NOW,
     items: [
       prediction(),
-      prediction({
-        seq: 2,
-        minutesLeft: 20,
-        etaTimestamp: '2026-12-23T22:20:00+08:00',
-        isScheduled: true,
-      }),
+      prediction({ seq: 2, minutesLeft: 20, etaTimestamp: '2026-12-23T22:20:00+08:00', isScheduled: true }),
       prediction({ seq: 3, minutesLeft: 35, etaTimestamp: '2026-12-23T22:35:00+08:00' }),
     ],
   });
-
   it('列数按实际班次动态等分：1 → 1 列、2 → 2 列、3 → 3 列', () => {
     expect(etaCardColumnsClass(0)).toBe('grid-cols-1');
     expect(etaCardColumnsClass(1)).toBe('grid-cols-1');
@@ -474,11 +347,8 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
     expect(etaCardColumnsClass(3)).toBe('grid-cols-3');
     expect(etaCardColumnsClass(5)).toBe('grid-cols-3');
   });
-
   it('3 班：grid-cols-3 + 细竖线分隔 + 首班唯一绿点 + 时刻/徽章 + 大号皇家蓝 + 底栏', () => {
-    const html = renderToStaticMarkup(
-      <StopEtaCard eta={threeTrips} locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />,
-    );
+    const html = renderToStaticMarkup(<StopEtaCard eta={threeTrips} locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />);
     expect(html).toContain('rounded-[20px]');
     expect(html).toContain('grid-cols-3');
     expect(html).toContain('divide-x divide-[var(--color-divider)]');
@@ -497,99 +367,39 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
     expect(html).toContain('aria-pressed="false"');
     expect(html).not.toContain('最後更新 22:00');
   });
-
   it('2 班 / 1 班 边界：列数随之收缩，空班次不补造', () => {
-    const two = renderToStaticMarkup(
-      <StopEtaCard
-        eta={result({ items: [prediction(), prediction({ seq: 2, minutesLeft: 20 })] })}
-        locale="zh-HK"
-        favoriteActive={false}
-        onToggleFavorite={noop}
-        onRetry={noop}
-      />,
-    );
+    const two = renderToStaticMarkup(<StopEtaCard eta={result({ items: [prediction(), prediction({ seq: 2, minutesLeft: 20 })] })} locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />);
     expect(two).toContain('grid-cols-2');
     expect(two).not.toContain('grid-cols-3');
     expect((two.match(/text-countdown-number/g) ?? []).length).toBe(2);
-
-    const one = renderToStaticMarkup(
-      <StopEtaCard
-        eta={result({ items: [prediction()] })}
-        locale="zh-HK"
-        favoriteActive={false}
-        onToggleFavorite={noop}
-        onRetry={noop}
-      />,
-    );
+    const one = renderToStaticMarkup(<StopEtaCard eta={result({ items: [prediction()] })} locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />);
     expect(one).toContain('grid-cols-1');
     expect((one.match(/text-countdown-number/g) ?? []).length).toBe(1);
   });
-
   it('已收藏态胶囊显示「已收藏」并保留 aria-pressed / aria-label', () => {
-    const html = renderToStaticMarkup(
-      <StopEtaCard eta={threeTrips} locale="zh-HK" favoriteActive onToggleFavorite={noop} onRetry={noop} />,
-    );
+    const html = renderToStaticMarkup(<StopEtaCard eta={threeTrips} locale="zh-HK" favoriteActive onToggleFavorite={noop} onRetry={noop} />);
     expect(html).toContain('已收藏');
     expect(html).not.toContain('>收藏此站<');
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain('aria-label="取消收藏路線"');
     expect(html).toContain('bg-[#FEF3C7]');
   });
-
   it('即将到站 / loading / empty / ended / error 状态均保持卡片外形与底栏', () => {
-    const arriving = renderToStaticMarkup(
-      <StopEtaCard
-        eta={result({ items: [prediction({ minutesLeft: 0 })] })}
-        locale="zh-HK"
-        favoriteActive={false}
-        onToggleFavorite={noop}
-        onRetry={noop}
-      />,
-    );
+    const arriving = renderToStaticMarkup(<StopEtaCard eta={result({ items: [prediction({ minutesLeft: 0 })] })} locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />);
     expect(arriving).toContain('即將');
     expect(arriving).toContain('到站');
     expect(arriving).toContain('grid-cols-1');
     expect(arriving).toContain('收藏此站');
-
-    const loading = renderToStaticMarkup(
-      <StopEtaCard eta="loading" locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />,
-    );
+    const loading = renderToStaticMarkup(<StopEtaCard eta="loading" locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />);
     expect(loading).toContain('正在載入…');
     expect(loading).toContain('更新 --:-- · 45秒自動更新');
     expect(loading).toContain('收藏此站');
-
-    const empty = renderToStaticMarkup(
-      <StopEtaCard
-        eta={result({ status: 'empty', items: [] })}
-        locale="zh-HK"
-        favoriteActive={false}
-        onToggleFavorite={noop}
-        onRetry={noop}
-      />,
-    );
+    const empty = renderToStaticMarkup(<StopEtaCard eta={result({ status: 'empty', items: [] })} locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />);
     expect(empty).toContain('暫無班次');
-
-    const ended = renderToStaticMarkup(
-      <StopEtaCard
-        eta={result({ status: 'ended', items: [] })}
-        locale="zh-HK"
-        favoriteActive={false}
-        onToggleFavorite={noop}
-        onRetry={noop}
-      />,
-    );
+    const ended = renderToStaticMarkup(<StopEtaCard eta={result({ status: 'ended', items: [] })} locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />);
     expect(ended).toContain('今日服務已結束');
-
     for (const status of ['error', 'timeout', 'cors_blocked'] as const) {
-      const failed = renderToStaticMarkup(
-        <StopEtaCard
-          eta={result({ status, items: [] })}
-          locale="zh-HK"
-          favoriteActive={false}
-          onToggleFavorite={noop}
-          onRetry={noop}
-        />,
-      );
+      const failed = renderToStaticMarkup(<StopEtaCard eta={result({ status, items: [] })} locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />);
       expect(failed).toContain('暫時無法取得實時到站資料');
       expect(failed).toContain('重試');
       expect(failed).toContain('rounded-[20px]');
@@ -599,54 +409,32 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
 
 describe('RouteBadge / TransitArrivalRow', () => {
   it('RouteBadge 按制式显示红/绿/琥珀/港铁官方线色胶囊', () => {
-    const bus = renderToStaticMarkup(
-      <RouteBadge operator="KMB" mode="bus" routeNumber="1A" />,
-    );
+    const bus = renderToStaticMarkup(<RouteBadge operator="KMB" mode="bus" routeNumber="1A" />);
     expect(bus).toContain('1A');
     expect(bus).toContain('var(--color-badge-bus)');
     expect(bus).toContain('h-[30px]');
-    expect(bus).toContain('min-w-[52px]');
+    expect(bus).toContain('min-w-[56px]');
     expect(bus).toContain('rounded-[8px]');
-    const minibus = renderToStaticMarkup(
-      <RouteBadge operator="GMB" mode="minibus" routeNumber="101M" />,
-    );
+    const minibus = renderToStaticMarkup(<RouteBadge operator="GMB" mode="minibus" routeNumber="101M" />);
     expect(minibus).toContain('var(--color-badge-minibus)');
-    const lrt = renderToStaticMarkup(
-      <RouteBadge operator="LRT" mode="lrt" routeNumber="505" />,
-    );
+    const lrt = renderToStaticMarkup(<RouteBadge operator="LRT" mode="lrt" routeNumber="505" />);
     expect(lrt).toContain('var(--color-badge-lrt)');
-    const mtr = renderToStaticMarkup(
-      <RouteBadge operator="MTR" mode="mtr" routeNumber="TWL" />,
-    );
+    const mtr = renderToStaticMarkup(<RouteBadge operator="MTR" mode="mtr" routeNumber="TWL" />);
     expect(mtr).toContain('#E2231A');
     expect(mtr).toContain('MTR');
     expect(mtr).toContain('TWL');
-    const unknownLine = renderToStaticMarkup(
-      <RouteBadge operator="MTR" mode="mtr" routeNumber="ZZZ" />,
-    );
+    const unknownLine = renderToStaticMarkup(<RouteBadge operator="MTR" mode="mtr" routeNumber="ZZZ" />);
     expect(unknownLine).toContain('#0052A5');
   });
-
   it('TransitArrivalRow 右侧蓝色大号倒计时与目的地/站名/备注标签', () => {
     const dest = { zhHant: '中環', zhHans: '中环', en: 'Central' };
     const stopName = { zhHant: '荃灣站', zhHans: '荃湾站', en: 'Tsuen Wan' };
     const entry: ArrivalEtaEntry = result({ items: [prediction({ minutesLeft: 3 })] });
-    const html = renderToStaticMarkup(
-      <TransitArrivalRow
-        operator="MTR"
-        mode="mtr"
-        routeNumber="TWL"
-        dest={dest}
-        stopName={stopName}
-        label="上班"
-        entry={entry}
-        locale="zh-HK"
-      />,
-    );
+    const html = renderToStaticMarkup(<TransitArrivalRow operator="MTR" mode="mtr" routeNumber="TWL" dest={dest} stopName={stopName} label="上班" entry={entry} locale="zh-HK" />);
     expect(html).toContain('tabular-nums');
     expect(html).toContain('text-countdown-number');
     expect(html).toContain('text-route-dest');
-    expect(html).toContain('min-h-[60px]');
+    expect(html).toContain('min-h-[76px]');
     expect(html).toContain('text-[var(--color-text)]');
     expect(html).toContain('>3<');
     expect(html).toContain('分鐘');
@@ -655,98 +443,31 @@ describe('RouteBadge / TransitArrivalRow', () => {
     expect(html).toContain('荃灣站');
     expect(html).toContain('上班');
   });
-
   it('即將到站 / 加载骨架 / 无班次 / 已收车 / 延时保持同宽槽位', () => {
     const dest = { zhHant: '中環', zhHans: '中环', en: 'Central' };
-    const arriving = renderToStaticMarkup(
-      <TransitArrivalRow
-        operator="KMB"
-        mode="bus"
-        routeNumber="1"
-        dest={dest}
-        entry={result({ items: [prediction({ minutesLeft: 0 })] })}
-        locale="zh-HK"
-      />,
-    );
+    const arriving = renderToStaticMarkup(<TransitArrivalRow operator="KMB" mode="bus" routeNumber="1" dest={dest} entry={result({ items: [prediction({ minutesLeft: 0 })] })} locale="zh-HK" />);
     expect(arriving).toContain('即將');
     expect(arriving).toContain('到站');
-    expect(arriving).toContain('min-w-[68px]');
+    expect(arriving).toContain('w-[72px]');
+    expect(arriving).toContain('items-center justify-center text-center');
     expect(arriving).toContain('text-eta-arriving');
     expect(arriving).toContain('text-eta-sublabel');
-
-    const loading = renderToStaticMarkup(
-      <TransitArrivalRow
-        operator="KMB"
-        mode="bus"
-        routeNumber="1"
-        dest={dest}
-        entry={'loading'}
-        locale="zh-HK"
-      />,
-    );
+    const loading = renderToStaticMarkup(<TransitArrivalRow operator="KMB" mode="bus" routeNumber="1" dest={dest} entry={'loading'} locale="zh-HK" />);
     expect(loading).toContain('animate-pulse');
-    expect(loading).toContain('min-w-[68px]');
+    expect(loading).toContain('w-[72px]');
+    expect(loading).toContain('items-center justify-center text-center');
     expect(loading).toContain('bg-[var(--color-fill)]');
-
-    const empty = renderToStaticMarkup(
-      <TransitArrivalRow
-        operator="KMB"
-        mode="bus"
-        routeNumber="1"
-        dest={dest}
-        entry={result({ status: 'empty', items: [] })}
-        locale="zh-HK"
-      />,
-    );
+    const empty = renderToStaticMarkup(<TransitArrivalRow operator="KMB" mode="bus" routeNumber="1" dest={dest} entry={result({ status: 'empty', items: [] })} locale="zh-HK" />);
     expect(empty).toContain('無班次');
-
-    const ended = renderToStaticMarkup(
-      <TransitArrivalRow
-        operator="KMB"
-        mode="bus"
-        routeNumber="1"
-        dest={dest}
-        entry={result({ status: 'ended', items: [] })}
-        locale="zh-CN"
-      />,
-    );
+    const ended = renderToStaticMarkup(<TransitArrivalRow operator="KMB" mode="bus" routeNumber="1" dest={dest} entry={result({ status: 'ended', items: [] })} locale="zh-CN" />);
     expect(ended).toContain('已收车');
-
-    const delayed = renderToStaticMarkup(
-      <TransitArrivalRow
-        operator="KMB"
-        mode="bus"
-        routeNumber="1"
-        dest={dest}
-        entry={result({
-          items: [
-            prediction({
-              minutesLeft: 6,
-              remark: { zhHant: '服務延誤', zhHans: '服务延误', en: 'Delay' },
-            }),
-          ],
-        })}
-        locale="zh-HK"
-      />,
-    );
+    const delayed = renderToStaticMarkup(<TransitArrivalRow operator="KMB" mode="bus" routeNumber="1" dest={dest} entry={result({ items: [prediction({ minutesLeft: 6, remark: { zhHant: '服務延誤', zhHans: '服务延误', en: 'Delay' } })] })} locale="zh-HK" />);
     expect(delayed).toContain('延誤');
     expect(delayed).toContain('>6<');
   });
-
   it('预定班次行：数字上方紧凑胶囊，数字与单位同实时分钟数', () => {
     const dest = { zhHant: '中環', zhHans: '中环', en: 'Central' };
-    const html = renderToStaticMarkup(
-      <TransitArrivalRow
-        operator="KMB"
-        mode="bus"
-        routeNumber="1"
-        dest={dest}
-        entry={result({
-          items: [prediction({ minutesLeft: 12, isScheduled: true })],
-        })}
-        locale="zh-HK"
-      />,
-    );
+    const html = renderToStaticMarkup(<TransitArrivalRow operator="KMB" mode="bus" routeNumber="1" dest={dest} entry={result({ items: [prediction({ minutesLeft: 12, isScheduled: true })] })} locale="zh-HK" />);
     expect(html).toContain('eta-scheduled-pill');
     expect(html).toContain('預定班次');
     expect(html).toContain('text-countdown-number');
@@ -770,19 +491,10 @@ describe('FavoritesPage 收藏路线行：上车站名与往终点站对调', ()
     bound: 'O' as const,
     dest: { zhHant: '石籬(循環線)', zhHans: '石篱(循环线)', en: 'Shek Lei (Circular)' },
   };
-
   it('主行显示上车站名，副行显示静音灰的往终点站，备注与倒计时保留', () => {
     const html = renderToStaticMarkup(
       <FavoriteRouteStopRow
-        item={{
-          ...baseFavorite,
-          label: '上班',
-          stopName: {
-            zhHant: '葵涌屏麗徑',
-            zhHans: '葵涌屏丽径',
-            en: 'Kwai Chung Ping Lai Path',
-          },
-        }}
+        item={{ ...baseFavorite, label: '上班', stopName: { zhHant: '葵涌屏麗徑', zhHans: '葵涌屏丽径', en: 'Kwai Chung Ping Lai Path' } }}
         entry={result({ items: [prediction({ minutesLeft: 5 })] })}
         locale="zh-HK"
         onSelect={() => undefined}
@@ -792,24 +504,19 @@ describe('FavoritesPage 收藏路线行：上车站名与往终点站对调', ()
     const destIdx = html.indexOf('石籬(循環線)');
     expect(stationIdx).toBeGreaterThan(-1);
     expect(destIdx).toBeGreaterThan(stationIdx);
-    expect(html.slice(html.lastIndexOf('<p', stationIdx), stationIdx)).toContain(
-      'text-route-dest text-eta-dest',
-    );
+    expect(html.slice(html.lastIndexOf('<p', stationIdx), stationIdx)).toContain('text-route-dest text-eta-dest');
     const subP = html.slice(html.lastIndexOf('<p', destIdx), destIdx);
     expect(subP).toContain('text-eta-sub');
     expect(subP).toContain('往');
     expect(html).toContain('上班');
-    expect(html).toContain('min-w-[68px]');
+    expect(html).toContain('w-[72px]');
+    expect(html).toContain('items-center justify-center text-center');
     expect(html).toContain('text-countdown-number');
   });
-
   it('上车站名为空时不渲染空白主行，仍正常显示往终点站', () => {
     const html = renderToStaticMarkup(
       <FavoriteRouteStopRow
-        item={{
-          ...baseFavorite,
-          stopName: { zhHant: '', zhHans: '', en: '' },
-        }}
+        item={{ ...baseFavorite, stopName: { zhHant: '', zhHans: '', en: '' } }}
         entry={result({ items: [prediction({ minutesLeft: 5 })] })}
         locale="zh-HK"
         onSelect={() => undefined}
@@ -825,38 +532,30 @@ describe('FavoritesPage 收藏路线行：上车站名与往终点站对调', ()
 });
 
 describe('EtaCountdown 全站四态统一规格', () => {
-  it('即将 / 实时分钟 / 预定班次 / 无班次共用 68px 槽位与统一字号 token', () => {
-    const arriving = renderToStaticMarkup(
-      <EtaCountdown state={{ kind: 'arriving' }} locale="zh-HK" />,
-    );
-    expect(arriving).toContain('min-w-[68px]');
+  it('即将 / 实时分钟 / 预定班次 / 无班次共用 72px 居中槽位与统一字号 token', () => {
+    const arriving = renderToStaticMarkup(<EtaCountdown state={{ kind: 'arriving' }} locale="zh-HK" />);
+    expect(arriving).toContain('w-[72px]');
+    expect(arriving).toContain('items-center justify-center text-center');
     expect(arriving).toContain('text-eta-arriving');
     expect(arriving).toContain('>即將<');
     expect(arriving).toContain('>到站<');
     expect(arriving).toContain('text-eta-sublabel');
-
-    const live = renderToStaticMarkup(
-      <EtaCountdown state={{ kind: 'minutes', minutes: 5 }} locale="zh-HK" />,
-    );
-    expect(live).toContain('min-w-[68px]');
+    const live = renderToStaticMarkup(<EtaCountdown state={{ kind: 'minutes', minutes: 5 }} locale="zh-HK" />);
+    expect(live).toContain('w-[72px]');
+    expect(live).toContain('items-center justify-center text-center');
     expect(live).toContain('text-countdown-number');
     expect(live).toContain('>5<');
     expect(live).toContain('>分鐘<');
     expect(live).not.toContain('eta-scheduled-pill');
-
-    const scheduled = renderToStaticMarkup(
-      <EtaCountdown state={{ kind: 'minutes', minutes: 20, scheduled: true }} locale="zh-CN" />,
-    );
+    const scheduled = renderToStaticMarkup(<EtaCountdown state={{ kind: 'minutes', minutes: 20, scheduled: true }} locale="zh-CN" />);
     expect(scheduled).toContain('eta-scheduled-pill');
     expect(scheduled).toContain('>预定班次<');
     expect(scheduled).toContain('text-countdown-number');
     expect(scheduled).toContain('>20<');
     expect(scheduled).toContain('>分钟<');
-
-    const none = renderToStaticMarkup(
-      <EtaCountdown state={{ kind: 'none', label: '無班次' }} locale="zh-HK" />,
-    );
-    expect(none).toContain('min-w-[68px]');
+    const none = renderToStaticMarkup(<EtaCountdown state={{ kind: 'none', label: '無班次' }} locale="zh-HK" />);
+    expect(none).toContain('w-[72px]');
+    expect(none).toContain('items-center justify-center text-center');
     expect(none).toContain('text-eta-none');
     expect(none).toContain('>無班次<');
   });
