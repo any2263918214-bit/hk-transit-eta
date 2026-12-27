@@ -18,7 +18,7 @@ import { usePolling } from '../hooks/usePolling';
 import { OPERATOR_LABEL_KEYS, translate, type TranslationKey } from '../i18n';
 import { MAX_FAVORITES_IMPORT_BYTES, MAX_FAVORITE_LABEL_LENGTH, useFavoritesStore } from '../stores/favoritesStore';
 import { useLocaleStore } from '../stores/localeStore';
-import type { EtaFetchResult, EtaPrediction, FavoriteItem, FavoriteRouteStop, FavoriteStop, Locale } from '../types/transit';
+import type { EtaFetchResult, FavoriteItem, FavoriteRouteStop, FavoriteStop, Locale } from '../types/transit';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
 import { showOperatorLabel } from '../utils/operatorLabel';
 import { formatHkClock, formatHkClockFromMs, isDelayedRemark, pickLocalized } from '../utils/timeFormat';
@@ -128,45 +128,7 @@ const FAVORITE_DRAWER_LABEL_COPY: Record<Locale, { label: string; placeholder: s
 const DRAWER_CARD_CLASS =
   'overflow-hidden rounded-[20px] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]';
 
-function FavoriteEtaCountdown({ item, locale }: { item: EtaPrediction; locale: Locale }) {
-  const departed = item.isDeparted === true;
-  const minutes = item.minutesLeft;
-  const arriving = !departed && minutes !== null && minutes <= 0;
-  if (departed) {
-    return (
-      <span className="text-[13px] leading-none font-medium text-[var(--color-text-muted)] whitespace-nowrap">
-        {translate(locale, 'eta.departedShort')}
-      </span>
-    );
-  }
-  if (arriving) {
-    return (
-      <span className="flex flex-col items-center gap-1 tabular-nums">
-        <span className="text-eta-arriving">{translate(locale, 'eta.arrivingTop')}</span>
-        <span className="text-[11px] leading-none font-bold text-[var(--color-text)]">
-          {translate(locale, 'eta.arrivingBottom')}
-        </span>
-      </span>
-    );
-  }
-  if (minutes === null) {
-    return (
-      <span className="text-[13px] leading-none font-medium text-[var(--color-text-muted)] whitespace-nowrap">
-        {translate(locale, 'eta.noServiceShort')}
-      </span>
-    );
-  }
-  return (
-    <span className="flex flex-col items-center gap-1 tabular-nums">
-      <span className="text-countdown-number">{minutes}</span>
-      <span className="text-[11px] leading-none font-bold text-[var(--color-text)]">
-        {translate(locale, 'eta.unit')}
-      </span>
-    </span>
-  );
-}
-
-function FavoriteDrawerEtaCard({
+export function FavoriteDrawerEtaCard({
   result,
   locale,
   onRetry,
@@ -182,13 +144,13 @@ function FavoriteDrawerEtaCard({
           {[0, 1, 2].map((index) => (
             <div
               key={index}
-              className={`flex flex-col items-center justify-center px-2 py-3 ${
+              className={`flex flex-col items-center justify-start px-1 py-3 ${
                 index > 0 ? 'border-l-[0.5px] border-[var(--color-separator)]' : ''
               }`}
             >
-              <span className="h-3 w-10 animate-pulse rounded bg-[var(--color-fill)]" />
-              <span className="mt-3 h-6 w-12 animate-pulse rounded bg-[var(--color-fill)]" />
-              <span className="mt-2 h-2.5 w-6 animate-pulse rounded bg-[var(--color-fill)]" />
+              <span className="h-3 w-14 animate-pulse rounded bg-[var(--color-fill)]" />
+              <span className="mt-2 h-[26px] w-10 animate-pulse rounded bg-[var(--color-fill)]" />
+              <span className="mt-1.5 h-2.5 w-6 animate-pulse rounded bg-[var(--color-fill)]" />
               <span className="mt-2.5 h-3 w-9 animate-pulse rounded bg-[var(--color-fill)]" />
             </div>
           ))}
@@ -209,29 +171,72 @@ function FavoriteDrawerEtaCard({
     return (
       <section className={DRAWER_CARD_CLASS}>
         <div className="grid grid-cols-3">
-          {result.items.slice(0, 3).map((item, index) => (
-            <div
-              key={`${item.seq}-${index}`}
-              className={`flex min-w-0 flex-col items-center justify-center px-1 py-3 text-center ${
-                index > 0 ? 'border-l-[0.5px] border-[var(--color-separator)]' : ''
-              }`}
-            >
-              <span className="text-[11px] leading-none font-medium text-[var(--color-text-muted)]">
-                {translate(locale, 'eta.tripOrdinal', { n: index + 1 })}
-              </span>
-              <div className="mt-1 flex h-4 items-center justify-center">
-                {item.isScheduled ? (
-                  <span className="eta-scheduled-pill">{translate(locale, 'eta.scheduledBadge')}</span>
-                ) : null}
+          {result.items.slice(0, 3).map((item, index) => {
+            const departed = item.isDeparted === true;
+            const minutes = item.minutesLeft;
+            const arriving = !departed && minutes !== null && minutes <= 0;
+            const stateLabel = departed
+              ? translate(locale, 'eta.departedShort')
+              : arriving
+                ? translate(locale, 'eta.arrivingTop')
+                : minutes === null
+                  ? translate(locale, 'eta.noServiceShort')
+                  : String(minutes);
+            return (
+              <div
+                key={`${item.seq}-${index}`}
+                data-fav-eta-cell="true"
+                className={`flex min-w-0 flex-col items-center justify-start px-1 py-3 text-center ${
+                  index > 0 ? 'border-l-[0.5px] border-[var(--color-separator)]' : ''
+                }`}
+              >
+                <div
+                  data-fav-eta-meta="true"
+                  className="flex h-4 w-full items-center justify-center text-[11px] leading-none font-medium whitespace-nowrap text-[var(--color-text-muted)]"
+                >
+                  {translate(locale, item.isScheduled ? 'eta.tripScheduled' : 'eta.tripLive', {
+                    n: index + 1,
+                  })}
+                </div>
+                <div
+                  data-fav-eta-number="true"
+                  className="mt-1 flex h-[30px] w-full items-center justify-center"
+                >
+                  {departed || (minutes === null && !arriving) ? (
+                    <span className="text-[13px] leading-none font-medium whitespace-nowrap text-[var(--color-text-muted)]">
+                      {stateLabel}
+                    </span>
+                  ) : (
+                    <span
+                      className={`${
+                        arriving
+                          ? 'text-[23px]'
+                          : 'text-[26px]'
+                      } leading-none font-extrabold tabular-nums text-[var(--color-eta-blue)]`}
+                    >
+                      {stateLabel}
+                    </span>
+                  )}
+                </div>
+                <div
+                  data-fav-eta-unit="true"
+                  className="flex h-4 w-full items-center justify-center"
+                >
+                  {departed || (minutes === null && !arriving) ? null : (
+                    <span className="text-[12px] leading-none font-bold whitespace-nowrap text-[var(--color-text)]">
+                      {translate(locale, arriving ? 'eta.arrivingBottom' : 'eta.unit')}
+                    </span>
+                  )}
+                </div>
+                <div
+                  data-fav-eta-time="true"
+                  className="mt-1 flex h-4 w-full items-center justify-center text-[12px] leading-none font-medium whitespace-nowrap text-[var(--color-text-muted)] tabular-nums"
+                >
+                  {formatHkClock(item.etaTimestamp)}
+                </div>
               </div>
-              <div className="mt-1 flex min-h-[25px] items-center justify-center">
-                <FavoriteEtaCountdown item={item} locale={locale} />
-              </div>
-              <span className="mt-1.5 text-[12px] leading-none font-medium text-[var(--color-text-muted)] tabular-nums">
-                {formatHkClock(item.etaTimestamp)}
-              </span>
-            </div>
-          ))}
+            );
+          })}
         </div>
         {result.status === 'stale' ? (
           <p role="status" className="border-t border-[var(--color-separator)] bg-warning-soft px-3 py-1.5 text-center text-[11px] leading-none font-medium text-warning">

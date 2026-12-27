@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { dictionaries, LOCALE_LABEL_KEYS, translate, LOCALES } from '../i18n';
-import { FavoritesPage, FavoriteRouteStopRow } from '../pages/FavoritesPage';
+import { FavoriteDrawerEtaCard, FavoritesPage, FavoriteRouteStopRow } from '../pages/FavoritesPage';
 import { NearbyPage } from '../pages/NearbyPage';
 import { SearchPage } from '../pages/SearchPage';
 import type { EtaFetchResult, EtaPrediction } from '../types/transit';
@@ -361,16 +361,18 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
     expect(html).toContain('22:20');
     expect(html).toContain('22:35');
     expect((html.match(/bg-\[#10B981\]/g) ?? []).length).toBe(1);
-    // 三列统一 4 行固定槽位：时刻 / 标签槽 / 26px 大数字 / 单位
+    // 三列统一 3 行固定槽位：时刻 · 实时/预定 / 26px 大数字 / 单位
     expect((html.match(/data-eta-time="true"/g) ?? []).length).toBe(3);
-    expect((html.match(/data-eta-label-slot="true"/g) ?? []).length).toBe(3);
+    expect(html).not.toContain('data-eta-label-slot');
     expect((html.match(/data-eta-number="true"/g) ?? []).length).toBe(3);
     expect((html.match(/data-eta-unit="true"/g) ?? []).length).toBe(3);
     expect(html).toContain('text-[26px]');
     expect((html.match(/text-\[26px\]/g) ?? []).length).toBe(3);
     expect(html).not.toContain('text-countdown-number');
-    expect(html).toContain('eta-scheduled-pill');
-    expect(html).toContain('預定班次');
+    expect(html).not.toContain('eta-scheduled-pill');
+    expect(html).not.toContain('預定班次');
+    expect((html.match(/ · 實時/g) ?? []).length).toBe(2);
+    expect((html.match(/ · 預定/g) ?? []).length).toBe(1);
     expect((html.match(/分鐘/g) ?? []).length).toBe(3);
     expect(html).toContain('更新 22:00 · 45秒自動更新');
     expect(html).toContain('收藏此站');
@@ -414,6 +416,49 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
       expect(failed).toContain('重試');
       expect(failed).toContain('rounded-[20px]');
     }
+  });
+});
+
+describe('FavoriteDrawerEtaCard（收藏操作抽屉 3 列 ETA 卡：纯文字合并状态行）', () => {
+  const noop = () => undefined;
+  const threeTrips = result({
+    fetchedAt: NOW,
+    items: [
+      prediction(),
+      prediction({ seq: 2, minutesLeft: 20, etaTimestamp: '2026-12-23T22:20:00+08:00', isScheduled: true }),
+      prediction({ seq: 3, minutesLeft: 35, etaTimestamp: '2026-12-23T22:35:00+08:00' }),
+    ],
+  });
+  it('繁中：第 1 班 · 實時 / 第 2 班 · 預定 合并到顶部 muted 行，3 列 4 行对齐', () => {
+    const html = renderToStaticMarkup(<FavoriteDrawerEtaCard result={threeTrips} locale="zh-HK" onRetry={noop} />);
+    expect(html).toContain('grid-cols-3');
+    expect((html.match(/data-fav-eta-cell="true"/g) ?? []).length).toBe(3);
+    expect((html.match(/data-fav-eta-meta="true"/g) ?? []).length).toBe(3);
+    expect((html.match(/data-fav-eta-number="true"/g) ?? []).length).toBe(3);
+    expect((html.match(/data-fav-eta-unit="true"/g) ?? []).length).toBe(3);
+    expect((html.match(/data-fav-eta-time="true"/g) ?? []).length).toBe(3);
+    expect(html).toContain('第 1 班 · 實時');
+    expect(html).toContain('第 2 班 · 預定');
+    expect(html).toContain('第 3 班 · 實時');
+    expect(html).not.toContain('eta-scheduled-pill');
+    expect(html).not.toContain('預定班次');
+    expect((html.match(/text-\[26px\]/g) ?? []).length).toBe(3);
+    expect((html.match(/分鐘/g) ?? []).length).toBe(3);
+    expect(html).toContain('22:05');
+    expect(html).toContain('22:20');
+    expect(html).toContain('22:35');
+  });
+  it('简中 / 英文状态文案准确，且不渲染黄底胶囊', () => {
+    const cn = renderToStaticMarkup(<FavoriteDrawerEtaCard result={threeTrips} locale="zh-CN" onRetry={noop} />);
+    expect(cn).toContain('第 1 班 · 实时');
+    expect(cn).toContain('第 2 班 · 预定');
+    expect(cn).not.toContain('eta-scheduled-pill');
+    expect(cn).not.toContain('预定班次');
+    const en = renderToStaticMarkup(<FavoriteDrawerEtaCard result={threeTrips} locale="en" onRetry={noop} />);
+    expect(en).toContain('Next 1 · Live');
+    expect(en).toContain('Next 2 · Sched');
+    expect(en).toContain('Next 3 · Live');
+    expect(en).not.toContain('eta-scheduled-pill');
   });
 });
 
