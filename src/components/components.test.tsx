@@ -361,12 +361,17 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
     expect(html).toContain('22:20');
     expect(html).toContain('22:35');
     expect((html.match(/bg-\[#10B981\]/g) ?? []).length).toBe(1);
-    expect(html).toContain('text-countdown-number');
-    expect((html.match(/text-countdown-number/g) ?? []).length).toBe(3);
+    // 三列统一 4 行固定槽位：时刻 / 标签槽 / 26px 大数字 / 单位
+    expect((html.match(/data-eta-time="true"/g) ?? []).length).toBe(3);
+    expect((html.match(/data-eta-label-slot="true"/g) ?? []).length).toBe(3);
+    expect((html.match(/data-eta-number="true"/g) ?? []).length).toBe(3);
+    expect((html.match(/data-eta-unit="true"/g) ?? []).length).toBe(3);
+    expect(html).toContain('text-[26px]');
+    expect((html.match(/text-\[26px\]/g) ?? []).length).toBe(3);
+    expect(html).not.toContain('text-countdown-number');
     expect(html).toContain('eta-scheduled-pill');
     expect(html).toContain('預定班次');
-    expect(html).toContain('text-eta-sublabel');
-    expect(html).not.toContain('text-[26px]');
+    expect((html.match(/分鐘/g) ?? []).length).toBe(3);
     expect(html).toContain('更新 22:00 · 45秒自動更新');
     expect(html).toContain('收藏此站');
     expect(html).toContain('aria-pressed="false"');
@@ -376,10 +381,10 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
     const two = renderToStaticMarkup(<StopEtaCard eta={result({ items: [prediction(), prediction({ seq: 2, minutesLeft: 20 })] })} locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />);
     expect(two).toContain('grid-cols-2');
     expect(two).not.toContain('grid-cols-3');
-    expect((two.match(/text-countdown-number/g) ?? []).length).toBe(2);
+    expect((two.match(/text-\[26px\]/g) ?? []).length).toBe(2);
     const one = renderToStaticMarkup(<StopEtaCard eta={result({ items: [prediction()] })} locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />);
     expect(one).toContain('grid-cols-1');
-    expect((one.match(/text-countdown-number/g) ?? []).length).toBe(1);
+    expect((one.match(/text-\[26px\]/g) ?? []).length).toBe(1);
   });
   it('已收藏态胶囊显示「已收藏」并保留 aria-pressed / aria-label', () => {
     const html = renderToStaticMarkup(<StopEtaCard eta={threeTrips} locale="zh-HK" favoriteActive onToggleFavorite={noop} onRetry={noop} />);

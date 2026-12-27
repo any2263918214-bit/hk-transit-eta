@@ -33,7 +33,7 @@ import {
 } from '../utils/routeDetail';
 import { formatHkClock, formatHkClockFromMs, pickLocalized } from '../utils/timeFormat';
 import { BottomSheet } from './BottomSheet';
-import { EtaCountdown, type EtaCountdownState } from './EtaCountdown';
+import type { EtaCountdownState } from './EtaCountdown';
 import { FavoriteStarButton } from './FavoriteStarButton';
 import { ChevronDownIcon, RefreshIcon, RoutePathIcon, StarIcon } from './icons';
 import { RouteBadge } from './RouteBadge';
@@ -62,31 +62,82 @@ function EtaCell({
     ? pickLocalized(item.destination, locale)
     : (item.direction ?? '');
 
-  let state: EtaCountdownState;
-  if (departed) {
-    state = { kind: 'none', label: translate(locale, 'eta.departedShort') };
-  } else if (arriving) {
-    state = { kind: 'arriving' };
-  } else if (minutes === null) {
-    state = { kind: 'none', label: '--' };
-  } else {
-    state = { kind: 'minutes', minutes, scheduled: item.isScheduled === true };
-  }
+  const state: EtaCountdownState = departed
+    ? { kind: 'none', label: translate(locale, 'eta.departedShort') }
+    : arriving
+      ? { kind: 'arriving' }
+      : minutes === null
+        ? { kind: 'none', label: '--' }
+        : { kind: 'minutes', minutes, scheduled: item.isScheduled === true };
+  const showScheduledPill = state.kind === 'minutes' && state.scheduled === true;
 
   return (
-    <div className="flex min-w-0 flex-col items-center justify-center gap-1.5 px-1.5 py-3 text-center">
-      <div className="flex max-w-full min-w-0 items-center justify-center gap-1 whitespace-nowrap">
+    <div
+      data-eta-cell="true"
+      className="flex min-w-0 flex-col items-center justify-start px-1.5 py-3 text-center"
+    >
+      {/* 第 1 行：时刻（固定 20px 槽位） */}
+      <div
+        data-eta-time="true"
+        className="flex h-5 max-w-full min-w-0 items-center justify-center gap-1 leading-5 whitespace-nowrap"
+      >
         {index === 0 && !item.isScheduled && !departed ? (
           <span
             aria-hidden="true"
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#10B981]"
           />
         ) : null}
-        <span className="tabular-nums text-[13px] leading-none font-medium text-[var(--color-text-muted)]">
+        <span className="tabular-nums text-[13px] leading-5 font-medium text-[var(--color-text-muted)]">
           {formatHkClock(item.etaTimestamp)}
         </span>
       </div>
-      <EtaCountdown state={state} locale={locale} align="center" />
+      {/* 第 2 行：标签槽位（固定 18px 高，胶囊与空占位互不挤压三列基线） */}
+      <div
+        data-eta-label-slot="true"
+        className="mt-1 mb-1 flex h-[18px] w-full items-center justify-center"
+      >
+        {showScheduledPill ? (
+          <span className="eta-scheduled-pill whitespace-nowrap">
+            {translate(locale, 'eta.scheduledBadge')}
+          </span>
+        ) : (
+          <span aria-hidden="true" className="block h-[14px] w-px" />
+        )}
+      </div>
+      {/* 第 3 行：大号倒计时数字 / 状态（固定 30px 槽位） */}
+      <div
+        data-eta-number="true"
+        className="flex h-[30px] w-full items-center justify-center"
+      >
+        {state.kind === 'minutes' ? (
+          <span className="text-[26px] leading-none font-extrabold tabular-nums text-[var(--color-eta-blue)]">
+            {state.minutes}
+          </span>
+        ) : state.kind === 'arriving' ? (
+          <span className="text-[23px] leading-none font-extrabold tabular-nums text-[var(--color-eta-blue)]">
+            {translate(locale, 'eta.arrivingTop')}
+          </span>
+        ) : state.kind === 'none' ? (
+          <span className="text-[13px] leading-none font-medium whitespace-nowrap text-[var(--color-text-muted)]">
+            {state.label}
+          </span>
+        ) : null}
+      </div>
+      {/* 第 4 行：单位（固定 16px 槽位） */}
+      <div
+        data-eta-unit="true"
+        className="flex h-4 w-full items-center justify-center"
+      >
+        {state.kind === 'minutes' ? (
+          <span className="text-[12px] leading-none font-bold whitespace-nowrap text-[var(--color-text)]">
+            {translate(locale, 'eta.unit')}
+          </span>
+        ) : state.kind === 'arriving' ? (
+          <span className="text-[12px] leading-none font-bold whitespace-nowrap text-[var(--color-text)]">
+            {translate(locale, 'eta.arrivingBottom')}
+          </span>
+        ) : null}
+      </div>
       {showDestination && destinationLabel ? (
         <span
           className="max-w-full truncate text-[12.5px] leading-none font-medium text-[var(--color-text-muted)]"
@@ -631,49 +682,67 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
       return (
         <span
           aria-hidden="true"
-          className="h-3.5 w-8 animate-pulse rounded bg-[var(--color-divider)]"
-        />
+          className="flex min-w-[46px] shrink-0 items-center justify-end"
+        >
+          <span className="h-3.5 w-8 animate-pulse rounded bg-[var(--color-divider)]" />
+        </span>
       );
     }
     if (eta.status === 'ended') {
       return (
-        <span className="text-[12px] font-medium text-[var(--color-text-muted)]">
+        <span className="min-w-[46px] text-right text-[12px] font-medium text-[var(--color-text-muted)]">
           {translate(locale, 'eta.endedShort')}
         </span>
       );
     }
     const first = eta.items[0];
     if (!first || eta.status === 'empty') {
-      return <span className="text-[12px] font-medium text-[var(--color-text-muted)]">—</span>;
+      return (
+        <span className="min-w-[46px] text-right text-[12px] font-medium text-[var(--color-text-muted)]">
+          —
+        </span>
+      );
     }
     if (eta.status !== 'ok' && eta.status !== 'stale') {
       return (
         <button
           type="button"
           onClick={onRetry}
-          className="tap-44 rounded-md text-[12px] font-semibold text-[var(--color-text-muted)] underline decoration-dotted"
+          className="tap-44 min-w-[46px] rounded-md text-right text-[12px] font-semibold text-[var(--color-text-muted)] underline decoration-dotted"
         >
           {translate(locale, 'common.retry')}
         </button>
       );
     }
     if (first.isDeparted) {
-      return <span className="text-[12px] font-medium text-[var(--color-text-muted)]">—</span>;
+      return (
+        <span className="min-w-[46px] text-right text-[12px] font-medium text-[var(--color-text-muted)]">
+          —
+        </span>
+      );
     }
     const minutes = first.minutesLeft;
     const arriving = minutes !== null && minutes <= 0;
     return (
       <>
-        <span className="tabular-nums text-[16px] font-bold text-[var(--color-eta-blue)]">
+        {first.isScheduled ? (
+          <span
+            data-stop-scheduled={first.isScheduled ? 'true' : undefined}
+            className="eta-scheduled-pill shrink-0 whitespace-nowrap"
+          >
+            {translate(locale, 'eta.scheduledBadge')}
+          </span>
+        ) : null}
+        <span
+          data-stop-minutes="true"
+          className="min-w-[46px] text-right tabular-nums text-[16px] leading-none font-bold whitespace-nowrap text-[var(--color-eta-blue)]"
+        >
           {arriving
             ? translate(locale, 'eta.arriving')
             : minutes === null
               ? '—'
               : translate(locale, 'route.minutesShort', { n: minutes })}
         </span>
-        {first.isScheduled ? (
-          <span className="eta-scheduled-pill">{translate(locale, 'eta.scheduledBadge')}</span>
-        ) : null}
       </>
     );
   };
@@ -760,7 +829,10 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                     >
                       {pickLocalized(stopRef.name, locale)}
                     </span>
-                    <span className="flex shrink-0 items-center gap-2">
+                    <span
+                      data-stop-summary="true"
+                      className="flex shrink-0 items-center gap-2"
+                    >
                       {summaryNode(eta, () => void loadStopEta(stopRef, activeRoute, true))}
                       <ChevronDownIcon
                         className={`h-4 w-4 shrink-0 text-[var(--color-text-muted)] transition-transform ${
