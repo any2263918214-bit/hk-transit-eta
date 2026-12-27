@@ -10,6 +10,7 @@ import {
 import { createErrorResult } from '../adapters/core/http';
 import { fetchEta, type EtaQuery } from '../adapters/registry';
 import { BottomSheet } from '../components/BottomSheet';
+import { EtaCountdown, type EtaCountdownState } from '../components/EtaCountdown';
 import { ArchiveIcon, ChevronRightIcon, MoreIcon, RefreshIcon } from '../components/icons';
 import { ModeBadge } from '../components/ModeBadge';
 import { RouteBadge } from '../components/RouteBadge';
@@ -17,7 +18,7 @@ import { RouteDetailSheet, type RouteDetailTarget } from '../components/RouteDet
 import { StopDetailSheet } from '../components/StopDetailSheet';
 import { TopBar, topBarIconButtonClass } from '../components/TopBar';
 import { EmptyState } from '../components/StatusViews';
-import { TransitArrivalRow, type ArrivalEtaEntry } from '../components/TransitArrivalRow';
+import type { ArrivalEtaEntry } from '../components/TransitArrivalRow';
 import { loadOperatorRoutes } from '../data/loader';
 import { loadMtrStopLookup } from '../data/mtrStops';
 import {
@@ -43,7 +44,7 @@ import type {
 } from '../types/transit';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
 import { showOperatorLabel } from '../utils/operatorLabel';
-import { formatHkClock, formatHkClockFromMs, pickLocalized } from '../utils/timeFormat';
+import { formatHkClock, formatHkClockFromMs, isDelayedRemark, pickLocalized } from '../utils/timeFormat';
 
 type EtaEntry = ArrivalEtaEntry;
 
@@ -54,6 +55,109 @@ interface BackupMessage {
 
 function isFailure(result: { status: string }): boolean {
   return result.status === 'error' || result.status === 'timeout' || result.status === 'cors_blocked';
+}
+
+function resolveFavoriteRowCountdown(
+  entry: EtaEntry | undefined,
+  locale: Locale,
+): { state: EtaCountdownState; delayed: boolean } {
+  if (entry === undefined || entry === 'loading') {
+    return { state: { kind: 'loading', pulse: entry === 'loading' }, delayed: false };
+  }
+  if (entry.status === 'ended') {
+    return { state: { kind: 'none', label: translate(locale, 'eta.endedShort') }, delayed: false };
+  }
+  if (entry.status === 'empty') {
+    return {
+      state: { kind: 'none', label: translate(locale, 'eta.noServiceShort') },
+      delayed: false,
+    };
+  }
+  if (entry.status !== 'ok' && entry.status !== 'stale') {
+    return {
+      state: { kind: 'none', label: translate(locale, 'eta.errorShort') },
+      delayed: false,
+    };
+  }
+
+  const first = entry.items[0];
+  if (!first) {
+    return {
+      state: { kind: 'none', label: translate(locale, 'eta.noServiceShort') },
+      delayed: false,
+    };
+  }
+  if (first.isDeparted === true) {
+    return {
+      state: { kind: 'none', label: translate(locale, 'eta.departedShort') },
+      delayed: false,
+    };
+  }
+
+  const minutes = first.minutesLeft;
+  if (minutes === null) {
+    return { state: { kind: 'none', label: '--' }, delayed: false };
+  }
+  if (minutes <= 0) {
+    return { state: { kind: 'arriving' }, delayed: false };
+  }
+
+  return {
+    state: { kind: 'minutes', minutes, scheduled: first.isScheduled === true },
+    delayed: isDelayedRemark(first.remark),
+  };
+}
+
+/** 收藏列表路线行：上车站名作为主标题，静音灰的「往 终点站」作为副行，其余结构与共用班次行保持一致 */
+export function FavoriteRouteStopRow({
+  item,
+  entry,
+  locale,
+  onSelect,
+}: {
+  item: FavoriteRouteStop;
+  entry: EtaEntry | undefined;
+  locale: Locale;
+  onSelect: () => void;
+}) {
+  const { state, delayed } = resolveFavoriteRowCountdown(entry, locale);
+  const stopName = pickLocalized(item.stopName, locale).trim();
+  const dest = pickLocalized(item.dest, locale).trim() || '—';
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-opacity duration-150 active:opacity-70"
+    >
+      <RouteBadge operator={item.operator} mode={item.mode} routeNumber={item.routeNumber} />
+      <div className="min-w-0 flex-1">
+        {stopName ? (
+          <p className="text-route-dest text-eta-dest min-w-0 break-words">{stopName}</p>
+        ) : null}
+        <p
+          className={`text-eta-sub flex min-w-0 items-center gap-1.5 ${
+            stopName ? 'mt-1' : ''
+          }`}
+        >
+          {item.label ? (
+            <span className="inline-flex max-w-[5.5rem] shrink-0 items-center truncate rounded-full bg-[var(--color-fill)] px-2 py-0.5 text-[11px] leading-none font-semibold text-[var(--color-text)]">
+              {item.label}
+            </span>
+          ) : null}
+          <span className="min-w-0 truncate">
+            {translate(locale, 'eta.towards')} {dest}
+          </span>
+          {delayed ? (
+            <span className="shrink-0 rounded-full bg-warning-soft px-1.5 py-0.5 text-[11px] leading-none font-bold text-warning">
+              {translate(locale, 'eta.delayedShort')}
+            </span>
+          ) : null}
+        </p>
+      </div>
+      <EtaCountdown state={state} locale={locale} />
+    </button>
+  );
 }
 
 /** 收藏操作抽屉内的紧凑备注文案（仅该抽屉使用，保持 FavoritesPage 单文件改动边界） */
@@ -625,13 +729,8 @@ export function FavoritesPage() {
             <ul className="card-flat overflow-hidden rounded-[24px] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]">
               {routeStops.map((item) => (
                 <li key={item.id} className="inset-divider inset-divider-route">
-                  <TransitArrivalRow
-                    operator={item.operator}
-                    mode={item.mode}
-                    routeNumber={item.routeNumber}
-                    dest={item.dest}
-                    stopName={item.stopName}
-                    label={item.label}
+                  <FavoriteRouteStopRow
+                    item={item}
                     entry={etaMap[item.id]}
                     locale={locale}
                     onSelect={() => openActions(item)}

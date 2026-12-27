@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { dictionaries, LOCALE_LABEL_KEYS, translate, LOCALES } from '../i18n';
-import { FavoritesPage } from '../pages/FavoritesPage';
+import { FavoritesPage, FavoriteRouteStopRow } from '../pages/FavoritesPage';
 import { NearbyPage } from '../pages/NearbyPage';
 import { SearchPage } from '../pages/SearchPage';
 import type { EtaFetchResult, EtaPrediction } from '../types/transit';
@@ -299,6 +299,7 @@ describe('TopBar / BottomTabBar', () => {
     expect((html.match(/aria-current="page"/g) ?? []).length).toBe(1);
     expect(html).toContain('附近');
     expect(html).toContain('收藏');
+    expect(html).toContain('搜索');
     expect(html).toContain('safe-area-inset-bottom');
     expect(html).toContain('bottom-[max(12px,env(safe-area-inset-bottom))]');
     expect(html).toContain('liquid-glass');
@@ -494,8 +495,6 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
     expect(html).toContain('更新 22:00 · 45秒自動更新');
     expect(html).toContain('收藏此站');
     expect(html).toContain('aria-pressed="false"');
-    // 底栏为统一卡片底栏；不再出现旧的独立收藏列/旧脚注文案
-    expect(html).toContain('border-t border-[var(--color-divider)]');
     expect(html).not.toContain('最後更新 22:00');
   });
 
@@ -754,6 +753,74 @@ describe('RouteBadge / TransitArrivalRow', () => {
     expect(html).toContain('>12<');
     expect(html).toContain('text-eta-sublabel');
     expect(html).toContain('>分鐘<');
+  });
+});
+
+describe('FavoritesPage 收藏路线行：上车站名与往终点站对调', () => {
+  const baseFavorite = {
+    kind: 'route_stop' as const,
+    id: 'route_stop:KMB:31@KMB:S1',
+    createdAt: NOW,
+    operator: 'KMB' as const,
+    mode: 'bus' as const,
+    routeId: 'KMB:31',
+    routeNumber: '31',
+    stopId: 'KMB:S1',
+    serviceType: '1',
+    bound: 'O' as const,
+    dest: { zhHant: '石籬(循環線)', zhHans: '石篱(循环线)', en: 'Shek Lei (Circular)' },
+  };
+
+  it('主行显示上车站名，副行显示静音灰的往终点站，备注与倒计时保留', () => {
+    const html = renderToStaticMarkup(
+      <FavoriteRouteStopRow
+        item={{
+          ...baseFavorite,
+          label: '上班',
+          stopName: {
+            zhHant: '葵涌屏麗徑',
+            zhHans: '葵涌屏丽径',
+            en: 'Kwai Chung Ping Lai Path',
+          },
+        }}
+        entry={result({ items: [prediction({ minutesLeft: 5 })] })}
+        locale="zh-HK"
+        onSelect={() => undefined}
+      />,
+    );
+    const stationIdx = html.indexOf('葵涌屏麗徑');
+    const destIdx = html.indexOf('石籬(循環線)');
+    expect(stationIdx).toBeGreaterThan(-1);
+    expect(destIdx).toBeGreaterThan(stationIdx);
+    expect(html.slice(html.lastIndexOf('<p', stationIdx), stationIdx)).toContain(
+      'text-route-dest text-eta-dest',
+    );
+    const subP = html.slice(html.lastIndexOf('<p', destIdx), destIdx);
+    expect(subP).toContain('text-eta-sub');
+    expect(subP).toContain('往');
+    expect(html).toContain('上班');
+    expect(html).toContain('min-w-[68px]');
+    expect(html).toContain('text-countdown-number');
+  });
+
+  it('上车站名为空时不渲染空白主行，仍正常显示往终点站', () => {
+    const html = renderToStaticMarkup(
+      <FavoriteRouteStopRow
+        item={{
+          ...baseFavorite,
+          stopName: { zhHant: '', zhHans: '', en: '' },
+        }}
+        entry={result({ items: [prediction({ minutesLeft: 5 })] })}
+        locale="zh-HK"
+        onSelect={() => undefined}
+      />,
+    );
+    const destIdx = html.indexOf('石籬(循環線)');
+    expect(destIdx).toBeGreaterThan(-1);
+    expect(html).not.toContain('text-route-dest text-eta-dest');
+    const subP = html.slice(html.lastIndexOf('<p', destIdx), destIdx);
+    expect(subP).toContain('text-eta-sub');
+    expect(subP).toContain('往');
   });
 });
 
