@@ -255,14 +255,22 @@ describe('ModeBadge / ModeFilterPills', () => {
   it('ModeFilterPills 渲染巴士/港鐵/輕鐵 3 个可取消筛选胶囊', () => {
     const html = renderToStaticMarkup(<ModeFilterPills value="bus" onChange={() => undefined} locale="zh-HK" />);
     expect((html.match(/<button/g) ?? []).length).toBe(3);
+    expect((html.match(/<svg/g) ?? []).length).toBe(3);
+    expect((html.match(/aria-hidden="true"/g) ?? []).length).toBe(3);
     expect((html.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
+    expect((html.match(/aria-pressed="false"/g) ?? []).length).toBe(2);
     for (const label of ['巴士', '港鐵', '輕鐵']) expect(html).toContain(label);
     expect(html).not.toContain('小巴');
     expect(html).not.toContain('全部');
     expect(html).toContain('min-h-11');
     expect(html).toContain('pressable');
-    expect(html).toContain('bg-[var(--color-track)]');
+    expect(html).toContain('flex-wrap');
+    expect(html).not.toContain('overflow-x-auto');
+    expect(html).toContain('gap-1.5');
+    expect(html).toContain('border-[var(--color-separator)]');
+    expect(html).toContain('bg-[var(--color-surface)]');
     expect(html).toContain('bg-[var(--color-text)]');
+    expect(html).toContain('text-[var(--color-bg)]');
   });
   it('ModeSegmentedControl 渲染胶囊轨道、3 等分制式与滑动滑块', () => {
     const html = renderToStaticMarkup(<ModeSegmentedControl value="mtr" onChange={() => undefined} locale="zh-HK" />);

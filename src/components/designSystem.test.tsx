@@ -188,13 +188,27 @@ describe('NearbyStopCard 纯平 24px 卡片规范', () => {
   });
 });
 
-describe('SearchPage 内凹搜索框与筛选胶囊', () => {
-  it('44px 圆角胶囊搜索框使用 fill 背景且无浮空阴影', () => {
+describe('SearchPage 纯白微浮雕搜索框与模式筛选胶囊', () => {
+  it('搜索框使用不透明 surface 微浮雕，不启用 Liquid Glass，模式胶囊为可换行 44px 描边胶囊', () => {
     const html = renderToStaticMarkup(<SearchPage />);
-    expect(html).toContain('h-11 w-full rounded-full bg-[var(--color-fill)]');
-    expect(html).not.toContain('shadow-[0_1px_3px');
+    expect(html).toContain('search-field relative rounded-full');
+    expect(html).toContain('h-11 w-full rounded-full bg-transparent');
     expect(html).toContain('min-h-11');
-    expect(html).toContain('pressable');
-    expect(html).toContain('bg-[var(--color-track)]');
+    expect(html).toContain('flex-wrap');
+    expect(html).toContain('border-[var(--color-separator)]');
+    expect(html).toContain('bg-[var(--color-surface)]');
+    expect(html).not.toContain('liquid-glass');
+    expect(html).not.toContain('熱門直達');
+    expect(html).not.toContain('热门直达');
+    expect(html).not.toContain('搜尋路線或站點');
+    expect(html).not.toContain('搜索路线或站点');
+    expect(html).not.toContain('麥克風');
+    expect(html).not.toContain('麦克风');
+    expect(CSS).toMatch(/\.search-field\s*\{[^}]*background-color: var\(--color-surface\)/);
+    expect(CSS).toMatch(/\.search-field\s*\{[^}]*border: 1px solid var\(--color-separator\)/);
+    expect(CSS).toMatch(/\.search-field\s*\{[^}]*box-shadow:/);
+    expect(CSS).toContain('.search-history-divider::after');
+    expect(CSS).toContain('left: 84px');
+    expect(CSS).toMatch(/\.search-history-divider:last-child::after\s*\{[^}]*display: none/);
   });
 });

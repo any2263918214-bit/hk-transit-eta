@@ -67,9 +67,13 @@ export const en = {
   'favorites.orderUpdated': 'Order updated',
   'favorites.saved': 'Saved',
 
-  'search.placeholder': 'Search routes or stops',
+  'search.placeholder': 'Search route number or stop name',
   'search.history': 'Recent searches',
-  'search.clearHistory': 'Clear history',
+  'search.clearHistory': 'Clear',
+  'search.clearHistoryAria': 'Clear recent searches',
+  'search.emptyHint': 'Try a route number or stop name, e.g. 930, 86M, Tsuen Wan West',
+  'search.historyRouteMeta': '{operator} · Route',
+  'search.historyStopMeta': '{operator} · Stop',
   'search.noResults': 'No matching routes or stops',
 
   'nearby.locating': 'Locating…',

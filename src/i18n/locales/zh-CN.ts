@@ -67,9 +67,13 @@ export const zhCN = {
   'favorites.orderUpdated': '已更新排序',
   'favorites.saved': '已保存',
 
-  'search.placeholder': '搜索路线或站点',
+  'search.placeholder': '搜索路线号或站点名称',
   'search.history': '最近搜索',
-  'search.clearHistory': '清除记录',
+  'search.clearHistory': '清空',
+  'search.clearHistoryAria': '清空最近搜索',
+  'search.emptyHint': '输入路线号或站名，如 930、86M、荃湾西',
+  'search.historyRouteMeta': '{operator} · 路线',
+  'search.historyStopMeta': '{operator} · 站点',
   'search.noResults': '找不到匹配的路线或站点',
 
   'nearby.locating': '正在定位…',

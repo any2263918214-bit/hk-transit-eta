@@ -97,6 +97,56 @@ export function NavigationArrowIcon(props: IconProps) {
   );
 }
 
+/** 巴士 / 小巴 — 制式筛选与站点历史图标 */
+export function BusIcon(props: IconProps) {
+  return (
+    <IconFrame {...props}>
+      <rect x="5" y="3.5" width="14" height="14.5" rx="3" />
+      <path d="M5 10h14" />
+      <path d="M8.5 6.5h7" />
+      <circle cx="8.2" cy="15" r="1" fill="currentColor" stroke="none" />
+      <circle cx="15.8" cy="15" r="1" fill="currentColor" stroke="none" />
+      <path d="M8 18v2M16 18v2" />
+    </IconFrame>
+  );
+}
+
+/** 港铁列车 — 制式筛选与站点历史图标 */
+export function MtrIcon(props: IconProps) {
+  return (
+    <IconFrame {...props}>
+      <rect x="6" y="3" width="12" height="15" rx="3.2" />
+      <path d="M8 8h8" />
+      <path d="M8 13.5h.01M16 13.5h.01" />
+      <path d="M8.5 21l2-3M15.5 21l-2-3" />
+      <path d="M6 16.5h12" />
+    </IconFrame>
+  );
+}
+
+/** 轻铁 — 制式筛选与站点历史图标 */
+export function LrtIcon(props: IconProps) {
+  return (
+    <IconFrame {...props}>
+      <rect x="5.5" y="5" width="13" height="13" rx="3" />
+      <path d="M9 5l3-2.5L15 5" />
+      <path d="M8.5 9.2h7" />
+      <path d="M8.5 13.5h.01M15.5 13.5h.01" />
+      <path d="M8.5 21l1.8-3M15.5 21l-1.8-3" />
+    </IconFrame>
+  );
+}
+
+/** 搜索历史 — 旧记录降级时钟 */
+export function ClockIcon(props: IconProps) {
+  return (
+    <IconFrame {...props}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 1.8" />
+    </IconFrame>
+  );
+}
+
 /** 关闭 — X */
 export function CloseIcon(props: IconProps) {
   return (

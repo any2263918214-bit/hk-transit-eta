@@ -67,9 +67,13 @@ export const zhHK = {
   'favorites.orderUpdated': '已更新排序',
   'favorites.saved': '已儲存',
 
-  'search.placeholder': '搜尋路線或站點',
+  'search.placeholder': '搜尋路線號或站點名稱',
   'search.history': '最近搜尋',
-  'search.clearHistory': '清除紀錄',
+  'search.clearHistory': '清空',
+  'search.clearHistoryAria': '清空最近搜尋',
+  'search.emptyHint': '輸入路線號或站名，如 930、86M、荃灣西',
+  'search.historyRouteMeta': '{operator} · 路線',
+  'search.historyStopMeta': '{operator} · 站點',
   'search.noResults': '找不到相符的路線或站點',
 
   'nearby.locating': '正在定位…',

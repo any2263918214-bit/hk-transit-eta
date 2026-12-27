@@ -488,6 +488,45 @@ select:focus-visible,
   }
 }
 
+/* 搜索框：纯白微浮雕胶囊（非 Liquid Glass，浅/深色均保持不透明层次） */
+.search-field {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-separator);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 6px 18px rgba(0, 0, 0, 0.04);
+}
+
+@media (prefers-color-scheme: dark) {
+  .search-field {
+    background-color: var(--color-surface);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+}
+
+/* 搜索历史分组卡：经典 iOS Inset Separator，从徽章/图标列之后开始 */
+.search-history-divider {
+  position: relative;
+}
+
+.search-history-divider::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 84px;
+  height: 0.5px;
+  background: var(--color-separator);
+  content: '';
+  pointer-events: none;
+}
+
+.search-history-divider:last-child::after {
+  display: none;
+}
+
 /* 搜索历史更新时使用浏览器 View Transition 做无跳动交叉淡变 */
 .search-history {
   view-transition-name: search-history;

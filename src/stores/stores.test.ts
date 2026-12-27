@@ -15,7 +15,13 @@ import {
   type ModeFilter,
 } from './filterStore';
 import { useLocaleStore } from './localeStore';
-import { MAX_SEARCH_HISTORY, useSearchHistoryStore, sanitizeSearchHistory } from './searchHistoryStore';
+import {
+  MAX_SEARCH_HISTORY,
+  searchHistoryEntryKey,
+  useSearchHistoryStore,
+  sanitizeSearchHistory,
+  type SearchHistoryEntry,
+} from './searchHistoryStore';
 
 const text = (value: string): LocalizedText => ({ zhHant: value, zhHans: value, en: value });
 
@@ -300,6 +306,91 @@ describe('searchHistoryStore', () => {
     expect(cleaned[0]).toBe('a');
     expect(cleaned[1]).toBe('q0');
     expect(sanitizeSearchHistory({})).toEqual([]);
+  });
+
+  it('结构化路线/站点历史写入、去重、删除，并保留旧纯字符串兼容', () => {
+    const routeEntry: SearchHistoryEntry = {
+      kind: 'route',
+      id: 'CTB:930:O:default',
+      routeNumber: '930',
+      operator: 'CTB',
+      mode: 'bus',
+      dest: text('中環'),
+    };
+    const stopEntry: SearchHistoryEntry = {
+      kind: 'stop',
+      id: 'MTR:TWW',
+      operator: 'MTR',
+      mode: 'mtr',
+      name: text('荃灣西'),
+    };
+
+    useSearchHistoryStore.getState().addQuery('930');
+    useSearchHistoryStore.getState().addHistoryEntry(routeEntry);
+    expect(useSearchHistoryStore.getState().queries).toEqual([routeEntry]);
+    useSearchHistoryStore.getState().addHistoryEntry(stopEntry);
+    useSearchHistoryStore.getState().addQuery('舊關鍵詞');
+    expect(useSearchHistoryStore.getState().queries).toEqual([
+      '舊關鍵詞',
+      stopEntry,
+      routeEntry,
+    ]);
+
+    useSearchHistoryStore.getState().removeEntry(stopEntry);
+    expect(useSearchHistoryStore.getState().queries).toEqual(['舊關鍵詞', routeEntry]);
+    useSearchHistoryStore.getState().removeQuery('舊關鍵詞');
+    expect(useSearchHistoryStore.getState().queries).toEqual([routeEntry]);
+    expect(searchHistoryEntryKey(routeEntry)).toBe('route:CTB:930:O:default');
+  });
+
+  it('sanitizeSearchHistory 对字段不全对象降级为关键词，不伪造徽章且不崩溃', () => {
+    const dirty: unknown[] = [
+      '930',
+      { kind: 'route', routeNumber: '86M' },
+      { kind: 'stop', name: { zhHant: '荃灣西' } },
+      { kind: 'unknown', query: '旺角' },
+      {
+        kind: 'route',
+        id: 'CTB:930:O:default',
+        routeNumber: '930',
+        operator: 'CTB',
+        mode: 'bus',
+        dest: text('中環'),
+      },
+      {
+        kind: 'stop',
+        id: 'MTR:TWW',
+        operator: 'MTR',
+        mode: 'mtr',
+        name: text('荃灣西'),
+      },
+      { kind: 'route', id: 123, routeNumber: '壞資料', operator: 'BAD', mode: 'bus' },
+      null,
+      42,
+    ];
+    const cleaned = sanitizeSearchHistory(dirty);
+    expect(cleaned).toEqual([
+      '930',
+      '86M',
+      '荃灣西',
+      '旺角',
+      {
+        kind: 'route',
+        id: 'CTB:930:O:default',
+        routeNumber: '930',
+        operator: 'CTB',
+        mode: 'bus',
+        dest: text('中環'),
+      },
+      {
+        kind: 'stop',
+        id: 'MTR:TWW',
+        operator: 'MTR',
+        mode: 'mtr',
+        name: text('荃灣西'),
+      },
+      '壞資料',
+    ]);
   });
 });
 
