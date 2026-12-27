@@ -74,7 +74,7 @@ function EtaRow({
   const showRemark = remarkText.length > 0 && !item.isScheduled && !delayed;
 
   return (
-    <li className="flex items-center justify-between gap-3 px-4 py-3.5">
+    <li className="flex min-h-[76px] items-center justify-between gap-3.5 px-4 py-3.5">
       <div className="min-w-0 flex-1">
         <p className="text-eta-dest truncate">
           {translate(locale, 'eta.tripOrdinal', { n: index + 1 })}

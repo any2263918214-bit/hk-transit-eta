@@ -155,7 +155,7 @@ describe('NearbyStopCard 纯平 24px 卡片规范', () => {
     expect(html).toContain('aria-label="收藏站點"');
     expect(html).toContain('h-11 w-11');
     expect(html).toContain('inset-divider inset-divider-route');
-    expect(html).toContain('h-[30px] min-w-[52px]');
+    expect(html).toContain('h-[30px] w-[56px] min-w-[56px]');
     expect(html).toContain('rounded-[8px]');
     expect(html).toContain('text-route-dest');
     expect(html).toContain('text-countdown-number');

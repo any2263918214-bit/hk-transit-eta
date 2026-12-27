@@ -45,13 +45,13 @@ function RowSkeleton({ pulse }: { pulse: boolean }) {
   const pulseClass = pulse ? 'animate-pulse' : '';
   return (
     <li aria-hidden="true" className="inset-divider inset-divider-route">
-      <div className="flex min-h-[60px] items-center gap-3 px-4 py-3">
-        <div className={`h-[30px] w-[52px] shrink-0 rounded-[8px] bg-[var(--color-fill)] ${pulseClass}`} />
+      <div className="flex min-h-[76px] items-center gap-3.5 px-4 py-3.5">
+        <div className={`h-[30px] w-[56px] shrink-0 rounded-[8px] bg-[var(--color-fill)] ${pulseClass}`} />
         <div className="min-w-0 flex-1">
           <div className={`h-4 w-2/3 rounded bg-[var(--color-fill)] ${pulseClass}`} />
           <div className={`mt-2 h-3 w-1/3 rounded bg-[var(--color-fill)] ${pulseClass}`} />
         </div>
-        <div className="flex h-[48px] min-w-[68px] shrink-0 flex-col items-end justify-center">
+        <div className="flex h-[48px] w-[72px] shrink-0 flex-col items-center justify-center text-center">
           <div className={`h-[22px] w-9 rounded bg-[var(--color-fill)] ${pulseClass}`} />
           <div className={`mt-1.5 h-2.5 w-5 rounded bg-[var(--color-fill)] ${pulseClass}`} />
         </div>

@@ -132,7 +132,7 @@ export function TransitArrivalRow({
     </>
   );
 
-  const rowClass = `flex min-h-[60px] min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left ${
+  const rowClass = `flex min-h-[76px] w-full min-w-0 flex-1 items-center gap-3.5 px-4 py-3.5 text-left ${
     trailing ? 'pr-1' : ''
   }`;
 

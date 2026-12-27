@@ -11,13 +11,13 @@ export type EtaCountdownState =
 export interface EtaCountdownProps {
   state: EtaCountdownState;
   locale: Locale;
-  /** end：行尾右对齐；center：路线时间轴三列等分中居中堆叠 */
+  /** @deprecated 全站倒计时列统一固定等宽居中堆叠，保留以兼容既有调用 */
   align?: 'end' | 'center';
   className?: string;
 }
 
 /**
- * 班次倒计时列（固定最小宽度 68px，严禁不同状态跳宽）：
+ * 班次倒计时列（固定 72px 等宽居中，所有状态共享同一中心轴与左右边界）：
  * - 即将：23px Extrabold 皇家蓝「即将」+ 12px Bold 主色「到站」
  * - 实时分钟：25px Extrabold 皇家蓝 tabular-nums + 12px Bold 主色「分钟」
  * - 预定班次：数字上方 10px Bold 紧凑胶囊，数字与单位同实时
@@ -26,18 +26,16 @@ export interface EtaCountdownProps {
 export function EtaCountdown({
   state,
   locale,
-  align = 'end',
   className = '',
 }: EtaCountdownProps) {
-  const alignClass =
-    align === 'center' ? 'items-center text-center' : 'items-end text-right';
+  const columnClass = `flex w-[72px] shrink-0 flex-col items-center justify-center text-center ${className}`;
 
   if (state.kind === 'loading') {
     const pulseClass = state.pulse ? 'animate-pulse' : '';
     return (
       <div
         aria-hidden="true"
-        className={`flex min-w-[68px] shrink-0 flex-col justify-center ${alignClass} ${className}`}
+        className={columnClass}
       >
         <span className={`block h-[22px] w-9 rounded-md bg-[var(--color-fill)] ${pulseClass}`} />
         <span className={`mt-1 block h-[9px] w-6 rounded bg-[var(--color-fill)] ${pulseClass}`} />
@@ -48,7 +46,7 @@ export function EtaCountdown({
   if (state.kind === 'none') {
     return (
       <div
-        className={`flex min-w-[68px] shrink-0 flex-col justify-center ${alignClass} ${className}`}
+        className={columnClass}
       >
         <span className="text-eta-none whitespace-nowrap">{state.label}</span>
       </div>
@@ -58,7 +56,7 @@ export function EtaCountdown({
   if (state.kind === 'arriving') {
     return (
       <div
-        className={`flex min-w-[68px] shrink-0 flex-col justify-center tabular-nums ${alignClass} ${className}`}
+        className={`${columnClass} tabular-nums`}
       >
         <span className="text-eta-arriving whitespace-nowrap">
           {translate(locale, 'eta.arrivingTop')}
@@ -72,10 +70,10 @@ export function EtaCountdown({
 
   return (
     <div
-      className={`flex min-w-[68px] shrink-0 flex-col justify-center tabular-nums ${alignClass} ${className}`}
+      className={`${columnClass} tabular-nums`}
     >
       {state.scheduled ? (
-        <span className="eta-scheduled-pill mb-1">{translate(locale, 'eta.scheduledBadge')}</span>
+        <span className="eta-scheduled-pill mb-1 whitespace-nowrap">{translate(locale, 'eta.scheduledBadge')}</span>
       ) : null}
       <span className="text-countdown-number">{state.minutes}</span>
       <span className="text-eta-sublabel mt-1 whitespace-nowrap">
