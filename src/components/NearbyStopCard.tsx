@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { translate } from '../i18n';
 import { formatDistance } from '../data/query';
 import type { Locale, NormalizedRoute, NormalizedStop } from '../types/transit';
@@ -81,6 +81,13 @@ function NearbyStopCardComponent({
 }: NearbyStopCardProps) {
   const cardRef = useRef<HTMLElement | null>(null);
   const requestedRef = useRef(false);
+  const [favoriteNotice, setFavoriteNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!favoriteNotice) return;
+    const timer = window.setTimeout(() => setFavoriteNotice(null), 1400);
+    return () => window.clearTimeout(timer);
+  }, [favoriteNotice]);
 
   useEffect(() => {
     if (typeof eta === 'object') {
@@ -124,12 +131,21 @@ function NearbyStopCardComponent({
   const hasRows = Boolean(eta && !eta.failed && eta.rows.length > 0);
 
   return (
-    <article ref={cardRef} data-card="nearby-stop" className={CARD_SHELL}>
+    <article ref={cardRef} data-card="nearby-stop" className={`relative ${CARD_SHELL}`}>
+      {favoriteNotice ? (
+        <p
+          role="status"
+          aria-live="polite"
+          className="toast-in pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-[var(--color-text)] px-3 py-1.5 text-[11px] leading-none font-semibold whitespace-nowrap text-[var(--color-bg)] shadow-[0_4px_16px_rgba(0,0,0,0.16)]"
+        >
+          {favoriteNotice}
+        </p>
+      ) : null}
       <div className="flex items-start gap-1 pr-2">
         <button
           type="button"
           onClick={() => onOpenStop(stop)}
-          className="min-w-0 flex-1 px-4 pt-4 pb-3 text-left transition-opacity duration-150 active:opacity-70"
+          className="pressable-row min-h-[64px] min-w-0 flex-1 rounded-tl-[24px] px-4 pt-4 pb-3 text-left"
         >
           <h3 className="text-stop-title break-words text-[var(--color-text)]">
             {pickLocalized(stop.name, locale)}
@@ -145,7 +161,12 @@ function NearbyStopCardComponent({
               locale,
               favoriteActive ? 'nearby.unfavoriteStop' : 'nearby.favoriteStop',
             )}
-            onToggle={() => onToggleFavorite(stop, favoriteActive)}
+            onToggle={() => {
+              onToggleFavorite(stop, favoriteActive);
+              setFavoriteNotice(
+                translate(locale, favoriteActive ? 'favorites.removed' : 'favorites.added'),
+              );
+            }}
           />
         </div>
       </div>
@@ -193,7 +214,7 @@ function NearbyStopCardComponent({
           <button
             type="button"
             onClick={() => onOpenStop(stop)}
-            className="flex min-h-12 w-full items-center justify-center px-4 text-[13px] font-semibold tracking-[0.005em] text-[var(--color-tint-strong)] transition-opacity duration-150 active:opacity-60"
+            className="pressable-row flex min-h-12 w-full items-center justify-center px-4 text-[13px] font-semibold tracking-[0.005em] text-[var(--color-tint-strong)]"
           >
             {translate(locale, 'nearby.moreRoutes', { n: routeTotal - 3 })}
           </button>

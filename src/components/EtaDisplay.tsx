@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
 import type {
   EtaFetchResult,
@@ -31,9 +31,9 @@ export interface EtaDisplayProps {
   /** 显式隐藏头部（调用方已在自身区域展示路线号与目的地） */
   showHeader?: boolean;
   /** 头部圆形刷新按钮及失败态重试回调 */
-  onRefresh?: () => void;
+  onRefresh?: () => void | Promise<void>;
   /** 兼容旧调用点的重试回调 */
-  onRetry?: () => void;
+  onRetry?: () => void | Promise<void>;
   /** 自动刷新周期（秒）；传入时在脚注展示「每 N 秒自动更新」 */
   pollIntervalSec?: number;
   /** 头部右侧附加操作（如收藏星标），位于紧凑刷新按钮之后 */
@@ -112,8 +112,20 @@ export function EtaDisplay({
   headerAction,
   className = '',
 }: EtaDisplayProps) {
+  const [refreshing, setRefreshing] = useState(false);
   const refresh = onRefresh ?? onRetry;
   const withHeader = showHeader ?? Boolean(header);
+
+  const handleRefresh = (): void => {
+    if (!refresh || refreshing) return;
+    setRefreshing(true);
+    const result = refresh();
+    if (result && typeof result.then === 'function') {
+      void result.finally(() => setRefreshing(false));
+    } else {
+      window.setTimeout(() => setRefreshing(false), 450);
+    }
+  };
 
   const headerNode = withHeader && header ? (
     <div className="flex items-center justify-between gap-2">
@@ -140,10 +152,12 @@ export function EtaDisplay({
               type="button"
               aria-label={translate(locale, 'common.refresh')}
               title={translate(locale, 'common.refresh')}
-              onClick={refresh}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-[var(--color-surface)] text-[var(--color-text)] dark:border-white/10"
+              aria-busy={refreshing}
+              disabled={refreshing}
+              onClick={handleRefresh}
+              className="tap-44 pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-[var(--color-surface)] text-[var(--color-text)] disabled:opacity-50 dark:border-white/10"
             >
-              <RefreshIcon className="h-4 w-4" />
+              <RefreshIcon className={`h-4 w-4 ${refreshing ? 'animate-spin motion-reduce:animate-none' : ''}`} />
             </button>
           ) : null}
           {headerAction}
@@ -193,7 +207,7 @@ export function EtaDisplay({
         <button
           type="button"
           onClick={refresh}
-          className="mt-3 inline-flex min-h-11 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-[13px] font-semibold text-[var(--color-text)]"
+          className="pressable mt-3 inline-flex min-h-11 items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-[13px] font-semibold text-[var(--color-text)]"
         >
           {translate(locale, 'common.retry')}
         </button>

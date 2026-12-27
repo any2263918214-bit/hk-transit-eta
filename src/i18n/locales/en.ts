@@ -64,6 +64,7 @@ export const en = {
   'favorites.remove': 'Remove',
   'favorites.added': 'Added to favorites',
   'favorites.removed': 'Removed from favorites',
+  'favorites.orderUpdated': 'Order updated',
   'favorites.saved': 'Saved',
 
   'search.placeholder': 'Search routes or stops',
@@ -84,6 +85,7 @@ export const en = {
 
   'common.cancel': 'Cancel',
   'common.save': 'Save',
+  'common.undo': 'Undo',
   'common.copy': 'Copy',
   'common.copied': 'Copied',
   'common.download': 'Download',

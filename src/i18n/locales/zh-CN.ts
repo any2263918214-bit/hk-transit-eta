@@ -64,6 +64,7 @@ export const zhCN = {
   'favorites.remove': '移除',
   'favorites.added': '已加入收藏',
   'favorites.removed': '已移除收藏',
+  'favorites.orderUpdated': '已更新排序',
   'favorites.saved': '已保存',
 
   'search.placeholder': '搜索路线或站点',
@@ -84,6 +85,7 @@ export const zhCN = {
 
   'common.cancel': '取消',
   'common.save': '保存',
+  'common.undo': '撤销',
   'common.copy': '复制',
   'common.copied': '已复制',
   'common.download': '下载',

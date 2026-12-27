@@ -142,7 +142,7 @@ export function TransitArrivalRow({
         <button
           type="button"
           onClick={onSelect}
-          className={`${rowClass} transition-opacity duration-150 active:opacity-70`}
+          className={`${rowClass} pressable-row`}
         >
           {content}
         </button>

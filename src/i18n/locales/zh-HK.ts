@@ -64,6 +64,7 @@ export const zhHK = {
   'favorites.remove': '移除',
   'favorites.added': '已加入收藏',
   'favorites.removed': '已移除收藏',
+  'favorites.orderUpdated': '已更新排序',
   'favorites.saved': '已儲存',
 
   'search.placeholder': '搜尋路線或站點',
@@ -84,6 +85,7 @@ export const zhHK = {
 
   'common.cancel': '取消',
   'common.save': '儲存',
+  'common.undo': '撤銷',
   'common.copy': '複製',
   'common.copied': '已複製',
   'common.download': '下載',

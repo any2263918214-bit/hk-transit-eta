@@ -32,6 +32,12 @@
   --color-card-shadow:
     0 2px 12px rgba(0, 0, 0, 0.03), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
 
+  /* 统一动效 token（仅用于 transform / opacity） */
+  --ease-out-ios: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-press: 100ms;
+  --dur-ui: 220ms;
+  --dur-sheet: 280ms;
+
   /* 旧语义变量兼容映射（供抽屉 / 状态视图等共享组件继续工作） */
   --color-surface-subtle: var(--color-fill);
   --color-divider: var(--color-separator);
@@ -195,9 +201,98 @@ input {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
 [tabindex]:focus-visible {
   outline: 2px solid var(--color-tint);
   outline-offset: 2px;
+}
+
+/* 视觉小于 44px 的图标/胶囊控件：用透明伪元素把实际点击热区扩展到至少 44×44 */
+.tap-44 {
+  position: relative;
+}
+
+.tap-44::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  border-radius: inherit;
+  content: '';
+  transform: translate(-50%, -50%);
+}
+
+/* 统一按压基线：只动画 transform / opacity，松手即时回弹 */
+.pressable {
+  transition:
+    transform var(--dur-press) var(--ease-out-ios),
+    opacity var(--dur-press) var(--ease-out-ios);
+}
+
+.pressable:active:not(:disabled) {
+  transform: scale(0.96);
+  opacity: 0.8;
+}
+
+.pressable-row {
+  transition:
+    transform var(--dur-press) var(--ease-out-ios),
+    opacity var(--dur-press) var(--ease-out-ios);
+}
+
+.pressable-row:active:not(:disabled) {
+  background-color: var(--color-fill);
+  opacity: 0.86;
+}
+
+.segment-thumb-motion {
+  transition: transform var(--dur-ui) var(--ease-out-ios);
+}
+
+.star-pop {
+  animation: star-pop 260ms var(--ease-out-ios);
+}
+
+@keyframes star-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.toast-in {
+  animation: toast-in var(--dur-ui) var(--ease-out-ios);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sheet-expand-in {
+  animation: sheet-expand-in var(--dur-ui) var(--ease-out-ios);
+}
+
+@keyframes sheet-expand-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -412,6 +507,23 @@ input:focus-visible,
   }
 }
 
+/* 搜索历史更新时使用浏览器 View Transition 做无跳动交叉淡变 */
+.search-history {
+  view-transition-name: search-history;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-history {
+    view-transition-name: none;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
 /* 横向筛选胶囊隐藏滚动条 */
 .no-scrollbar {
   scrollbar-width: none;
@@ -429,5 +541,11 @@ input:focus-visible,
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: 0.001ms !important;
+  }
+
+  .star-pop,
+  .toast-in,
+  .sheet-expand-in {
+    animation: none !important;
   }
 }

@@ -73,6 +73,8 @@ export interface FavoritesState {
   favorites: FavoriteItem[];
   addFavorite: (item: FavoriteItem) => void;
   removeFavorite: (id: string) => void;
+  /** 撤销移除时按原位置恢复收藏 */
+  restoreFavorite: (item: FavoriteItem, index: number) => void;
   isFavorite: (id: string) => boolean;
   updateLabel: (id: string, label: string) => void;
   moveFavorite: (fromIndex: number, toIndex: number) => void;
@@ -94,6 +96,15 @@ export const useFavoritesStore = create<FavoritesState>()(
         }),
       removeFavorite: (id) =>
         set((state) => ({ favorites: state.favorites.filter((item) => item.id !== id) })),
+      restoreFavorite: (item, index) =>
+        set((state) => {
+          if (!isValidFavoriteItem(item)) return state;
+          if (state.favorites.some((existing) => existing.id === item.id)) return state;
+          const safeIndex = Math.min(Math.max(0, Math.floor(index)), state.favorites.length);
+          const next = [...state.favorites];
+          next.splice(safeIndex, 0, item);
+          return { favorites: next };
+        }),
       isFavorite: (id) => get().favorites.some((item) => item.id === id),
       updateLabel: (id, label) =>
         set((state) => ({
