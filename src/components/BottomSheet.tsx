@@ -13,9 +13,9 @@ export interface BottomSheetProps {
   header?: (titleId: string, closeButton: ReactNode) => ReactNode;
 }
 
-/** 自定义头部共用的圆形关闭按钮：与其他圆形操作钮（收藏/刷新）同尺寸，便于在同一行对齐并留出安全间距 */
+/** 自定义头部共用的圆形关闭按钮：与收藏操作抽屉的刷新钮同尺寸同底色，保证同一行对齐 */
 const HEADER_CLOSE_BUTTON_CLASS =
-  'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-[var(--color-surface)] text-[var(--color-text-muted)] transition-colors hover:text-[var(--color-text)] dark:border-white/10';
+  'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-fill)] text-[var(--color-text-muted)] transition-transform duration-150 active:scale-[0.97]';
 
 /**
  * 模块级背景滚动锁引用计数：允许站点详情 -> 路线详情等多层抽屉叠加打开，
