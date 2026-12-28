@@ -17,6 +17,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { EtaCountdown, type EtaCountdownState } from '../components/EtaCountdown';
 import { ArchiveIcon, ChevronRightIcon, MoreIcon, RefreshIcon } from '../components/icons';
 import { ModeBadge } from '../components/ModeBadge';
+import { ReminderButton } from '../components/ReminderButton';
 import { RouteBadge } from '../components/RouteBadge';
 import { RouteDetailSheet, type RouteDetailTarget } from '../components/RouteDetailSheet';
 import { StopDetailSheet } from '../components/StopDetailSheet';
@@ -39,6 +40,7 @@ import {
   staleNoticeText,
 } from '../utils/etaFallback';
 import { showOperatorLabel } from '../utils/operatorLabel';
+import { getReminderApiBase } from '../utils/pushReminders';
 import { formatHkClock, formatHkClockFromMs, isDelayedRemark, pickLocalized } from '../utils/timeFormat';
 import {
   SWIPE_ACTIONS_WIDTH,
@@ -652,6 +654,7 @@ export function FavoriteActionsSheet({
   onOpenTarget,
 }: FavoriteActionsSheetProps) {
   const routeFavorite = item && item.kind === 'route_stop' ? item : null;
+  const reminderApiBase = getReminderApiBase();
   return (
     <BottomSheet
       open={item !== null}
@@ -721,6 +724,9 @@ export function FavoriteActionsSheet({
         <div className="space-y-3">
           {item.kind === 'route_stop' ? (
             <FavoriteDrawerEtaCard result={etaResult} locale={locale} onRetry={onRefresh} />
+          ) : null}
+          {item.kind === 'route_stop' && reminderApiBase ? (
+            <ReminderButton favorite={item} apiBase={reminderApiBase} locale={locale} />
           ) : null}
           <button
             type="button"

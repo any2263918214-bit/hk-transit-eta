@@ -127,3 +127,76 @@ self.addEventListener('fetch', (event) => {
   // 应用壳静态资源：cache-first
   event.respondWith(cacheFirst(request));
 });
+
+const DEFAULT_NOTIFICATION = {
+  title: '香港公共交通到站提醒',
+  body: '你关注的班次即将到站',
+  tag: 'hk-transit-eta-reminder',
+  url: './#/favorites',
+};
+
+function parsePushPayload(event) {
+  let raw;
+  try {
+    raw = event.data ? event.data.json() : null;
+  } catch {
+    raw = null;
+  }
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_NOTIFICATION };
+  const pickText = (value, fallback) =>
+    typeof value === 'string' && value.trim() ? value : fallback;
+  return {
+    title: pickText(raw.title, DEFAULT_NOTIFICATION.title),
+    body: pickText(raw.body, DEFAULT_NOTIFICATION.body),
+    tag: pickText(raw.tag, DEFAULT_NOTIFICATION.tag),
+    url: pickText(raw.url, DEFAULT_NOTIFICATION.url),
+  };
+}
+
+self.addEventListener('push', (event) => {
+  const payload = parsePushPayload(event);
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      tag: payload.tag,
+      renotify: false,
+      data: { url: payload.url },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const targetUrl =
+    typeof data.url === 'string' && data.url.trim() ? data.url : DEFAULT_NOTIFICATION.url;
+  const targetHref = new URL(targetUrl, self.location.href).href;
+  event.waitUntil(
+    (async () => {
+      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const sameOrigin = clients.find((client) => {
+        try {
+          return new URL(client.url).origin === self.location.origin;
+        } catch {
+          return false;
+        }
+      });
+      if (sameOrigin) {
+        try {
+          await sameOrigin.focus();
+        } catch {
+          // 聚焦失败时仍尝试导航目标窗口
+        }
+        try {
+          if (typeof sameOrigin.navigate === 'function' && sameOrigin.url !== targetHref) {
+            await sameOrigin.navigate(targetHref);
+          }
+        } catch {
+          // 导航失败仍保留已聚焦的已有窗口
+        }
+        return;
+      }
+      await self.clients.openWindow(targetUrl);
+    })(),
+  );
+});

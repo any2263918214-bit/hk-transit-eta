@@ -47,4 +47,26 @@ describe('PWA 配置与缓存边界', () => {
     expect(main).toContain('serviceWorker');
     expect(main).toContain('import.meta.env.BASE_URL');
   });
+
+  it('Service Worker 支持 Web Push 推送与通知点击聚焦，且不改变 ETA Network Only 逻辑', () => {
+    const sw = readFileSync(resolve(ROOT, 'public/sw.js'), 'utf8');
+    expect(sw).toContain("self.addEventListener('push'");
+    expect(sw).toContain('self.registration.showNotification');
+    expect(sw).toContain('renotify: false');
+    expect(sw).toContain("self.addEventListener('notificationclick'");
+    expect(sw).toContain('event.notification.close()');
+    expect(sw).toContain('self.clients.matchAll');
+    expect(sw).toContain('sameOrigin.focus');
+    expect(sw).toContain('self.clients.openWindow');
+    expect(sw).toContain('./#/favorites');
+    const fetchBody = sw.slice(sw.indexOf("self.addEventListener('fetch'"), sw.indexOf("self.addEventListener('push'"));
+    expect(fetchBody).toContain('ETA_HOSTS.has(url.hostname)');
+    expect(fetchBody).not.toContain('showNotification');
+  });
+
+  it('部署工作流在 Build 步骤可选透传 VITE_REMINDER_API_BASE（不写死域名）', () => {
+    const workflow = readFileSync(resolve(ROOT, '.github/workflows/deploy-pages.yml'), 'utf8');
+    expect(workflow).toContain('VITE_REMINDER_API_BASE: ${{ vars.VITE_REMINDER_API_BASE }}');
+    expect(workflow).not.toContain('workers.dev');
+  });
 });

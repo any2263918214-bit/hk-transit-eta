@@ -45,6 +45,9 @@ jobs:
 
       - name: Build
         # Vite 自动读取 GITHUB_REPOSITORY 推导 <repo-name>/ 子路径（<user>.github.io 仓库为 /）
+        # 提醒后端地址由仓库 Actions Variable 注入；未配置时为空串，前端自动隐藏提醒入口
+        env:
+          VITE_REMINDER_API_BASE: ${{ vars.VITE_REMINDER_API_BASE }}
         run: npm run build
 
       - name: Setup Pages
