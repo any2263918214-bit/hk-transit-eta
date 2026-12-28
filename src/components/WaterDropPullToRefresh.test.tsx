@@ -10,6 +10,7 @@ import {
   LIGHT_GLASS_WATER_DROP_PALETTE,
   LIGHT_WATER_DROP_PALETTE,
   MAX_PULL,
+  RELEASE_DURATION_MS,
   REST_PULL,
   SNAP_DURATION_MS,
   SNAP_PULL,
@@ -359,7 +360,8 @@ describe('WaterDropPullToRefresh 物理参数与视觉规范', () => {
     expect(contentTag).not.toContain('overflow-hidden');
     expect(contentTag).not.toContain('max-h-');
     expect(contentTag).not.toContain('height:');
-    expect(contentTag).toContain('translate3d(0, 0px, 0)');
+    expect(contentTag).not.toContain('transform');
+    expect(contentTag).not.toContain('will-change');
 
     const favoritesSource = readFileSync(
       resolve(process.cwd(), 'src/pages/FavoritesPage.tsx'),
@@ -379,6 +381,76 @@ describe('WaterDropPullToRefresh 物理参数与视觉规范', () => {
     expect(favoritesSource).toContain('SwipeableFavoriteRow');
     expect(favoritesSource).toContain('FavoriteActionsSheet');
     expect(favoritesSource).toContain('ReminderButton');
+  });
+
+  it('idle 态内容层清除内联 transform / will-change，不创建 fixed 包含块', () => {
+    const html = renderToStaticMarkup(
+      <WaterDropPullToRefresh locale="zh-HK" onRefresh={() => undefined}>
+        <div>列表</div>
+      </WaterDropPullToRefresh>,
+    );
+    const contentTag = html.match(/<div[^>]*data-waterdrop-content="true"[^>]*>/)?.[0] ?? '';
+    expect(contentTag).not.toContain('style=');
+    expect(contentTag).not.toContain('transform');
+    expect(contentTag).not.toContain('will-change');
+    expect(html).not.toContain('overflow-hidden');
+    expect(html).not.toContain('contain:');
+  });
+
+  it('收藏页与附近页的抽屉、BottomSheet、toast 都是 WaterDrop 外部 sibling，且 BottomSheet 挂载到 body', () => {
+    const favoritesSource = readFileSync(
+      resolve(process.cwd(), 'src/pages/FavoritesPage.tsx'),
+      'utf8',
+    );
+    const nearbySource = readFileSync(
+      resolve(process.cwd(), 'src/pages/NearbyPage.tsx'),
+      'utf8',
+    );
+    const bottomSheetSource = readFileSync(
+      resolve(process.cwd(), 'src/components/BottomSheet.tsx'),
+      'utf8',
+    );
+    const waterDropSource = readFileSync(
+      resolve(process.cwd(), 'src/components/WaterDropPullToRefresh.tsx'),
+      'utf8',
+    );
+
+    const favoritesStart = favoritesSource.indexOf('<WaterDropPullToRefresh');
+    const favoritesEnd = favoritesSource.indexOf('</WaterDropPullToRefresh>', favoritesStart);
+    expect(favoritesStart).toBeGreaterThan(0);
+    expect(favoritesEnd).toBeGreaterThan(favoritesStart);
+    const favoritesInner = favoritesSource.slice(favoritesStart, favoritesEnd);
+    const favoritesAfter = favoritesSource.slice(favoritesEnd);
+    for (const token of ['<StopDetailSheet', '<FavoriteActionsSheet', '<RouteDetailSheet', 'toast-in']) {
+      expect(favoritesInner).not.toContain(token);
+      expect(favoritesAfter).toContain(token);
+    }
+    expect(favoritesSource).toContain(
+      'activeItem !== null || selectedStop !== null || selectedRoute !== null',
+    );
+    expect(favoritesSource).toContain('disabled={overlayOpen}');
+
+    const nearbyStart = nearbySource.indexOf('<WaterDropPullToRefresh');
+    const nearbyEnd = nearbySource.indexOf('</WaterDropPullToRefresh>', nearbyStart);
+    expect(nearbyStart).toBeGreaterThan(0);
+    expect(nearbyEnd).toBeGreaterThan(nearbyStart);
+    const nearbyInner = nearbySource.slice(nearbyStart, nearbyEnd);
+    const nearbyAfter = nearbySource.slice(nearbyEnd);
+    for (const token of ['<StopDetailSheet', '<RouteDetailSheet']) {
+      expect(nearbyInner).not.toContain(token);
+      expect(nearbyAfter).toContain(token);
+    }
+    expect(nearbySource).toContain(
+      'disabled={selectedStop !== null || selectedRoute !== null}',
+    );
+
+    expect(bottomSheetSource).toContain("import { createPortal } from 'react-dom'");
+    expect(bottomSheetSource).toContain('createPortal(sheet, document.body)');
+    expect(waterDropSource).toContain('onPointerCancel={cancelPointer}');
+    expect(waterDropSource).toContain('controllerRef.current?.cancelGesture();');
+    // 不得在 pointerdown 立即捕获指针，否则桌面端点击收藏行/按钮会被根节点吞掉
+    expect(waterDropSource).not.toContain('currentTarget.setPointerCapture');
+    expect(waterDropSource).toContain("addEventListener('pointerup', handleWindowPointerUp)");
   });
 
   it('Nearby / Favorites 已接入下拉刷新，顶栏无手动刷新与备份按钮且保留定位、语言', () => {
@@ -407,7 +479,7 @@ describe('WaterDropPullToRefresh 物理参数与视觉规范', () => {
     expect(favorites).not.toContain('匯出備份');
   });
 
-  it('SSR 渲染包含冰川雾蓝 radialGradient、rimHighlight 0.65 描边与 translate3d 内容层', () => {
+  it('SSR 渲染包含冰川雾蓝 radialGradient、rimHighlight 0.65 描边，idle 内容层无残留位移', () => {
     const wrapperHtml = renderToStaticMarkup(
       <WaterDropPullToRefresh locale="zh-HK" onRefresh={() => undefined}>
         <div data-child="true">列表内容</div>
@@ -427,7 +499,8 @@ describe('WaterDropPullToRefresh 物理参数与视觉规范', () => {
         />,
       );
     expect(wrapperHtml).toContain('data-child="true"');
-    expect(wrapperHtml).toContain('translate3d(0, 0px, 0)');
+    expect(wrapperHtml).not.toContain('translate3d');
+    expect(wrapperHtml).not.toContain('will-change');
     expect(html).toContain('cx="38%"');
     expect(html).toContain('cy="28%"');
     expect(html).toContain('r="76%"');
@@ -629,6 +702,22 @@ describe('WaterDropPullToRefresh 手势与刷新生命周期', () => {
     ).toBe(false);
     expect(controller.moveGesture(100, 400, 0)).toBe(false);
     expect(harness.refreshCount).toBe(0);
+  });
+
+  it('手势取消（pointercancel / disabled）：回弹复位且绝不触发刷新', () => {
+    const harness = createHarness();
+    const { controller, scheduler } = harness;
+    controller.beginGesture({ scrollTop: 0, x: 100, y: 100 });
+    expect(controller.moveGesture(100, 260, 0)).toBe(true);
+    expect(controller.getSnapshot().phase).toBe('pulling');
+    expect(harness.refreshCount).toBe(0);
+    controller.cancelGesture();
+    expect(controller.getSnapshot().phase).toBe('releasing');
+    scheduler.step(RELEASE_DURATION_MS);
+    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(controller.getSnapshot().pull).toBe(0);
+    expect(harness.refreshCount).toBe(0);
+    expect(harness.hapticCount).toBe(0);
   });
 
   it('reduced-motion：跳过 520ms 断开/晃动阶段，直接进入简洁旋转刷新并可正常复位', async () => {

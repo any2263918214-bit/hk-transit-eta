@@ -23,14 +23,12 @@ import {
   openNativePermissionSettings,
   resolveNativeActiveState,
   startNativeReminder,
-  triggerNativeTestAlarm,
   type NativeActiveReminder,
   type NativeCancelReminderResult,
   type NativeOpenSettingsResult,
   type NativePermissionStatus,
   type NativeReminderStartOptions,
   type NativeStartReminderResult,
-  type NativeTestAlarmResult,
 } from './nativeAlarm';
 
 const { loadOperatorRoutesMock } = vi.hoisted(() => ({
@@ -174,16 +172,12 @@ function installNativePlugin() {
   const openPermissionSettings = vi.fn(
     async (): Promise<NativeOpenSettingsResult> => ({ opened: true }),
   );
-  const testAlarm = vi.fn(
-    async (): Promise<NativeTestAlarmResult> => ({ started: true, durationMs: 60_000 }),
-  );
   const plugin = {
     startReminder,
     cancelReminder,
     getActiveReminder,
     getPermissionStatus,
     openPermissionSettings,
-    testAlarm,
   };
   vi.stubGlobal('window', {
     Capacitor: {
@@ -296,7 +290,7 @@ describe('nativeAlarm 复用 8 家运营商映射（重点 GMB）', () => {
   });
 });
 
-describe('nativeAlarm 权限、取消、恢复与测试响铃', () => {
+describe('nativeAlarm 权限、取消与恢复', () => {
   it('权限缺失时返回缺失项且不启动 startReminder，并支持逐项打开系统设置', async () => {
     const plugin = installNativePlugin();
     plugin.getPermissionStatus.mockResolvedValue({
@@ -347,7 +341,7 @@ describe('nativeAlarm 权限、取消、恢复与测试响铃', () => {
     });
   });
 
-  it('getActiveReminder 规范化、匹配当前收藏，且支持 cancelReminder 与 testAlarm', async () => {
+  it('getActiveReminder 规范化、匹配当前收藏，且支持 cancelReminder', async () => {
     const plugin = installNativePlugin();
     loadOperatorRoutesMock.mockResolvedValue(gmbRoutes);
     plugin.getActiveReminder.mockResolvedValue({
@@ -379,12 +373,6 @@ describe('nativeAlarm 权限、取消、恢复与测试响铃', () => {
 
     await expect(cancelNativeReminder()).resolves.toEqual({ cancelled: true });
     expect(plugin.cancelReminder).toHaveBeenCalledTimes(1);
-
-    await expect(triggerNativeTestAlarm()).resolves.toEqual({
-      started: true,
-      durationMs: 60_000,
-    });
-    expect(plugin.testAlarm).toHaveBeenCalledTimes(1);
   });
 
   it('getActiveReminder 无提醒时返回 null', async () => {
@@ -418,15 +406,27 @@ describe('原生提醒 UI 与 Web 隔离', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('Native 环境 API base 为空仍显示提醒按钮与低调测试入口', () => {
+  it('Native 环境 API base 为空仍显示正式提醒按钮，且彻底移除测试响铃入口', () => {
     installNativePlugin();
-    const html = renderToStaticMarkup(
+    const zhCN = renderToStaticMarkup(
       <ReminderButton favorite={kmbFavorite} apiBase="" locale="zh-CN" />,
     );
-    expect(html).toContain('提前 3 分钟提醒');
-    expect(html).toContain('测试响铃与震动');
-    expect(html).toContain('min-h-11');
-    expect(html).toContain('pressable');
+    expect(zhCN).toContain('提前 3 分钟提醒');
+    expect(zhCN).toContain('min-h-11');
+    expect(zhCN).toContain('pressable');
+    expect(zhCN).not.toContain('测试响铃与震动');
+
+    const zhHK = renderToStaticMarkup(
+      <ReminderButton favorite={kmbFavorite} apiBase="" locale="zh-HK" />,
+    );
+    expect(zhHK).toContain('提前 3 分鐘提醒');
+    expect(zhHK).not.toContain('測試響鈴與震動');
+
+    const en = renderToStaticMarkup(
+      <ReminderButton favorite={kmbFavorite} apiBase="" locale="en" />,
+    );
+    expect(en).toContain('Remind 3 min before');
+    expect(en).not.toContain('Test alarm & vibration');
   });
 
   it('Native 开启中状态与权限缺失引导使用内联 aria-live 文案和设置按钮，不使用 alert()', () => {
@@ -440,13 +440,13 @@ describe('原生提醒 UI 与 Web 隔离', () => {
         locale="zh-CN"
         onToggle={() => undefined}
         onOpenPermission={() => undefined}
-        onTestAlarm={() => undefined}
       />,
     );
     expect(active).toContain('已开启 · 闹钟提醒（提前 3 分钟）');
     expect(active).toContain('aria-pressed="true"');
     expect(active).toContain('已开启闹钟提醒（提前 3 分钟）');
-    expect(active).toContain('测试响铃与震动');
+    expect(active).not.toContain('测试响铃与震动');
+    expect(active).not.toContain('onTestAlarm');
     expect(active).toContain('aria-live="polite"');
 
     const missing = renderToStaticMarkup(
@@ -459,7 +459,6 @@ describe('原生提醒 UI 与 Web 隔离', () => {
         locale="zh-CN"
         onToggle={() => undefined}
         onOpenPermission={() => undefined}
-        onTestAlarm={() => undefined}
       />,
     );
     expect(missing).toContain('请先在系统设置中开启以下权限，再开启提醒');
@@ -472,20 +471,5 @@ describe('原生提醒 UI 与 Web 隔离', () => {
     expect(missing).toContain('aria-live="polite"');
     expect(missing).not.toContain('alert(');
 
-    const testError = renderToStaticMarkup(
-      <NativeReminderControl
-        active={false}
-        busy={false}
-        checking={false}
-        noticeKey="reminders.errorNativeTest"
-        permissionIssues={[]}
-        locale="zh-CN"
-        onToggle={() => undefined}
-        onOpenPermission={() => undefined}
-        onTestAlarm={() => undefined}
-      />,
-    );
-    expect(testError).toContain('测试响铃启动失败，请重试');
-    expect(testError).toContain('text-[var(--color-danger)]');
   });
 });

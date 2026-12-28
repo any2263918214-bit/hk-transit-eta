@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { translate } from '../i18n';
 import type { Locale } from '../types/transit';
 import { CloseIcon } from './icons';
@@ -566,7 +567,7 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
     style: { touchAction: 'none' as const },
   };
 
-  return (
+  const sheet = (
     <div ref={containerRef} className="fixed inset-0 z-50 flex items-end justify-center">
       <button
         ref={backdropRef}
@@ -648,4 +649,7 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return sheet;
+  return createPortal(sheet, document.body);
 }

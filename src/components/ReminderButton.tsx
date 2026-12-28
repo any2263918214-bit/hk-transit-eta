@@ -7,7 +7,6 @@ import {
   isNativeTransitAlarmAvailable,
   openNativePermissionSettings,
   resolveNativeActiveState,
-  triggerNativeTestAlarm,
   type NativePermissionTarget,
 } from '../utils/nativeAlarm';
 import {
@@ -35,8 +34,6 @@ export type ReminderNoticeKey =
   | 'reminders.errorCancel'
   | 'reminders.errorGeneric'
   | 'reminders.nativeEnabledNotice'
-  | 'reminders.nativeTestStarted'
-  | 'reminders.errorNativeTest'
   | 'reminders.errorSettings';
 
 function BellIcon(props: SVGProps<SVGSVGElement>) {
@@ -124,7 +121,6 @@ export interface NativeReminderControlProps {
   locale: Locale;
   onToggle: () => void;
   onOpenPermission: (target: NativePermissionTarget) => void;
-  onTestAlarm: () => void;
 }
 
 const NATIVE_PERMISSION_COPY: Record<
@@ -155,7 +151,6 @@ export function NativeReminderControl({
   locale,
   onToggle,
   onOpenPermission,
-  onTestAlarm,
 }: NativeReminderControlProps) {
   const label = translate(
     locale,
@@ -224,14 +219,6 @@ export function NativeReminderControl({
           })}
         </div>
       ) : null}
-      <button
-        type="button"
-        onClick={onTestAlarm}
-        disabled={disabled}
-        className="pressable mx-auto inline-flex min-h-11 items-center justify-center rounded-full px-3 text-[12px] font-medium text-[var(--color-text-muted)] underline decoration-[var(--color-separator)] underline-offset-4 disabled:opacity-60"
-      >
-        {translate(locale, 'reminders.nativeTestButton')}
-      </button>
     </div>
   );
 }
@@ -468,21 +455,6 @@ function NativeReminderButton({
     }
   };
 
-  const handleTestAlarm = async (): Promise<void> => {
-    setBusy(true);
-    setNoticeKey(null);
-    setPermissionIssues([]);
-    try {
-      await triggerNativeTestAlarm();
-      setActive(false);
-      setNoticeKey('reminders.nativeTestStarted');
-    } catch {
-      setNoticeKey('reminders.errorNativeTest');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <NativeReminderControl
       active={active}
@@ -501,10 +473,6 @@ function NativeReminderButton({
       }}
       onOpenPermission={(target) => {
         void handleOpenPermission(target);
-      }}
-      onTestAlarm={() => {
-        if (busy || checking) return;
-        void handleTestAlarm();
       }}
     />
   );

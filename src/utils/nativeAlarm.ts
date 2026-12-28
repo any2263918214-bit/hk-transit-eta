@@ -68,18 +68,12 @@ export interface NativeOpenSettingsResult {
   opened: boolean;
 }
 
-export interface NativeTestAlarmResult {
-  started: boolean;
-  durationMs: number;
-}
-
 export interface NativeTransitAlarmPlugin {
   startReminder(options: NativeReminderStartOptions): Promise<NativeStartReminderResult>;
   cancelReminder(): Promise<NativeCancelReminderResult>;
   getActiveReminder(): Promise<NativeActiveReminder | null>;
   getPermissionStatus(): Promise<NativePermissionStatus>;
   openPermissionSettings(options: { target: NativePermissionTarget }): Promise<NativeOpenSettingsResult>;
-  testAlarm(): Promise<NativeTestAlarmResult>;
 }
 
 export type NativeAlarmErrorCode =
@@ -149,7 +143,6 @@ function getNativePlugin(): NativeTransitAlarmPlugin | null {
     'getActiveReminder',
     'getPermissionStatus',
     'openPermissionSettings',
-    'testAlarm',
   ];
   for (const method of methods) {
     if (typeof candidate[method] !== 'function') return null;
@@ -306,21 +299,6 @@ export async function openNativePermissionSettings(
   const plugin = requireNativePlugin();
   const raw = await plugin.openPermissionSettings({ target });
   return { opened: isRecord(raw) && raw.opened === true };
-}
-
-export async function triggerNativeTestAlarm(): Promise<NativeTestAlarmResult> {
-  const plugin = requireNativePlugin();
-  const raw = await plugin.testAlarm();
-  if (!isRecord(raw) || raw.started !== true) {
-    throw new NativeAlarmError('invalid_response', 'testAlarm failed');
-  }
-  return {
-    started: true,
-    durationMs:
-      typeof raw.durationMs === 'number' && Number.isFinite(raw.durationMs)
-        ? raw.durationMs
-        : 60_000,
-  };
 }
 
 export function nativeReminderMatchesPayload(

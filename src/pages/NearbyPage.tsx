@@ -591,7 +591,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
         onRefresh={handleRefreshLive}
         disabled={selectedStop !== null || selectedRoute !== null}
       >
-      <section aria-label={translate(locale, 'nav.nearby')} className="space-y-3 px-4 pt-2">
+        <section aria-label={translate(locale, 'nav.nearby')} className="space-y-3 px-4 pt-2">
         <ModeSegmentedControl value={nearbyMode} onChange={setNearbyMode} locale={locale} />
 
       {failedOperatorCount > 0 && stops.length > 0 ? (
@@ -737,6 +737,9 @@ export function NearbyPage({ geo }: NearbyPageProps) {
         </>
       )}
 
+        </section>
+      </WaterDropPullToRefresh>
+
       {selectedStop ? (
         <StopDetailSheet
           key={selectedStop.id}
@@ -762,8 +765,6 @@ export function NearbyPage({ geo }: NearbyPageProps) {
           onClose={() => setSelectedRoute(null)}
         />
       ) : null}
-      </section>
-      </WaterDropPullToRefresh>
     </>
   );
 }

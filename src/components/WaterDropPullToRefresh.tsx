@@ -1066,7 +1066,17 @@ export function WaterDropPullToRefresh({
   }, [reducedMotion]);
 
   useEffect(() => {
-    if (disabled) controllerRef.current?.cancelGesture();
+    if (!disabled) return;
+    controllerRef.current?.cancelGesture();
+    const pointerId = activePointerIdRef.current;
+    activePointerIdRef.current = null;
+    if (pointerId !== null) {
+      try {
+        rootRef.current?.releasePointerCapture(pointerId);
+      } catch {
+        // 合成事件环境不支持 pointer capture，忽略
+      }
+    }
   }, [disabled]);
 
   useEffect(() => {
@@ -1128,8 +1138,30 @@ export function WaterDropPullToRefresh({
       root.removeEventListener('touchcancel', handleTouchCancel);
       controller.dispose();
       if (content) {
-        content.style.transform = 'translate3d(0, 0, 0)';
+        content.style.transform = '';
+        content.style.willChange = '';
       }
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleWindowPointerUp = (event: PointerEvent): void => {
+      if (event.pointerType !== 'mouse') return;
+      if (activePointerIdRef.current !== event.pointerId) return;
+      activePointerIdRef.current = null;
+      controllerRef.current?.endGesture();
+    };
+    const handleWindowPointerCancel = (event: PointerEvent): void => {
+      if (event.pointerType !== 'mouse') return;
+      if (activePointerIdRef.current !== event.pointerId) return;
+      activePointerIdRef.current = null;
+      controllerRef.current?.cancelGesture();
+    };
+    window.addEventListener('pointerup', handleWindowPointerUp);
+    window.addEventListener('pointercancel', handleWindowPointerCancel);
+    return () => {
+      window.removeEventListener('pointerup', handleWindowPointerUp);
+      window.removeEventListener('pointercancel', handleWindowPointerCancel);
     };
   }, []);
 
@@ -1143,14 +1175,7 @@ export function WaterDropPullToRefresh({
       y: event.clientY,
       disabled: disabledRef.current,
     });
-    if (started) {
-      activePointerIdRef.current = event.pointerId;
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        // 合成事件环境不支持 pointer capture，忽略
-      }
-    }
+    if (started) activePointerIdRef.current = event.pointerId;
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
@@ -1185,6 +1210,18 @@ export function WaterDropPullToRefresh({
     controllerRef.current?.endGesture();
   };
 
+  const cancelPointer = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (event.pointerType !== 'mouse') return;
+    if (activePointerIdRef.current !== event.pointerId) return;
+    activePointerIdRef.current = null;
+    try {
+      rootRef.current?.releasePointerCapture(event.pointerId);
+    } catch {
+      // ignore
+    }
+    controllerRef.current?.cancelGesture();
+  };
+
   const resolvedVariant = variant ?? detectWaterDropVariant();
   const palette = resolveWaterDropPalette(resolvedVariant, dark);
   const statusText = waterDropStatusText(locale, snapshot.phase);
@@ -1198,6 +1235,7 @@ export function WaterDropPullToRefresh({
   const closingScale =
     snapshot.phase === 'closing' ? 1 - 0.35 * snapshot.progress : 1;
   const active = snapshot.phase !== 'idle';
+  const contentMoving = active || snapshot.pull > 0.01;
 
   return (
     <div
@@ -1209,7 +1247,7 @@ export function WaterDropPullToRefresh({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishPointer}
-      onPointerCancel={finishPointer}
+      onPointerCancel={cancelPointer}
     >
       <div
         aria-hidden={!visible || undefined}
@@ -1241,10 +1279,14 @@ export function WaterDropPullToRefresh({
       <div
         ref={contentRef}
         data-waterdrop-content="true"
-        style={{
-          transform: `translate3d(0, ${snapshot.pull}px, 0)`,
-          willChange: active ? 'transform' : undefined,
-        }}
+        style={
+          contentMoving
+            ? {
+                transform: `translate3d(0, ${snapshot.pull}px, 0)`,
+                willChange: 'transform',
+              }
+            : undefined
+        }
       >
         {children}
       </div>
