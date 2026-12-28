@@ -215,5 +215,7 @@ describe('SearchPage 纯白微浮雕搜索框与模式筛选胶囊', () => {
     expect(CSS).toContain('.search-history-divider::after');
     expect(CSS).toContain('left: 84px');
     expect(CSS).toMatch(/\.search-history-divider:last-child::after\s*\{[^}]*display: none/);
+    expect(CSS).not.toContain('view-transition-name');
+    expect(CSS).not.toContain('::view-transition');
   });
 });

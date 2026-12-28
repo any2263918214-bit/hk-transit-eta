@@ -176,6 +176,56 @@ describe('SearchPage 空闲态 / 最近搜索', () => {
     expect((html.match(/aria-label="刪除這條紀錄:/g) ?? []).length).toBe(3);
   });
 
+  it('真实历史（路线 + 站点 + 旧字符串）每行均为显式 64px 居中结构，内容可见且不受 View Transition 影响', () => {
+    const html = renderToStaticMarkup(
+      <SearchHistoryCard
+        entries={[routeEntry, stopEntry, legacyEntry]}
+        locale="zh-HK"
+        onSelectEntry={vi.fn()}
+        onRemoveEntry={vi.fn()}
+        onClearHistory={vi.fn()}
+      />,
+    );
+
+    expect(html).not.toContain('view-transition-name');
+    expect((html.match(/search-history-divider flex min-h-\[64px\] items-center/g) ?? []).length).toBe(3);
+    expect((html.match(/self-stretch/g) ?? []).length).toBe(3);
+    expect((html.match(/flex min-w-0 flex-1 flex-col justify-center/g) ?? []).length).toBe(3);
+    expect(html).toContain('往 中環');
+    expect(html).toContain('城巴 · 路線');
+    expect(html).toContain('荃灣西');
+    expect(html).toContain('港鐵 · 站點');
+    expect(html).toContain('>86M</span>');
+
+    const tree = SearchHistoryCard({
+      entries: [routeEntry, stopEntry, legacyEntry],
+      locale: 'zh-HK',
+      onSelectEntry: vi.fn(),
+      onRemoveEntry: vi.fn(),
+      onClearHistory: vi.fn(),
+    }) as HostElement;
+    const rowButtons: HostElement[] = [];
+    walk(tree, (element) => {
+      if (
+        element.type === 'button' &&
+        String(element.props.className ?? '').includes('pressable-row')
+      ) {
+        rowButtons.push(element);
+      }
+    });
+    expect(rowButtons).toHaveLength(3);
+    for (const button of rowButtons) {
+      const className = String(button.props.className ?? '');
+      expect(className).toContain('min-h-[64px]');
+      expect(className).toContain('items-center');
+      expect(className).toContain('self-stretch');
+      expect(className).not.toContain('hidden');
+      expect(className).not.toContain('opacity-0');
+      expect(className).not.toContain('absolute');
+      expect(className).not.toContain('inset-0');
+    }
+  });
+
   it('单条删除按钮阻止冒泡并回调对应历史项，点击行与清空按钮回调正确', () => {
     const onSelectEntry = vi.fn();
     const onRemoveEntry = vi.fn();

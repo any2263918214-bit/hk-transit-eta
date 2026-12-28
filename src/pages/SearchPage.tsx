@@ -47,7 +47,6 @@ import {
 } from '../types/transit';
 import { showOperatorLabel } from '../utils/operatorLabel';
 import { pickLocalized } from '../utils/timeFormat';
-import { runViewTransition } from '../utils/viewTransition';
 
 const RESULT_LIMIT_STEP = 30;
 
@@ -179,19 +178,19 @@ export function SearchHistoryCard({
             <li
               key={searchHistoryEntryKey(entry)}
               data-history-kind={historyKind}
-              className="search-history-divider flex items-center"
+              className="search-history-divider flex min-h-[64px] items-center"
             >
               <button
                 type="button"
                 onClick={() => onSelectEntry(entry)}
-                className="pressable-row flex min-h-[64px] min-w-0 flex-1 items-center gap-3 py-3 pr-1 pl-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-tint)]"
+                className="pressable-row flex min-h-[64px] min-w-0 flex-1 items-center gap-3 self-stretch py-3 pr-1 pl-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-tint)]"
               >
                 {typeof entry === 'string' ? (
                   <>
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--color-fill)] text-[var(--color-text-muted)]">
                       <ClockIcon className="h-5 w-5" />
                     </span>
-                    <span className="min-w-0 flex-1">
+                    <span className="flex min-w-0 flex-1 flex-col justify-center">
                       <span className="block break-words text-[16px] leading-snug font-semibold tracking-[-0.01em] text-[var(--color-text)]">
                         {entry}
                       </span>
@@ -204,7 +203,7 @@ export function SearchHistoryCard({
                       mode={entry.mode}
                       routeNumber={entry.routeNumber}
                     />
-                    <span className="min-w-0 flex-1">
+                    <span className="flex min-w-0 flex-1 flex-col justify-center">
                       <span className="text-route-dest block break-words text-[var(--color-text)]">
                         {translate(locale, 'eta.towards')} {pickLocalized(entry.dest, locale)}
                       </span>
@@ -226,7 +225,7 @@ export function SearchHistoryCard({
                         <BusIcon className="h-5 w-5" />
                       )}
                     </span>
-                    <span className="min-w-0 flex-1">
+                    <span className="flex min-w-0 flex-1 flex-col justify-center">
                       <span className="block break-words text-[16px] leading-snug font-semibold tracking-[-0.01em] text-[var(--color-text)]">
                         {title}
                       </span>
@@ -384,11 +383,11 @@ export function SearchPage() {
   };
 
   const handleRemoveHistoryEntry = (entry: SearchHistoryEntry): void => {
-    runViewTransition(() => removeEntry(entry));
+    removeEntry(entry);
   };
 
   const handleClearHistory = (): void => {
-    runViewTransition(() => clearHistory());
+    clearHistory();
   };
 
   const handleOpenRouteResult = (route: SearchIndexRoute): void => {

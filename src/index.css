@@ -549,22 +549,7 @@ select:focus-visible,
   display: none;
 }
 
-/* 搜索历史更新时使用浏览器 View Transition 做无跳动交叉淡变 */
-.search-history {
-  view-transition-name: search-history;
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .search-history {
-    view-transition-name: none;
-  }
-
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
-  }
-}
 
 /* 横向筛选胶囊隐藏滚动条 */
 .no-scrollbar {
