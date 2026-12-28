@@ -181,7 +181,6 @@ export const zhHK = {
   'reminders.errorNativeTest': '測試響鈴啟動失敗，請重試',
   'reminders.errorSettings': '無法開啟系統設定，請手動前往設定',
   'waterdrop.syncing': '正在同步',
-  'waterdrop.updated': '已更新',
   'errorBoundary.title': '應用程式發生錯誤',
   'errorBoundary.description': '請嘗試重新載入；若問題持續，可清除快取並重設。',
   'errorBoundary.reload': '重新載入',

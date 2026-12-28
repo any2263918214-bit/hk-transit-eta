@@ -181,7 +181,6 @@ export const zhCN = {
   'reminders.errorNativeTest': '测试响铃启动失败，请重试',
   'reminders.errorSettings': '无法打开系统设置，请手动前往设置',
   'waterdrop.syncing': '正在同步',
-  'waterdrop.updated': '已更新',
   'errorBoundary.title': '应用发生错误',
   'errorBoundary.description': '请尝试重新加载；若问题持续，可清除缓存并重置。',
   'errorBoundary.reload': '重新加载',

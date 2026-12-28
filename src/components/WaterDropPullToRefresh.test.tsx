@@ -474,17 +474,27 @@ describe('WaterDropPullToRefresh 物理参数与视觉规范', () => {
     expect(reducedHtml).not.toContain('data-waterdrop-glint');
   });
 
-  it('三语状态文案准确，下拉过程不渲染多余提示', () => {
+  it('完成态仅展示水珠内对勾，不渲染「已更新 / Updated」可见文字', () => {
     expect(waterDropStatusText('zh-HK', 'refreshing')).toBe('正在同步');
-    expect(waterDropStatusText('zh-HK', 'done')).toBe('已更新');
     expect(waterDropStatusText('zh-CN', 'refreshing')).toBe('正在同步');
-    expect(waterDropStatusText('zh-CN', 'done')).toBe('已更新');
     expect(waterDropStatusText('en', 'refreshing')).toBe('Syncing');
-    expect(waterDropStatusText('en', 'done')).toBe('Updated');
+    expect(waterDropStatusText('zh-HK', 'done')).toBeNull();
+    expect(waterDropStatusText('zh-CN', 'done')).toBeNull();
+    expect(waterDropStatusText('en', 'done')).toBeNull();
     expect(waterDropStatusText('zh-HK', 'idle')).toBeNull();
     expect(waterDropStatusText('zh-HK', 'pulling')).toBeNull();
     expect(waterDropStatusText('zh-HK', 'snapping')).toBeNull();
     expect(waterDropStatusText('zh-HK', 'closing')).toBeNull();
+
+    const doneHtml = renderToStaticMarkup(
+      <WaterDropIndicator
+        snapshot={{ ...createIdleWaterDropSnapshot(), phase: 'done', pull: REST_PULL }}
+        palette={LIGHT_WATER_DROP_PALETTE}
+      />,
+    );
+    expect(doneHtml).toContain('data-waterdrop-icon="check"');
+    expect(doneHtml).not.toContain('已更新');
+    expect(doneHtml).not.toContain('Updated');
   });
 });
 

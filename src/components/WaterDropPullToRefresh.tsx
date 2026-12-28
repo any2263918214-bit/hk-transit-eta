@@ -259,10 +259,9 @@ function resolveWaterDropPalette(variant: WaterDropVariant, dark: boolean): Wate
   return dark ? DARK_WATER_DROP_PALETTE : LIGHT_WATER_DROP_PALETTE;
 }
 
-// eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证三语文案
+// eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证刷新中三语文案
 export function waterDropStatusText(locale: Locale, phase: WaterDropPhase): string | null {
   if (phase === 'refreshing') return translate(locale, 'waterdrop.syncing');
-  if (phase === 'done') return translate(locale, 'waterdrop.updated');
   return null;
 }
 
