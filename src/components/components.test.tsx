@@ -236,7 +236,9 @@ describe('TopBar / BottomTabBar', () => {
       expect(header).toContain('class="topbar-backdrop sticky top-0 z-30 pt-[env(safe-area-inset-top)]"');
       expect(header).not.toContain('mx-auto flex min-h-[64px] max-w-lg items-center');
       expect(header).toContain(`class="${expectedInnerClass}"`);
-      expect(html).toContain('class="space-y-3 px-4 pt-2"');
+      expect(html).toContain(
+        'class="space-y-3 px-4 pt-2 pb-[calc(104px+env(safe-area-inset-bottom))]"',
+      );
     }
   });
   it('附近页有有效缓存坐标时首帧即展示锚点精度且不显示“定位中”占位，手动定位按钮仍可点击', () => {

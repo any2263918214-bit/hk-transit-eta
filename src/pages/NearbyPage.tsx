@@ -590,8 +590,12 @@ export function NearbyPage({ geo }: NearbyPageProps) {
         locale={locale}
         onRefresh={handleRefreshLive}
         disabled={selectedStop !== null || selectedRoute !== null}
+        className="flex-1"
       >
-        <section aria-label={translate(locale, 'nav.nearby')} className="space-y-3 px-4 pt-2">
+        <section
+          aria-label={translate(locale, 'nav.nearby')}
+          className="space-y-3 px-4 pt-2 pb-[calc(104px+env(safe-area-inset-bottom))]"
+        >
         <ModeSegmentedControl value={nearbyMode} onChange={setNearbyMode} locale={locale} />
 
       {failedOperatorCount > 0 && stops.length > 0 ? (

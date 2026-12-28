@@ -95,10 +95,10 @@ export default function App() {
   }, [tab]);
 
   return (
-    <div className="min-h-dvh w-full overflow-x-hidden bg-bg text-ink">
+    <div className="flex min-h-dvh w-full flex-col overflow-x-hidden bg-bg text-ink">
       {!isOnline ? <OfflineBanner locale={locale} /> : null}
 
-      <main className="mx-auto w-full max-w-lg pb-[calc(104px+env(safe-area-inset-bottom))] [overflow-anchor:none]">
+      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col [overflow-anchor:none]">
         {renderTab(tab, geo)}
       </main>
 

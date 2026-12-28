@@ -424,7 +424,7 @@ export function SearchPage() {
   return (
     <>
       <TopBar title={translate(locale, 'nav.search')} locale={locale} />
-      <section aria-label={translate(locale, 'nav.search')} className="space-y-3 px-4 pt-2">
+      <section aria-label={translate(locale, 'nav.search')} className="space-y-3 px-4 pt-2 pb-[calc(104px+env(safe-area-inset-bottom))]">
         <SearchInputBar
           value={input}
           locale={locale}

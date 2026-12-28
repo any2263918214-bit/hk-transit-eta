@@ -383,6 +383,36 @@ describe('WaterDropPullToRefresh 物理参数与视觉规范', () => {
     expect(favoritesSource).toContain('ReminderButton');
   });
 
+  it('少量收藏高度链：App/main 与 Favorites/Nearby 的 WaterDrop 根节点均 flex-1 铺满剩余高度', () => {
+    const appSource = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    const favoritesSource = readFileSync(resolve(process.cwd(), 'src/pages/FavoritesPage.tsx'), 'utf8');
+    const nearbySource = readFileSync(resolve(process.cwd(), 'src/pages/NearbyPage.tsx'), 'utf8');
+    const searchSource = readFileSync(resolve(process.cwd(), 'src/pages/SearchPage.tsx'), 'utf8');
+
+    expect(appSource).toContain('flex min-h-dvh w-full flex-col');
+    expect(appSource).toContain('mx-auto flex w-full max-w-lg flex-1 flex-col');
+    expect(appSource).not.toContain('pb-[calc(104px+env(safe-area-inset-bottom))]');
+
+    for (const source of [favoritesSource, nearbySource]) {
+      const start = source.indexOf('<WaterDropPullToRefresh');
+      const end = source.indexOf('</WaterDropPullToRefresh>', start);
+      const block = source.slice(start, end);
+      expect(block).toContain('className="flex-1"');
+      expect(source).toContain('pb-[calc(104px+env(safe-area-inset-bottom))]');
+    }
+    expect(searchSource).toContain('pb-[calc(104px+env(safe-area-inset-bottom))]');
+
+    const html = renderToStaticMarkup(
+      <WaterDropPullToRefresh locale="zh-HK" onRefresh={() => undefined} className="flex-1">
+        <div>2 条收藏</div>
+      </WaterDropPullToRefresh>,
+    );
+    const rootTag = html.match(/<div[^>]*data-waterdrop-root="true"[^>]*>/)?.[0] ?? '';
+    expect(rootTag).toContain('flex-1');
+    expect(rootTag).not.toContain('height:');
+    expect(rootTag).not.toContain('overflow-hidden');
+  });
+
   it('idle 态内容层清除内联 transform / will-change，不创建 fixed 包含块', () => {
     const html = renderToStaticMarkup(
       <WaterDropPullToRefresh locale="zh-HK" onRefresh={() => undefined}>
@@ -702,6 +732,31 @@ describe('WaterDropPullToRefresh 手势与刷新生命周期', () => {
     ).toBe(false);
     expect(controller.moveGesture(100, 400, 0)).toBe(false);
     expect(harness.refreshCount).toBe(0);
+  });
+
+  it('空白处起手下拉：位移超过方向锁后进入 snapping 并触发 onRefresh，完成后无残留 transform', async () => {
+    const harness = createHarness();
+    const { controller, scheduler } = harness;
+    expect(controller.beginGesture({ scrollTop: 0, x: 160, y: 520 })).toBe(true);
+    // dy=130 时阻尼位移约 68.7px，只进入 pulling 拉丝；继续到 dy=200 才达到 SNAP_PULL=88
+    expect(controller.moveGesture(160, 650, 0)).toBe(true);
+    expect(controller.getSnapshot().phase).toBe('pulling');
+    expect(harness.refreshCount).toBe(0);
+    expect(controller.moveGesture(160, 720, 0)).toBe(true);
+    expect(controller.getSnapshot().phase).toBe('snapping');
+    expect(harness.refreshCount).toBe(1);
+    expect(controller.getSnapshot().pull).toBeGreaterThan(0);
+
+    scheduler.step(SNAP_DURATION_MS);
+    expect(controller.getSnapshot().phase).toBe('refreshing');
+    harness.resolveRefresh();
+    await flushMicrotasks();
+    expect(controller.getSnapshot().phase).toBe('done');
+    scheduler.step(DONE_HOLD_MS);
+    expect(controller.getSnapshot().phase).toBe('closing');
+    scheduler.step(CLOSE_DURATION_MS);
+    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(controller.getSnapshot().pull).toBe(0);
   });
 
   it('手势取消（pointercancel / disabled）：回弹复位且绝不触发刷新', () => {

@@ -1124,8 +1124,12 @@ export function FavoritesPage() {
         locale={locale}
         onRefresh={handleRefreshAll}
         disabled={overlayOpen}
+        className="flex-1"
       >
-        <section aria-label={translate(locale, 'nav.favorites')} className="space-y-3 px-4 pt-2">
+        <section
+          aria-label={translate(locale, 'nav.favorites')}
+          className="space-y-3 px-4 pt-2 pb-[calc(104px+env(safe-area-inset-bottom))]"
+        >
           {favorites.length === 0 ? (
             <EmptyState
               locale={locale}
