@@ -166,7 +166,7 @@ export function AlightStatusBarView({
   return (
     <div
       data-alight-status-bar="true"
-      className="mx-auto flex w-full max-w-lg items-center gap-2 border-b border-[var(--color-divider)] bg-[var(--color-surface)] px-4 py-1"
+      className="relative z-[60] mx-auto flex w-full max-w-lg items-center gap-2 border-b border-[var(--color-divider)] bg-[var(--color-surface)] px-4 py-1"
     >
       <AlightBellIcon className="h-4 w-4 shrink-0 text-[var(--color-tint-strong)]" />
       <span

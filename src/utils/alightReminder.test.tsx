@@ -335,6 +335,8 @@ describe('下车提醒 UI 与三语文案', () => {
       />,
     );
     expect(html).toContain('data-alight-status-bar="true"');
+    // BottomSheet 遮罩为 fixed inset-0 z-50，状态条必须在其之上才能点击取消
+    expect(html).toContain('z-[60]');
     expect(html).toContain('下車提醒 · 下一站');
     expect(html).toContain('訊號較弱');
     expect(html).toContain('取消');
