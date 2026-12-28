@@ -105,7 +105,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   /** 当前会话仍允许提交的站点（当前 ranked 首屏范围），跨会话旧请求仅对其中站点有效 */
   const allowedStopIdsRef = useRef<Set<string>>(new Set());
 
-  const { status: geoStatus, coords, requestLocation } = geo;
+  const { status: geoStatus, coords, requestLocation, cancelLocation, refreshing: geoRefreshing = false } = geo;
   const requestedRef = useRef(false);
 
   useEffect(() => {
@@ -116,7 +116,12 @@ export function NearbyPage({ geo }: NearbyPageProps) {
     if (requestedRef.current) return;
     requestedRef.current = true;
     requestLocation();
-  }, [requestLocation]);
+    return () => {
+      // 离开附近页（切换 Tab / 卸载）时作废在途定位回包；StrictMode 重放时重新发起
+      requestedRef.current = false;
+      cancelLocation?.();
+    };
+  }, [requestLocation, cancelLocation]);
 
   useEffect(() => {
     let cancelled = false;
@@ -544,6 +549,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   );
 
   const locating = geoStatus === 'idle' || geoStatus === 'locating';
+  const locationBusy = locating || geoRefreshing;
   const canRetryLocation =
     geoStatus === 'denied' || geoStatus === 'unavailable' || geoStatus === 'timeout';
   const metaSuffix = gpsCoords
@@ -567,12 +573,12 @@ export function NearbyPage({ geo }: NearbyPageProps) {
             type="button"
             aria-label={translate(locale, 'status.locationRetry')}
             title={translate(locale, 'status.locationRetry')}
-            aria-busy={locating}
+            aria-busy={locationBusy}
             onClick={requestLocation}
             disabled={locating}
             className={topBarIconButtonClass}
           >
-            <LocateIcon className={`h-[18px] w-[18px] ${locating ? 'animate-spin' : ''}`} />
+            <LocateIcon className={`h-[18px] w-[18px] ${locationBusy ? 'animate-spin' : ''}`} />
           </button>
         }
       />

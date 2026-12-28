@@ -1,75 +1,71 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  GeolocationEngine,
+  type GeoCoords,
+  type GeolocationSnapshot,
+  type GeolocationStatus,
+} from '../utils/geolocation';
 
-export type GeolocationStatus = 'idle' | 'locating' | 'granted' | 'denied' | 'unavailable' | 'timeout';
-
-export interface GeoCoords {
-  lat: number;
-  lng: number;
-  accuracy: number;
-}
+export type { GeoCoords, GeolocationStatus } from '../utils/geolocation';
 
 export interface GeolocationState {
   status: GeolocationStatus;
   coords: GeoCoords | null;
   errorMessage: string | null;
-  /** 手动触发/重试定位 */
+  /** 后台精确定位进行中（已有缓存/粗坐标时仍保持可展示状态） */
+  refreshing?: boolean;
+  /** 手动触发/重试定位：始终发起全新两阶段请求，不读取旧 localStorage 缓存 */
   requestLocation: () => void;
+  /** 取消在途请求并作废旧回调（切换 Tab / 卸载） */
+  cancelLocation?: () => void;
+}
+
+function initialSnapshot(): GeolocationSnapshot {
+  return new GeolocationEngine({ storage: undefined }).getSnapshot();
 }
 
 /**
  * 封装浏览器 Geolocation API 的状态机。
+ * - 挂载时同步读取 ≤6 小时缓存的最近坐标，附近页可秒开，同时在后台发起新鲜定位
+ * - 两阶段请求：先低精度快速首帧，再高精度精修；旧代际回调一律丢弃
  * - 权限拒绝 → denied；位置不可用 → unavailable；超时 → timeout
- * - 不自动请求权限，由调用方在用户交互或挂载时调用 requestLocation()
  */
 export function useGeolocation(): GeolocationState {
-  const [status, setStatus] = useState<GeolocationStatus>('idle');
-  const [coords, setCoords] = useState<GeoCoords | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [snapshot, setSnapshot] = useState<GeolocationSnapshot>(initialSnapshot);
   const mountedRef = useRef(true);
-  const requestSeqRef = useRef(0);
+  const engineRef = useRef<GeolocationEngine | null>(null);
+
+  if (engineRef.current === null) {
+    engineRef.current = new GeolocationEngine({
+      onUpdate: (next) => {
+        if (mountedRef.current) setSnapshot(next);
+      },
+    });
+  }
 
   useEffect(() => {
     mountedRef.current = true;
+    const engine = engineRef.current;
     return () => {
       mountedRef.current = false;
+      engine?.cancel();
     };
   }, []);
 
   const requestLocation = useCallback(() => {
-    const seq = ++requestSeqRef.current;
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-      setStatus('unavailable');
-      setErrorMessage('Geolocation is not supported on this device');
-      return;
-    }
-
-    setStatus('locating');
-    setErrorMessage(null);
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        if (!mountedRef.current || requestSeqRef.current !== seq) return;
-        setCoords({
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-          accuracy: position.coords.accuracy,
-        });
-        setStatus('granted');
-      },
-      (error) => {
-        if (!mountedRef.current || requestSeqRef.current !== seq) return;
-        if (error.code === error.PERMISSION_DENIED) {
-          setStatus('denied');
-        } else if (error.code === error.TIMEOUT) {
-          setStatus('timeout');
-        } else {
-          setStatus('unavailable');
-        }
-        setErrorMessage(error.message || null);
-      },
-      { enableHighAccuracy: false, timeout: 10_000, maximumAge: 60_000 },
-    );
+    engineRef.current?.request();
   }, []);
 
-  return { status, coords, errorMessage, requestLocation };
+  const cancelLocation = useCallback(() => {
+    engineRef.current?.cancel();
+  }, []);
+
+  return {
+    status: snapshot.status,
+    coords: snapshot.coords,
+    errorMessage: snapshot.errorMessage,
+    refreshing: snapshot.refreshing,
+    requestLocation,
+    cancelLocation,
+  };
 }

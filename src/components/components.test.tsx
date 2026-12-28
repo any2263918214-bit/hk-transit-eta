@@ -239,6 +239,23 @@ describe('TopBar / BottomTabBar', () => {
       expect(html).toContain('class="space-y-3 px-4 pt-2"');
     }
   });
+  it('附近页有有效缓存坐标时首帧即展示锚点精度且不显示“定位中”占位，手动定位按钮仍可点击', () => {
+    const geo = {
+      status: 'granted' as const,
+      coords: { lat: 22.3, lng: 114.17, accuracy: 12 },
+      errorMessage: null,
+      refreshing: true,
+      requestLocation: () => undefined,
+    };
+    const html = renderToStaticMarkup(<NearbyPage geo={geo} />);
+    expect(html).toContain('±12m');
+    expect(html).not.toContain('定位中…');
+    const locateButton =
+      html.match(/<button[^>]*aria-label="重新定位"[\s\S]*?<\/button>/)?.[0] ?? '';
+    expect(locateButton).toContain('aria-busy="true"');
+    expect(locateButton).toContain('animate-spin');
+    expect(locateButton).not.toMatch(/\sdisabled=""/);
+  });
   it('BottomTabBar 严格只有 3 个 Tab，顺序固定为 附近 / 收藏 / 搜索', () => {
     const html = renderToStaticMarkup(<BottomTabBar activeTab="search" locale="zh-HK" />);
     expect((html.match(/<a /g) ?? []).length).toBe(3);
