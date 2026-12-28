@@ -398,6 +398,9 @@ describe('下车提醒 UI 与三语文案', () => {
       />,
     );
     expect(html).toContain('sticky top-0');
+    // 吸顶后必须使用不透明底色，避免滚动内容透过提示框重叠显示
+    expect(html).toContain('bg-[var(--color-bg)]');
+    expect(html).not.toContain('bg-[var(--color-fill)]');
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain('通知权限未开启');
     expect(html).toContain('全屏通知权限未开启');

@@ -96,7 +96,7 @@ export function AlightInlineNotice({
   return (
     <div
       data-alight-notice="true"
-      className="sticky top-0 z-20 mb-2 space-y-2 rounded-2xl border border-[var(--color-separator)] bg-[var(--color-fill)] px-3 py-2.5 shadow-[0_6px_18px_rgba(17,24,39,0.08)]"
+      className="sticky top-0 z-20 mb-2 space-y-2 rounded-2xl border border-[var(--color-separator)] bg-[var(--color-bg)] px-3 py-2.5 shadow-[0_6px_18px_rgba(17,24,39,0.08)]"
     >
       {noticeKey ? (
         <p
