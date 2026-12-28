@@ -725,7 +725,7 @@ export function FavoriteActionsSheet({
           {item.kind === 'route_stop' ? (
             <FavoriteDrawerEtaCard result={etaResult} locale={locale} onRetry={onRefresh} />
           ) : null}
-          {item.kind === 'route_stop' && reminderApiBase ? (
+          {item.kind === 'route_stop' ? (
             <ReminderButton favorite={item} apiBase={reminderApiBase} locale={locale} />
           ) : null}
           <button
