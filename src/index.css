@@ -358,6 +358,23 @@ select:focus-visible,
   letter-spacing: -0.015em;
 }
 
+/* 站点抽屉超长标题：右侧轻微渐隐遮罩 + 纯 CSS 匀速往返滚动（关键帧由实际距离注入） */
+.stop-title-marquee-fade {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 0,
+    #000 calc(100% - 18px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 18px), transparent 100%);
+}
+
+.stop-title-marquee-track {
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
 .text-route-dest {
   font-size: 16px;
   font-weight: 500;

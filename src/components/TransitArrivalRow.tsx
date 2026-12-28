@@ -31,7 +31,9 @@ export interface TransitArrivalRowProps {
   className?: string;
 }
 
-function resolveCountdown(
+/** 将 ETA 结果映射为统一倒计时状态（站点详情行等自定义布局复用） */
+// eslint-disable-next-line react-refresh/only-export-components -- 站点详情自定义路线行复用倒计时状态映射
+export function resolveArrivalCountdown(
   entry: ArrivalEtaEntry | undefined,
   locale: Locale,
 ): { state: EtaCountdownState; delayed: boolean } {
@@ -100,7 +102,7 @@ export function TransitArrivalRow({
   trailing,
   className = '',
 }: TransitArrivalRowProps) {
-  const { state, delayed } = resolveCountdown(entry, locale);
+  const { state, delayed } = resolveArrivalCountdown(entry, locale);
 
   const content = (
     <>

@@ -10,8 +10,8 @@ export interface BottomSheetProps {
   title: string;
   locale: Locale;
   children: ReactNode;
-  /** 自定义顶部区域（替代默认标题栏）；回调参数须挂到主标题元素的 id 上，并自行渲染 closeButton */
-  header?: (titleId: string, closeButton: ReactNode) => ReactNode;
+  /** 自定义顶部区域（替代默认标题栏）；回调参数须挂到主标题元素的 id 上，并自行渲染 closeButton；第三个参数可用于渲染裸线框关闭按钮并保留 History 栈关闭逻辑 */
+  header?: (titleId: string, closeButton: ReactNode, requestClose: () => void) => ReactNode;
 }
 
 /** 自定义头部共用的圆形关闭按钮：与收藏操作抽屉的刷新钮同尺寸同底色，保证同一行对齐 */
@@ -608,6 +608,7 @@ export function BottomSheet({ open, onClose, title, locale, children, header }: 
               >
                 <CloseIcon className="h-4 w-4" />
               </button>,
+              requestClose,
             )}
           </div>
         ) : (
