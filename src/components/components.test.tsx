@@ -208,9 +208,9 @@ describe('TopBar / BottomTabBar', () => {
     expect(favoritesHeader).toContain('收藏');
     expect(favoritesHeader).toContain('0 項 · 更新於 --:--');
     expect(favoritesHeader).not.toContain('aria-label="全部重新整理"');
-    expect(favoritesHeader).toContain('aria-label="收藏備份"');
-    expect(favoritesHeader).toContain('h-10 w-10');
-    expect(favoritesHeader).toContain('liquid-glass');
+    expect(favoritesHeader).not.toContain('aria-label="收藏備份"');
+    expect(favoritesHeader).not.toContain('<button');
+    expect(favoritesHeader).not.toContain('liquid-glass');
     expect(favoritesHeader).toContain('text-caption-optical');
     expect(favorites).not.toContain('語言切換');
     const search = renderToStaticMarkup(<SearchPage />);
@@ -220,7 +220,7 @@ describe('TopBar / BottomTabBar', () => {
     expect(searchHeader).not.toContain('liquid-glass');
     expect(searchHeader).not.toContain('語言切換');
     expect(searchHeader).not.toContain('重新定位');
-    expect(searchHeader).not.toContain('收藏備份');
+    expect(searchHeader).not.toContain('aria-label="收藏備份"');
   });
   it('附近/收藏/搜索三页顶栏与内容区顶部间距完全一致，标题位置不受副标题影响', () => {
     const geo = { status: 'idle' as const, coords: null, errorMessage: null, requestLocation: () => undefined };

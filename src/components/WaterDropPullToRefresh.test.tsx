@@ -345,7 +345,7 @@ describe('WaterDropPullToRefresh 物理参数与视觉规范', () => {
     expect(forcedGlacier).not.toContain('glassDropGradient');
   });
 
-  it('内容容器不写死高度/overflow 裁切，收藏页备份 BottomSheet 位于 WaterDrop 外层 sibling', () => {
+  it('内容容器不写死高度/overflow 裁切，收藏页备份入口与面板已彻底移除且保留下拉刷新', () => {
     const html = renderToStaticMarkup(
       <WaterDropPullToRefresh locale="zh-HK" onRefresh={() => undefined}>
         <div style={{ height: 1234 }}>动态展开内容</div>
@@ -367,14 +367,21 @@ describe('WaterDropPullToRefresh 物理参数与视觉规范', () => {
     );
     const waterDropStart = favoritesSource.indexOf('<WaterDropPullToRefresh');
     const waterDropEnd = favoritesSource.indexOf('</WaterDropPullToRefresh>', waterDropStart);
-    const backupSheetStart = favoritesSource.indexOf('<BottomSheet\n        open={backupOpen}');
     expect(waterDropStart).toBeGreaterThan(0);
     expect(waterDropEnd).toBeGreaterThan(waterDropStart);
-    expect(backupSheetStart).toBeGreaterThan(waterDropEnd);
-    expect(favoritesSource).toContain('backupOpen ||');
+    expect(favoritesSource).not.toContain('backupOpen');
+    expect(favoritesSource).not.toContain('favorites.backup');
+    expect(favoritesSource).not.toContain('favorites.export');
+    expect(favoritesSource).not.toContain('favorites.import');
+    expect(favoritesSource).not.toContain('ArchiveIcon');
+    expect(favoritesSource).not.toContain('handleImport');
+    // 核心收藏列表、左滑操作、详情抽屉与提醒仍保留
+    expect(favoritesSource).toContain('SwipeableFavoriteRow');
+    expect(favoritesSource).toContain('FavoriteActionsSheet');
+    expect(favoritesSource).toContain('ReminderButton');
   });
 
-  it('Nearby / Favorites 已接入下拉刷新，移除手动刷新按钮并保留定位、语言与备份按钮', () => {
+  it('Nearby / Favorites 已接入下拉刷新，顶栏无手动刷新与备份按钮且保留定位、语言', () => {
     vi.stubGlobal('window', {});
     const geo = {
       status: 'granted' as const,
@@ -392,9 +399,12 @@ describe('WaterDropPullToRefresh 物理参数与视觉规范', () => {
     const favorites = renderToStaticMarkup(<FavoritesPage />);
     const favoritesHeader = favorites.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
     expect(favorites).toContain('data-waterdrop-root="true"');
-    expect(favoritesHeader).toContain('aria-label="收藏備份"');
+    expect(favoritesHeader).not.toContain('aria-label="收藏備份"');
+    expect(favoritesHeader).not.toContain('<button');
     expect(favoritesHeader).not.toContain('aria-label="全部重新整理"');
     expect(favorites).not.toContain('aria-label="全部重新整理"');
+    expect(favorites).not.toContain('收藏備份');
+    expect(favorites).not.toContain('匯出備份');
   });
 
   it('SSR 渲染包含冰川雾蓝 radialGradient、rimHighlight 0.65 描边与 translate3d 内容层', () => {

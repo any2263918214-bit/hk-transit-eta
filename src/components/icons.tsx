@@ -184,17 +184,6 @@ export function ChevronRightIcon(props: IconProps) {
   );
 }
 
-/** 备份 — 收纳盒 */
-export function ArchiveIcon(props: IconProps) {
-  return (
-    <IconFrame {...props}>
-      <path d="M4 8.5h16v10.2a1.3 1.3 0 0 1-1.3 1.3H5.3A1.3 1.3 0 0 1 4 18.7V8.5Z" />
-      <path d="M3.2 4.8h17.6v3.7H3.2z" />
-      <path d="M9.5 12.8h5" />
-    </IconFrame>
-  );
-}
-
 /** 更多操作 — 三点 */
 export function MoreIcon(props: IconProps) {
   return (

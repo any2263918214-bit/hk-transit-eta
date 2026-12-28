@@ -5,7 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ChangeEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -15,13 +14,13 @@ import { createErrorResult } from '../adapters/core/http';
 import { fetchEta, type EtaQuery } from '../adapters/registry';
 import { BottomSheet } from '../components/BottomSheet';
 import { EtaCountdown, type EtaCountdownState } from '../components/EtaCountdown';
-import { ArchiveIcon, ChevronRightIcon, MoreIcon, RefreshIcon } from '../components/icons';
+import { ChevronRightIcon, MoreIcon, RefreshIcon } from '../components/icons';
 import { ModeBadge } from '../components/ModeBadge';
 import { ReminderButton } from '../components/ReminderButton';
 import { RouteBadge } from '../components/RouteBadge';
 import { RouteDetailSheet, type RouteDetailTarget } from '../components/RouteDetailSheet';
 import { StopDetailSheet } from '../components/StopDetailSheet';
-import { TopBar, topBarIconButtonClass } from '../components/TopBar';
+import { TopBar } from '../components/TopBar';
 import { WaterDropPullToRefresh } from '../components/WaterDropPullToRefresh';
 import { EmptyState } from '../components/StatusViews';
 import type { ArrivalEtaEntry } from '../components/TransitArrivalRow';
@@ -29,8 +28,8 @@ import { loadOperatorRoutes } from '../data/loader';
 import { loadMtrStopLookup } from '../data/mtrStops';
 import { favoriteToEtaQuery, stopRefFromFavorite, type StopRef } from '../data/query';
 import { usePolling } from '../hooks/usePolling';
-import { OPERATOR_LABEL_KEYS, translate, type TranslationKey } from '../i18n';
-import { MAX_FAVORITES_IMPORT_BYTES, useFavoritesStore } from '../stores/favoritesStore';
+import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
+import { useFavoritesStore } from '../stores/favoritesStore';
 import { useLocaleStore } from '../stores/localeStore';
 import type { EtaFetchResult, FavoriteItem, FavoriteRouteStop, FavoriteStop, Locale } from '../types/transit';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
@@ -100,11 +99,6 @@ function TrashGlyph({ className }: { className?: string }) {
 }
 
 type EtaEntry = ArrivalEtaEntry;
-
-interface BackupMessage {
-  tone: 'ok' | 'error';
-  text: string;
-}
 
 type FavoriteToast =
   | { kind: 'pinned' }
@@ -748,18 +742,12 @@ export function FavoritesPage() {
   const removeFavorite = useFavoritesStore((state) => state.removeFavorite);
   const restoreFavorite = useFavoritesStore((state) => state.restoreFavorite);
   const pinFavorite = useFavoritesStore((state) => state.pinFavorite);
-  const exportJson = useFavoritesStore((state) => state.exportJson);
-  const importJson = useFavoritesStore((state) => state.importJson);
   const [etaMap, setEtaMap] = useState<Record<string, EtaEntry>>({});
   const [mtrLookup, setMtrLookup] = useState<MtrStopLookup | null>(null);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selectedStop, setSelectedStop] = useState<StopRef | null>(null);
   const [selectedRoute, setSelectedRoute] = useState<RouteDetailTarget | null>(null);
-  const [backupOpen, setBackupOpen] = useState(false);
-  const [importText, setImportText] = useState('');
-  const [backupMessage, setBackupMessage] = useState<BackupMessage | null>(null);
-  const [copied, setCopied] = useState(false);
   const [drawerRefreshing, setDrawerRefreshing] = useState(false);
   const [drawerRefreshed, setDrawerRefreshed] = useState(false);
   const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
@@ -767,7 +755,6 @@ export function FavoritesPage() {
   const aliveRef = useRef(true);
   /** 按路线粒度维护刷新 token：refreshAll/refreshOne 互不打断，旧回包不会覆盖新回包 */
   const seqRef = useRef(new RouteRefreshSequencer());
-  const copyTimerRef = useRef<number | null>(null);
   const drawerRefreshedTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -777,7 +764,7 @@ export function FavoritesPage() {
     return () => {
       aliveRef.current = false;
       sequencer.reset();
-      for (const timerRef of [copyTimerRef, drawerRefreshedTimerRef, toastTimerRef]) {
+      for (const timerRef of [drawerRefreshedTimerRef, toastTimerRef]) {
         if (timerRef.current !== null) {
           window.clearTimeout(timerRef.current);
           timerRef.current = null;
@@ -1085,61 +1072,6 @@ export function FavoritesPage() {
     return () => document.removeEventListener('pointerdown', handlePointerDown, true);
   }, [openSwipeId]);
 
-  const handleCopy = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(exportJson());
-      setCopied(true);
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => {
-        copyTimerRef.current = null;
-        setCopied(false);
-      }, 2000);
-    } catch {
-      setBackupMessage({ tone: 'error', text: translate(locale, 'favorites.copyError') });
-    }
-  };
-  const handleDownload = (): void => {
-    const blob = new Blob([exportJson()], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'hk-transit-favorites.json';
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-  };
-  const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (file.size > MAX_FAVORITES_IMPORT_BYTES) {
-      setBackupMessage({ tone: 'error', text: translate(locale, 'favorites.importTooLarge') });
-      event.target.value = '';
-      return;
-    }
-    file
-      .text()
-      .then((text) => {
-        setImportText(text);
-        setBackupMessage(null);
-      })
-      .catch(() => setBackupMessage({ tone: 'error', text: translate(locale, 'favorites.importError') }));
-    event.target.value = '';
-  };
-  const handleImport = (): void => {
-    const result = importJson(importText);
-    if (result.ok) {
-      setBackupMessage({ tone: 'ok', text: translate(locale, 'favorites.importSuccess', { n: result.imported }) });
-      setImportText('');
-    } else {
-      let errorKey: TranslationKey = 'favorites.importError';
-      if (result.error === 'TOO_LARGE') errorKey = 'favorites.importTooLarge';
-      else if (result.error === 'TOO_MANY_ITEMS') errorKey = 'favorites.importTooMany';
-      setBackupMessage({ tone: 'error', text: translate(locale, errorKey) });
-    }
-  };
-
-  const exportText = backupOpen ? exportJson() : '';
   const subtitle = `${translate(locale, 'favorites.count', { n: favorites.length })} · ${translate(locale, 'favorites.lastUpdated', { time: formatHkClockFromMs(lastUpdated) })}`;
   const activeEtaRaw = activeRouteFavorite ? etaMap[activeRouteFavorite.id] : undefined;
   const activeEtaResult =
@@ -1153,26 +1085,11 @@ export function FavoritesPage() {
         title={translate(locale, 'nav.favorites')}
         subtitle={subtitle}
         locale={locale}
-        actions={
-          <button
-            type="button"
-            aria-label={translate(locale, 'favorites.backupTitle')}
-            title={translate(locale, 'favorites.backup')}
-            onClick={() => {
-              setBackupOpen(true);
-              setBackupMessage(null);
-            }}
-            className={topBarIconButtonClass}
-          >
-            <ArchiveIcon className="h-[18px] w-[18px]" />
-          </button>
-        }
       />
       <WaterDropPullToRefresh
         locale={locale}
         onRefresh={handleRefreshAll}
         disabled={
-          backupOpen ||
           activeId !== null ||
           selectedStop !== null ||
           selectedRoute !== null
@@ -1356,82 +1273,6 @@ export function FavoritesPage() {
         ) : null}
       </section>
       </WaterDropPullToRefresh>
-      <BottomSheet
-        open={backupOpen}
-        onClose={() => setBackupOpen(false)}
-        title={translate(locale, 'favorites.backupTitle')}
-        locale={locale}
-      >
-        <div className="space-y-3">
-          <section className="rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4">
-            <h3 className="text-[14px] font-bold text-[var(--color-text)]">
-              {translate(locale, 'favorites.export')}
-            </h3>
-            <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
-              {translate(locale, 'favorites.exportHint')}
-            </p>
-            <textarea
-              readOnly
-              rows={6}
-              value={exportText}
-              aria-label={translate(locale, 'favorites.export')}
-              className="mt-2 w-full resize-none rounded-2xl border border-[var(--color-divider)] bg-[var(--color-bg)] p-3 font-mono text-xs text-[var(--color-text)]"
-            />
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => void handleCopy()}
-                className="pressable min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
-              >
-                {translate(locale, copied ? 'common.copied' : 'common.copy')}
-              </button>
-              <button
-                type="button"
-                onClick={handleDownload}
-                className="pressable min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
-              >
-                {translate(locale, 'common.download')}
-              </button>
-            </div>
-          </section>
-          <section className="rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4">
-            <h3 className="text-[14px] font-bold text-[var(--color-text)]">
-              {translate(locale, 'favorites.import')}
-            </h3>
-            <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
-              {translate(locale, 'favorites.importHint')}
-            </p>
-            <label className="mt-2 inline-flex min-h-11 cursor-pointer items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]">
-              {translate(locale, 'favorites.chooseFile')}
-              <input type="file" accept="application/json,.json" onChange={handleFileChange} className="sr-only" />
-            </label>
-            <textarea
-              rows={5}
-              value={importText}
-              maxLength={MAX_FAVORITES_IMPORT_BYTES}
-              onChange={(event) => setImportText(event.target.value)}
-              placeholder={translate(locale, 'favorites.importPlaceholder')}
-              aria-label={translate(locale, 'favorites.import')}
-              className="mt-2 w-full resize-none rounded-2xl border border-[var(--color-divider)] bg-[var(--color-bg)] p-3 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]"
-            />
-            <button
-              type="button"
-              onClick={handleImport}
-              className="pressable mt-2 min-h-11 rounded-full bg-[var(--color-segment-active)] px-5 text-sm font-semibold text-[var(--color-surface)]"
-            >
-              {translate(locale, 'favorites.importButton')}
-            </button>
-            {backupMessage ? (
-              <p
-                role={backupMessage.tone === 'error' ? 'alert' : 'status'}
-                className={`mt-2 text-sm ${backupMessage.tone === 'error' ? 'text-danger' : 'text-[var(--color-accent-teal)]'}`}
-              >
-                {backupMessage.text}
-              </p>
-            ) : null}
-          </section>
-        </div>
-      </BottomSheet>
     </>
   );
 }

@@ -9,7 +9,6 @@ export {
 export { EtaDisplay, type EtaDisplayProps } from './EtaDisplay';
 export { FavoriteStarButton, type FavoriteStarButtonProps } from './FavoriteStarButton';
 export {
-  ArchiveIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   CloseIcon,
