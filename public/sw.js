@@ -142,7 +142,7 @@ function parsePushPayload(event) {
   } catch {
     raw = null;
   }
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT_NOTIFICATION };
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_NOTIFICATION, lang: '' };
   const pickText = (value, fallback) =>
     typeof value === 'string' && value.trim() ? value : fallback;
   return {
@@ -150,7 +150,14 @@ function parsePushPayload(event) {
     body: pickText(raw.body, DEFAULT_NOTIFICATION.body),
     tag: pickText(raw.tag, DEFAULT_NOTIFICATION.tag),
     url: pickText(raw.url, DEFAULT_NOTIFICATION.url),
+    lang: typeof raw.lang === 'string' ? raw.lang.trim() : '',
   };
+}
+
+function dismissActionTitle(lang) {
+  if (lang === 'en') return 'Dismiss';
+  if (lang === 'zh-HK') return '關閉';
+  return '关闭';
 }
 
 self.addEventListener('push', (event) => {
@@ -160,6 +167,9 @@ self.addEventListener('push', (event) => {
       body: payload.body,
       tag: payload.tag,
       renotify: false,
+      requireInteraction: true,
+      vibrate: [500, 200, 500, 200, 500],
+      actions: [{ action: 'dismiss', title: dismissActionTitle(payload.lang) }],
       data: { url: payload.url },
     }),
   );
@@ -167,6 +177,7 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  if (event.action === 'dismiss') return;
   const data = event.notification.data || {};
   const targetUrl =
     typeof data.url === 'string' && data.url.trim() ? data.url : DEFAULT_NOTIFICATION.url;
