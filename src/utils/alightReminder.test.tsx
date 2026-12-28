@@ -16,6 +16,7 @@ import type {
 import {
   buildNativeAlightStartOptions,
   hasValidStopCoordinates,
+  isAlightEnabledNoticeStillActive,
   shouldOfferAlightReminder,
 } from './alightReminder';
 import {
@@ -383,19 +384,57 @@ describe('下车提醒 UI 与三语文案', () => {
     const html = renderToStaticMarkup(
       <AlightInlineNotice
         noticeKey={null}
-        permissionIssues={['notifications', 'locationFine', 'locationBackground', 'batteryOptimization']}
+        permissionIssues={[
+          'notifications',
+          'fullScreenIntent',
+          'locationFine',
+          'locationBackground',
+          'batteryOptimization',
+        ]}
         locale="zh-CN"
         onOpenPermission={() => undefined}
       />,
     );
+    expect(html).toContain('sticky top-0');
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain('通知权限未开启');
+    expect(html).toContain('全屏通知权限未开启');
+    expect(html).toContain('data-alight-fullscreen-oem-hint="true"');
+    expect(html).toContain('允许「锁屏显示」');
     expect(html).toContain('定位权限未开启');
     expect(html).toContain('后台定位权限未开启');
     expect(html).toContain('开启定位权限');
     expect(html).toContain('允许后台定位');
     expect(html).toContain('忽略电池优化');
     expect(html).not.toContain('alert(');
+  });
+
+  it('全局取消或提醒结束后清除本地已开启提示，不误清权限/取消提示', () => {
+    const enabled = { stopId: 'KMB:S1', noticeKey: 'alight.enabledNotice' };
+    const active = { routeId: 'KMB:1A:O', stopId: 'KMB:S1' };
+    expect(isAlightEnabledNoticeStillActive(enabled, active, 'KMB:1A:O')).toBe(true);
+    // 全局状态条取消 / 提醒已结束：active 为 null，本地成功提示应被清除
+    expect(isAlightEnabledNoticeStillActive(enabled, null, 'KMB:1A:O')).toBe(false);
+    // 同一路线但 active 指向其他站，或切换了路线，也应清除
+    expect(
+      isAlightEnabledNoticeStillActive(enabled, { routeId: 'KMB:1A:O', stopId: 'KMB:S2' }, 'KMB:1A:O'),
+    ).toBe(false);
+    expect(isAlightEnabledNoticeStillActive(enabled, active, 'KMB:1A:I')).toBe(false);
+    // 权限引导与取消提示不属于「已开启」提示，不应被该规则误清
+    expect(
+      isAlightEnabledNoticeStillActive(
+        { stopId: 'KMB:S1', noticeKey: null },
+        null,
+        'KMB:1A:O',
+      ),
+    ).toBe(true);
+    expect(
+      isAlightEnabledNoticeStillActive(
+        { stopId: 'KMB:S1', noticeKey: 'alight.cancelledNotice' },
+        null,
+        'KMB:1A:O',
+      ),
+    ).toBe(true);
   });
 
   it('三语下车提醒与定位权限文案正确', () => {
@@ -409,5 +448,7 @@ describe('下车提醒 UI 与三语文案', () => {
     expect(translate('en', 'reminders.nativeOpenLocationBackground')).toBe(
       'Allow background location',
     );
+    expect(translate('zh-HK', 'reminders.nativeFullScreenOemHint')).toContain('鎖屏顯示');
+    expect(translate('en', 'reminders.nativeFullScreenOemHint')).toContain('Show on lock screen');
   });
 });

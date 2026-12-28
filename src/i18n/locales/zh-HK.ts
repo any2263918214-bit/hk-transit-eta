@@ -175,6 +175,8 @@ export const zhHK = {
   'reminders.nativePermissionBattery': '電池優化白名單未開啟',
   'reminders.nativeOpenNotifications': '開啟通知權限',
   'reminders.nativeOpenFullScreen': '開啟全屏通知',
+  'reminders.nativeFullScreenOemHint':
+    'OPPO／一加／realme 亦請於通知設定勾選「鎖屏」「橫幅」，並允許「鎖屏顯示」',
   'reminders.nativeOpenBattery': '忽略電池優化',
   'reminders.errorSettings': '無法開啟系統設定，請手動前往設定',
   'reminders.nativePermissionLocationFine': '定位權限未開啟',

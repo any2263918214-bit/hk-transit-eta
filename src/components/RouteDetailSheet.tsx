@@ -26,6 +26,7 @@ import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestinatio
 import {
   buildNativeAlightStartOptions,
   hasValidStopCoordinates,
+  isAlightEnabledNoticeStillActive,
   shouldOfferAlightReminder,
 } from '../utils/alightReminder';
 import { mergeEtaResultWithFallback, staleNoticeText } from '../utils/etaFallback';
@@ -520,6 +521,13 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
     }
     void refreshAlight();
   }, [activeRoute, refreshAlight]);
+
+  // 全局状态条取消、提醒结束后原生 active 变为 null：同步清除本地「已开启」提示，
+  // 避免状态条已消失但路线详情仍残留成功提示。
+  useEffect(() => {
+    if (isAlightEnabledNoticeStillActive(alightNotice, activeAlight, activeRoute?.id)) return;
+    setAlightNotice(null);
+  }, [activeRoute?.id, activeAlight, alightNotice]);
 
   const showEtaDestination = useMemo(() => {
     if (!activeRoute) return false;

@@ -175,6 +175,8 @@ export const en = {
   'reminders.nativePermissionBattery': 'Battery optimization exemption is off',
   'reminders.nativeOpenNotifications': 'Enable notifications',
   'reminders.nativeOpenFullScreen': 'Allow full-screen notifications',
+  'reminders.nativeFullScreenOemHint':
+    'On OPPO / OnePlus / realme, also enable "Lock screen" and "Banner" in notification settings, and allow "Show on lock screen"',
   'reminders.nativeOpenBattery': 'Ignore battery optimization',
   'reminders.errorSettings': 'Could not open Settings. Please open it manually.',
   'reminders.nativePermissionLocationFine': 'Location permission is off',

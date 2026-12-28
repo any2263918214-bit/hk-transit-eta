@@ -2,6 +2,7 @@ import type { Locale, NormalizedRoute, NormalizedStop, OperatorCode } from '../t
 import {
   isAlightReminderOperator,
   isNativeAlightReminderAvailable,
+  type NativeActiveAlightReminder,
   type NativeAlightStartOptions,
 } from './nativeAlarm';
 import { pickLocalized } from './timeFormat';
@@ -58,4 +59,22 @@ export function buildNativeAlightStartOptions(
     prevLat: prevStop.lat,
     prevLng: prevStop.lng,
   };
+}
+
+/**
+ * 路线详情内的「已开启下车提醒」本地提示是否仍对应当前全局生效提醒。
+ * 全局状态条取消或提醒已触发结束后，active 变为 null，本地提示必须随之清除。
+ */
+export function isAlightEnabledNoticeStillActive(
+  notice: { stopId: string; noticeKey: string | null } | null,
+  active: Pick<NativeActiveAlightReminder, 'routeId' | 'stopId'> | null,
+  activeRouteId: string | null | undefined,
+): boolean {
+  if (!notice || notice.noticeKey !== 'alight.enabledNotice') return true;
+  return (
+    active !== null &&
+    Boolean(activeRouteId) &&
+    active.routeId === activeRouteId &&
+    active.stopId === notice.stopId
+  );
 }

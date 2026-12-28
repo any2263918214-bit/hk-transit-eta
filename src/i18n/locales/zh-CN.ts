@@ -175,6 +175,8 @@ export const zhCN = {
   'reminders.nativePermissionBattery': '电池优化白名单未开启',
   'reminders.nativeOpenNotifications': '开启通知权限',
   'reminders.nativeOpenFullScreen': '开启全屏通知',
+  'reminders.nativeFullScreenOemHint':
+    'OPPO／一加／realme 也请在通知设置勾选「锁屏」「横幅」，并允许「锁屏显示」',
   'reminders.nativeOpenBattery': '忽略电池优化',
   'reminders.errorSettings': '无法打开系统设置，请手动前往设置',
   'reminders.nativePermissionLocationFine': '定位权限未开启',
