@@ -191,6 +191,7 @@ export const zhCN = {
   'alight.enabledNotice': '已开启下车提醒（提前 1 站）',
   'alight.cancelledNotice': '已取消下车提醒',
   'alight.firstStopHint': '首站没有前一站，无法提前 1 站提醒',
+  'alight.prevStopMissingHint': '前一站缺少坐标，无法提前 1 站提醒',
   'alight.errorGeneric': '开启下车提醒失败，请重试',
   'alight.errorCancel': '取消下车提醒失败，请重试',
   'waterdrop.syncing': '正在同步',

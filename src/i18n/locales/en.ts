@@ -191,6 +191,7 @@ export const en = {
   'alight.enabledNotice': 'Alight alert enabled (1 stop before)',
   'alight.cancelledNotice': 'Alight alert cancelled',
   'alight.firstStopHint': 'First stop has no previous stop; 1-stop early alert unavailable',
+  'alight.prevStopMissingHint': 'Previous stop has no coordinates; 1-stop early alert unavailable',
   'alight.errorGeneric': 'Could not enable alight alert. Please try again.',
   'alight.errorCancel': 'Could not cancel alight alert. Please try again.',
   'waterdrop.syncing': 'Syncing',

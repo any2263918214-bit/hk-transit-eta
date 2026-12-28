@@ -40,6 +40,7 @@ function AlightBellIcon(props: SVGProps<SVGSVGElement>) {
 export interface AlightStopButtonProps {
   active: boolean;
   disabled: boolean;
+  disabledHintKey?: 'alight.firstStopHint' | 'alight.prevStopMissingHint';
   busy: boolean;
   locale: Locale;
   onClick: () => void;
@@ -49,12 +50,13 @@ export interface AlightStopButtonProps {
 export function AlightStopButton({
   active,
   disabled,
+  disabledHintKey,
   busy,
   locale,
   onClick,
 }: AlightStopButtonProps) {
   const label = disabled
-    ? translate(locale, 'alight.firstStopHint')
+    ? translate(locale, disabledHintKey ?? 'alight.firstStopHint')
     : translate(locale, active ? 'alight.cancelButton' : 'alight.enableLabel');
   return (
     <button

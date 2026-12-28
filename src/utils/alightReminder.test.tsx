@@ -215,6 +215,15 @@ describe('下车提醒前一站坐标与 payload', () => {
         'zh-HK',
       ),
     ).toBeNull();
+    // 前一站存在但缺少有效坐标：不能静默退回目标站动态半径（会变成到站才提醒）
+    expect(
+      buildNativeAlightStartOptions(
+        kmbRoute,
+        stops[1]!,
+        { ...stops[0]!, lat: 0, lng: 0 },
+        'zh-HK',
+      ),
+    ).toBeNull();
   });
 
   it('开启时校验通知/全屏/精准定位/后台定位/电池权限并传完整 payload', async () => {
@@ -368,6 +377,19 @@ describe('下车提醒 UI 与三语文案', () => {
     );
     expect(first).toContain('disabled=""');
     expect(first).toContain('首站没有前一站，无法提前 1 站提醒');
+
+    const prevMissing = renderToStaticMarkup(
+      <AlightStopButton
+        active={false}
+        disabled
+        disabledHintKey="alight.prevStopMissingHint"
+        busy={false}
+        locale="zh-HK"
+        onClick={() => undefined}
+      />,
+    );
+    expect(prevMissing).toContain('disabled=""');
+    expect(prevMissing).toContain('前一站缺少座標，無法提前 1 站提醒');
 
     const active = renderToStaticMarkup(
       <AlightStopButton

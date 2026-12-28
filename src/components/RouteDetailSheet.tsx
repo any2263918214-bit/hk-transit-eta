@@ -32,7 +32,9 @@ import {
 import { mergeEtaResultWithFallback, staleNoticeText } from '../utils/etaFallback';
 import {
   enableNativeAlightReminder,
+  getMissingNativeAlightPermissions,
   getNativeActiveAlightReminder,
+  getNativePermissionStatus,
   isAlightReminderOperator,
   isNativeAlightReminderAvailable,
   openNativePermissionSettings,
@@ -529,6 +531,38 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
     setAlightNotice(null);
   }, [activeRoute?.id, activeAlight, alightNotice]);
 
+  // 用户从系统设置页返回 App 时，自动重查缺失权限并更新/清除引导条，
+  // 避免已经打开定位或权限后仍看到过期的「未开启」提示。
+  useEffect(() => {
+    if (!alightNotice || alightNotice.permissionIssues.length === 0) return;
+    if (!isNativeAlightReminderAvailable()) return;
+    let cancelled = false;
+    const refresh = (): void => {
+      if (document.visibilityState !== 'visible') return;
+      void getNativePermissionStatus()
+        .then((status) => {
+          if (cancelled) return;
+          const missing = getMissingNativeAlightPermissions(status);
+          setAlightNotice((previous) => {
+            if (!previous || previous.permissionIssues.length === 0) return previous;
+            if (missing.length === 0) return null;
+            const unchanged =
+              missing.length === previous.permissionIssues.length &&
+              missing.every((target, index) => target === previous.permissionIssues[index]);
+            return unchanged ? previous : { ...previous, permissionIssues: missing };
+          });
+        })
+        .catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [alightNotice]);
+
   const showEtaDestination = useMemo(() => {
     if (!activeRoute) return false;
     if (activeRoute.operator === 'LRT') return true;
@@ -747,6 +781,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
       }
       if (index === 0 || !normalizedStop) return;
       const prevStop = stopsById?.get(route.stopIds[index - 1] ?? '');
+      if (!hasValidStopCoordinates(prevStop)) return;
       const options = buildNativeAlightStartOptions(route, normalizedStop, prevStop, locale);
       if (!options) return;
       const result = await enableNativeAlightReminder(options);
@@ -928,6 +963,9 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
               const favoriteActive = favorites.some((item) => item.id === favoriteId);
               const isFirst = index === 0;
               const isLast = index === activeRoute.stopIds.length - 1;
+              const prevStopId = index > 0 ? activeRoute.stopIds[index - 1] : undefined;
+              const prevStop = prevStopId ? stopsById.get(prevStopId) : undefined;
+              const canAdvanceAlight = !isFirst && hasValidStopCoordinates(prevStop);
               const nativeAlightAvailable = isNativeAlightReminderAvailable();
               const offerAlight = shouldOfferAlightReminder(
                 activeRoute.operator,
@@ -1006,7 +1044,10 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                   {offerAlight ? (
                     <AlightStopButton
                       active={stopAlightActive}
-                      disabled={isFirst}
+                      disabled={!canAdvanceAlight}
+                      disabledHintKey={
+                        isFirst ? 'alight.firstStopHint' : 'alight.prevStopMissingHint'
+                      }
                       busy={alightBusyStopId === stopId}
                       locale={locale}
                       onClick={() => {

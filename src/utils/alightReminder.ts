@@ -51,7 +51,10 @@ export function buildNativeAlightStartOptions(
     targetLat: stop.lat,
     targetLng: stop.lng,
   };
-  if (!prevStop || !hasValidStopCoordinates(prevStop)) return base;
+  if (!prevStop) return base;
+  // 沿途站存在前一站但缺少有效坐标时，不能静默退回目标站动态半径：
+  // 那会变成到站才提醒，失去「提前 1 站」语义，应由 UI 禁用并提示。
+  if (!hasValidStopCoordinates(prevStop)) return null;
   return {
     ...base,
     prevStopId: prevStop.id,
