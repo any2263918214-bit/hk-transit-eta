@@ -88,8 +88,14 @@ export function SearchInputBar({
   };
 
   return (
-    <form role="search" onSubmit={handleSubmit} className="search-field relative rounded-full">
-      <SearchIcon className="pointer-events-none absolute top-1/2 left-4 h-[18px] w-[18px] -translate-y-1/2 text-[var(--color-text-muted)]" />
+    <form
+      role="search"
+      onSubmit={handleSubmit}
+      className={`search-field flex h-[46px] w-full items-center gap-2 rounded-full pl-4 ${
+        value ? 'pr-1' : 'pr-4'
+      }`}
+    >
+      <SearchIcon className="h-[18px] w-[18px] shrink-0 text-[var(--color-text-muted)]" />
       <input
         ref={inputRef}
         type="text"
@@ -101,14 +107,14 @@ export function SearchInputBar({
         onKeyDown={handleKeyDown}
         placeholder={translate(locale, 'search.placeholder')}
         aria-label={translate(locale, 'search.placeholder')}
-        className="h-11 w-full rounded-full bg-transparent pr-12 pl-11 text-[15px] font-medium text-[var(--color-text)] placeholder:text-[var(--color-placeholder)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)]"
+        className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-0 text-[15px] font-medium text-[var(--color-text)] outline-none placeholder:text-[var(--color-placeholder)] focus:outline-none focus-visible:outline-none"
       />
       {value ? (
         <button
           type="button"
           aria-label={translate(locale, 'search.clearInput')}
           onClick={clearAndFocus}
-          className="tap-44 pressable absolute top-1/2 right-0 inline-flex h-11 min-h-11 w-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-full text-[var(--color-text-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-tint)]"
+          className="tap-44 pressable inline-flex h-11 min-h-11 w-11 min-w-11 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] outline-none focus:outline-none focus-visible:outline-none"
         >
           <CloseIcon className="h-[18px] w-[18px]" />
         </button>

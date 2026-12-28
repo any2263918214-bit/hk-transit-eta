@@ -56,6 +56,19 @@ function findClearButton(tree: HostElement): HostElement | undefined {
   return found;
 }
 
+function flattenChildren(node: ReactNode): HostElement[] {
+  const result: HostElement[] = [];
+  const visit = (child: ReactNode): void => {
+    if (Array.isArray(child)) {
+      child.forEach(visit);
+      return;
+    }
+    if (isValidElement(child)) result.push(child as HostElement);
+  };
+  visit(node);
+  return result;
+}
+
 beforeEach(() => {
   mocks.focus.mockReset();
 });
@@ -68,13 +81,42 @@ describe('SearchInputBar', () => {
 
     expect(form.type).toBe('form');
     expect(String(form.props.className)).toContain('search-field');
+    expect(String(form.props.className)).toContain('flex');
+    expect(String(form.props.className)).toContain('items-center');
     expect(String(form.props.className)).toContain('rounded-full');
     expect(findClearButton(tree)).toBeUndefined();
     expect(input?.props.placeholder).toBe('搜尋路線號或站點名稱');
     expect(input?.props['aria-label']).toBe('搜尋路線號或站點名稱');
-    expect(String(input?.props.className)).toContain('h-11');
-    expect(String(input?.props.className)).toContain('rounded-full');
-    expect(String(input?.props.className)).toContain('bg-transparent');
+    const inputClass = String(input?.props.className);
+    expect(inputClass).toContain('h-full');
+    expect(inputClass).toContain('min-w-0');
+    expect(inputClass).toContain('flex-1');
+    expect(inputClass).toContain('border-0');
+    expect(inputClass).toContain('bg-transparent');
+    expect(inputClass).toContain('outline-none');
+    expect(inputClass).not.toContain('focus-visible:ring-2');
+  });
+
+  it('有输入值（如 31）时严格按 放大镜 → input → 清空× 三栏 flex 排列，× 不使用绝对定位', () => {
+    const tree = renderInputBar({ value: '31' });
+    const children = flattenChildren(tree.props.children as ReactNode);
+    expect(children).toHaveLength(3);
+    const [icon, input, clear] = children;
+    const iconClass = String(icon?.props.className ?? '');
+    const clearClass = String(clear?.props.className ?? '');
+
+    expect(iconClass).toContain('shrink-0');
+    expect(iconClass).not.toContain('absolute');
+    expect(input?.type).toBe('input');
+    expect(String(input?.props.className)).toContain('flex-1');
+    expect(String(input?.props.className)).toContain('min-w-0');
+    expect(clear?.type).toBe('button');
+    expect(clearClass).toContain('shrink-0');
+    expect(clearClass).not.toContain('absolute');
+    expect(clearClass).not.toContain('right-0');
+    expect(clearClass).not.toContain('left-');
+    expect(clearClass).not.toContain('-translate-y-1/2');
+    expect(String(tree.props.className)).toContain('pr-1');
   });
 
   it('有内容时显示 44px 清空按钮，点击清空并保持输入框焦点', () => {

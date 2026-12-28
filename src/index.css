@@ -492,9 +492,31 @@ select:focus-visible,
 .search-field {
   background-color: var(--color-surface);
   border: 1px solid var(--color-separator);
+  outline: 2px solid transparent;
+  outline-offset: 0;
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.04),
     0 6px 18px rgba(0, 0, 0, 0.04);
+  transition:
+    border-color var(--dur-ui) var(--ease-out-ios),
+    outline-color var(--dur-ui) var(--ease-out-ios);
+}
+
+/* 焦点环只画在整条白胶囊外轮廓上，内层 input/清空按钮不再叠加独立 outline */
+.search-field:focus-within {
+  border-color: transparent;
+  outline-color: var(--color-tint);
+}
+
+.search-field input,
+.search-field button {
+  border: 0;
+  outline: none;
+}
+
+.search-field input:focus-visible,
+.search-field button:focus-visible {
+  outline: none;
 }
 
 @media (prefers-color-scheme: dark) {

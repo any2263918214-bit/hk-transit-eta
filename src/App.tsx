@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BottomTabBar } from './components/BottomTabBar';
 import { OfflineBanner } from './components/StatusViews';
 import { useGeolocation, type GeolocationState } from './hooks/useGeolocation';
+import { useKeyboardOpen } from './hooks/useKeyboardOpen';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { translate } from './i18n';
 import { FavoritesPage } from './pages/FavoritesPage';
@@ -34,6 +35,7 @@ export default function App() {
   const locale = useLocaleStore((state) => state.locale);
   const isOnline = useOnlineStatus();
   const geo = useGeolocation();
+  const keyboardOpen = useKeyboardOpen();
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -100,7 +102,7 @@ export default function App() {
         {renderTab(tab, geo)}
       </main>
 
-      <BottomTabBar activeTab={tab} locale={locale} />
+      <BottomTabBar activeTab={tab} locale={locale} hidden={keyboardOpen} />
     </div>
   );
 }

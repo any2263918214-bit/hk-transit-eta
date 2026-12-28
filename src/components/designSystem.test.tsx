@@ -191,8 +191,10 @@ describe('NearbyStopCard 纯平 24px 卡片规范', () => {
 describe('SearchPage 纯白微浮雕搜索框与模式筛选胶囊', () => {
   it('搜索框使用不透明 surface 微浮雕，不启用 Liquid Glass，模式胶囊为可换行 44px 描边胶囊', () => {
     const html = renderToStaticMarkup(<SearchPage />);
-    expect(html).toContain('search-field relative rounded-full');
-    expect(html).toContain('h-11 w-full rounded-full bg-transparent');
+    expect(html).toContain('search-field flex h-[46px] w-full items-center gap-2 rounded-full');
+    expect(html).toContain('h-full min-w-0 flex-1');
+    expect(html).toContain('border-0 bg-transparent');
+    expect(html).not.toContain('focus-visible:ring-2');
     expect(html).toContain('min-h-11');
     expect(html).toContain('flex-wrap');
     expect(html).toContain('border-[var(--color-separator)]');
@@ -207,6 +209,9 @@ describe('SearchPage 纯白微浮雕搜索框与模式筛选胶囊', () => {
     expect(CSS).toMatch(/\.search-field\s*\{[^}]*background-color: var\(--color-surface\)/);
     expect(CSS).toMatch(/\.search-field\s*\{[^}]*border: 1px solid var\(--color-separator\)/);
     expect(CSS).toMatch(/\.search-field\s*\{[^}]*box-shadow:/);
+    expect(CSS).toMatch(/\.search-field:focus-within\s*\{[^}]*outline-color:\s*var\(--color-tint\)/);
+    expect(CSS).toMatch(/\.search-field input,\s*\.search-field button\s*\{[^}]*outline:\s*none/);
+    expect(CSS).toMatch(/\.search-field input:focus-visible,\s*\.search-field button:focus-visible\s*\{[^}]*outline:\s*none/);
     expect(CSS).toContain('.search-history-divider::after');
     expect(CSS).toContain('left: 84px');
     expect(CSS).toMatch(/\.search-history-divider:last-child::after\s*\{[^}]*display: none/);
