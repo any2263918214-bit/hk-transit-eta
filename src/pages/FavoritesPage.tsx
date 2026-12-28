@@ -762,7 +762,6 @@ export function FavoritesPage() {
   const [copied, setCopied] = useState(false);
   const [drawerRefreshing, setDrawerRefreshing] = useState(false);
   const [drawerRefreshed, setDrawerRefreshed] = useState(false);
-  const [refreshingAll, setRefreshingAll] = useState(false);
   const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
   const [toast, setToast] = useState<FavoriteToast | null>(null);
   const aliveRef = useRef(true);
@@ -1024,10 +1023,8 @@ export function FavoritesPage() {
   const refreshAllPromiseRef = useRef<Promise<void> | null>(null);
   const handleRefreshAll = (): Promise<void> => {
     if (refreshAllPromiseRef.current) return refreshAllPromiseRef.current;
-    setRefreshingAll(true);
     const task = refreshAll(true).finally(() => {
       refreshAllPromiseRef.current = null;
-      setRefreshingAll(false);
     });
     refreshAllPromiseRef.current = task;
     return task;
@@ -1157,31 +1154,18 @@ export function FavoritesPage() {
         subtitle={subtitle}
         locale={locale}
         actions={
-          <>
-            <button
-              type="button"
-              aria-label={translate(locale, 'favorites.refreshAll')}
-              title={translate(locale, 'favorites.refreshAll')}
-              aria-busy={refreshingAll}
-              onClick={() => void handleRefreshAll()}
-              disabled={routeStops.length === 0 || refreshingAll}
-              className={topBarIconButtonClass}
-            >
-              <RefreshIcon className={`h-[18px] w-[18px] ${refreshingAll ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              type="button"
-              aria-label={translate(locale, 'favorites.backupTitle')}
-              title={translate(locale, 'favorites.backup')}
-              onClick={() => {
-                setBackupOpen(true);
-                setBackupMessage(null);
-              }}
-              className={topBarIconButtonClass}
-            >
-              <ArchiveIcon className="h-[18px] w-[18px]" />
-            </button>
-          </>
+          <button
+            type="button"
+            aria-label={translate(locale, 'favorites.backupTitle')}
+            title={translate(locale, 'favorites.backup')}
+            onClick={() => {
+              setBackupOpen(true);
+              setBackupMessage(null);
+            }}
+            className={topBarIconButtonClass}
+          >
+            <ArchiveIcon className="h-[18px] w-[18px]" />
+          </button>
         }
       />
       <WaterDropPullToRefresh

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clearEtaCache } from '../adapters/core/cache';
 import { createErrorResult } from '../adapters/core/http';
 import { fetchEta } from '../adapters/registry';
-import { LocateIcon, RefreshIcon } from '../components/icons';
+import { LocateIcon } from '../components/icons';
 import { ModeSegmentedControl } from '../components/ModeSegmentedControl';
 import { TopBar, topBarIconButtonClass } from '../components/TopBar';
 import { WaterDropPullToRefresh } from '../components/WaterDropPullToRefresh';
@@ -93,7 +93,6 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   const [quickStationId, setQuickStationId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [cardEta, setCardEta] = useState<Record<string, StopCardEta>>({});
-  const [refreshingLive, setRefreshingLive] = useState(false);
 
   const cardEtaRef = useRef<Record<string, StopCardEta>>({});
   const loadedStopsRef = useRef<Map<string, NormalizedStop>>(new Map());
@@ -520,11 +519,9 @@ export function NearbyPage({ geo }: NearbyPageProps) {
   const refreshLivePromiseRef = useRef<Promise<void> | null>(null);
   const handleRefreshLive = (): Promise<void> => {
     if (refreshLivePromiseRef.current) return refreshLivePromiseRef.current;
-    setRefreshingLive(true);
     clearEtaCache();
     const task = refreshLoadedCards(true).finally(() => {
       refreshLivePromiseRef.current = null;
-      setRefreshingLive(false);
     });
     refreshLivePromiseRef.current = task;
     return task;
@@ -629,26 +626,13 @@ export function NearbyPage({ geo }: NearbyPageProps) {
               </span>
             ) : null}
           </p>
-          <div className="flex shrink-0 items-center gap-1">
-            <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--color-live-text)]">
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full bg-[var(--color-live-dot)]"
-              />
-              {translate(locale, 'nearby.live')}
-            </span>
-            <button
-              type="button"
-              aria-label={translate(locale, 'common.refresh')}
-              title={translate(locale, 'common.refresh')}
-              aria-busy={refreshingLive}
-              onClick={() => { void handleRefreshLive(); }}
-              disabled={refreshingLive}
-              className="tap-44 pressable flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-muted)] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <RefreshIcon className={`h-4 w-4 ${refreshingLive ? 'animate-spin' : ''}`} />
-            </button>
-          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold text-[var(--color-live-text)]">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full bg-[var(--color-live-dot)]"
+            />
+            {translate(locale, 'nearby.live')}
+          </span>
         </div>
       ) : null}
 

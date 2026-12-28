@@ -119,26 +119,31 @@ export function computeSnapMotion(progress: number): SnapMotion {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 视觉规范：冰川雾蓝                                                          */
+/* 视觉规范：Web 冰川雾蓝 / Android Native 冰透琉璃                             */
 /* -------------------------------------------------------------------------- */
+
+export type WaterDropVariant = 'glacier' | 'glass';
 
 export interface WaterDropPalette {
   dark: boolean;
+  gradientId: string;
   gradient: {
     cx: string;
     cy: string;
     r: string;
-    stops: readonly (readonly [string, string])[];
+    stops: readonly (readonly [string, string, number?])[];
   };
   shadow: string;
   icon: string;
   track: string;
   accent: string;
+  edgeStroke: string;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证浅色调色板
 export const LIGHT_WATER_DROP_PALETTE: WaterDropPalette = {
   dark: false,
+  gradientId: 'dropGradient',
   gradient: {
     cx: '38%',
     cy: '28%',
@@ -154,11 +159,13 @@ export const LIGHT_WATER_DROP_PALETTE: WaterDropPalette = {
   icon: '#ffffff',
   track: 'rgba(255,255,255,0.34)',
   accent: '#3a5775',
+  edgeStroke: 'url(#rimHighlight)',
 };
 
 // eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证深色调色板
 export const DARK_WATER_DROP_PALETTE: WaterDropPalette = {
   dark: true,
+  gradientId: 'dropGradient',
   gradient: {
     cx: '36%',
     cy: '26%',
@@ -174,6 +181,51 @@ export const DARK_WATER_DROP_PALETTE: WaterDropPalette = {
   icon: '#1a2838',
   track: 'rgba(26,40,56,0.22)',
   accent: '#9eb8d2',
+  edgeStroke: 'url(#rimHighlight)',
+};
+
+// eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证 Android 浅色冰透琉璃
+export const LIGHT_GLASS_WATER_DROP_PALETTE: WaterDropPalette = {
+  dark: false,
+  gradientId: 'glassDropGradient',
+  gradient: {
+    cx: '36%',
+    cy: '28%',
+    r: '78%',
+    stops: [
+      ['0%', '#ffffff', 0.98],
+      ['44%', '#c9e2ff', 0.72],
+      ['78%', '#4e8fe0', 0.76],
+      ['100%', '#1e4fa3', 0.88],
+    ],
+  },
+  shadow: 'drop-shadow(0 8px 16px rgba(30,79,163,0.22))',
+  icon: '#ffffff',
+  track: 'rgba(255,255,255,0.34)',
+  accent: '#214d8d',
+  edgeStroke: 'rgba(255,255,255,0.75)',
+};
+
+// eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证 Android 深色冰透琉璃
+export const DARK_GLASS_WATER_DROP_PALETTE: WaterDropPalette = {
+  dark: true,
+  gradientId: 'glassDropGradient',
+  gradient: {
+    cx: '36%',
+    cy: '26%',
+    r: '78%',
+    stops: [
+      ['0%', '#f0f7ff', 0.95],
+      ['42%', '#8ec5ff', 0.74],
+      ['80%', '#2f70d6', 0.82],
+      ['100%', '#143a7a', 0.92],
+    ],
+  },
+  shadow: 'drop-shadow(0 8px 18px rgba(47,112,214,0.38))',
+  icon: '#ffffff',
+  track: 'rgba(255,255,255,0.34)',
+  accent: '#7daef2',
+  edgeStroke: 'rgba(255,255,255,0.75)',
 };
 
 // eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证边缘高光
@@ -182,6 +234,30 @@ export const RIM_HIGHLIGHT_STOPS = [
   ['55%', 'rgba(255,255,255,0.12)'],
   ['100%', 'rgba(255,255,255,0.28)'],
 ] as const;
+
+interface CapacitorEnvironmentWindow {
+  Capacitor?: {
+    isNativePlatform?: () => boolean;
+  };
+}
+
+/** 仅探测 window.Capacitor，不引入 @capacitor/core 运行时依赖 */
+function detectWaterDropVariant(): WaterDropVariant {
+  if (typeof window === 'undefined') return 'glacier';
+  try {
+    const capacitor = (window as unknown as CapacitorEnvironmentWindow).Capacitor;
+    return capacitor?.isNativePlatform?.() === true ? 'glass' : 'glacier';
+  } catch {
+    return 'glacier';
+  }
+}
+
+function resolveWaterDropPalette(variant: WaterDropVariant, dark: boolean): WaterDropPalette {
+  if (variant === 'glass') {
+    return dark ? DARK_GLASS_WATER_DROP_PALETTE : LIGHT_GLASS_WATER_DROP_PALETTE;
+  }
+  return dark ? DARK_WATER_DROP_PALETTE : LIGHT_WATER_DROP_PALETTE;
+}
 
 // eslint-disable-next-line react-refresh/only-export-components -- 供单元测试验证三语文案
 export function waterDropStatusText(locale: Locale, phase: WaterDropPhase): string | null {
@@ -710,13 +786,13 @@ export function WaterDropIndicator({ snapshot, palette }: WaterDropIndicatorProp
   const defs = (
     <defs>
       <radialGradient
-        id="dropGradient"
+        id={palette.gradientId}
         cx={palette.gradient.cx}
         cy={palette.gradient.cy}
         r={palette.gradient.r}
       >
-        {palette.gradient.stops.map(([offset, color]) => (
-          <stop key={offset} offset={offset} stopColor={color} />
+        {palette.gradient.stops.map(([offset, color, opacity]) => (
+          <stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />
         ))}
       </radialGradient>
       <linearGradient id="rimHighlight" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -749,8 +825,8 @@ export function WaterDropIndicator({ snapshot, palette }: WaterDropIndicatorProp
             cx={cx}
             cy={cy}
             r={r}
-            fill="url(#dropGradient)"
-            stroke="url(#rimHighlight)"
+            fill={`url(#${palette.gradientId})`}
+            stroke={palette.edgeStroke}
             strokeWidth={0.65}
           />
         </g>
@@ -814,8 +890,8 @@ export function WaterDropIndicator({ snapshot, palette }: WaterDropIndicatorProp
         <g style={{ filter: palette.shadow }}>
           <path
             d={neckPath}
-            fill="url(#dropGradient)"
-            stroke="url(#rimHighlight)"
+            fill={`url(#${palette.gradientId})`}
+            stroke={palette.edgeStroke}
             strokeWidth={0.65}
             data-waterdrop-neck="true"
           />
@@ -824,8 +900,8 @@ export function WaterDropIndicator({ snapshot, palette }: WaterDropIndicatorProp
             cy={1.1}
             rx={geometry.baseHalf}
             ry={2.5}
-            fill="url(#dropGradient)"
-            stroke="url(#rimHighlight)"
+            fill={`url(#${palette.gradientId})`}
+            stroke={palette.edgeStroke}
             strokeWidth={0.65}
           />
         </g>
@@ -839,8 +915,8 @@ export function WaterDropIndicator({ snapshot, palette }: WaterDropIndicatorProp
             cy={1.1}
             rx={residualRx}
             ry={residualRy}
-            fill="url(#dropGradient)"
-            stroke="url(#rimHighlight)"
+            fill={`url(#${palette.gradientId})`}
+            stroke={palette.edgeStroke}
             strokeWidth={0.65}
             opacity={Math.max(0, 1 - progress)}
           />
@@ -850,7 +926,7 @@ export function WaterDropIndicator({ snapshot, palette }: WaterDropIndicatorProp
               cx={cx + 4 * Math.sin(Math.PI * snap.satelliteK)}
               cy={34 * (1 - easeOutCubic(snap.satelliteK))}
               r={3.5 * (1 - 0.45 * snap.satelliteK)}
-              fill="url(#dropGradient)"
+              fill={`url(#${palette.gradientId})`}
               opacity={1 - snap.satelliteK}
             />
           ) : null}
@@ -881,15 +957,15 @@ export function WaterDropIndicator({ snapshot, palette }: WaterDropIndicatorProp
               d={`M ${cx - r * 0.34} ${cy - r * 0.55}
                 Q ${cx - 1.5} ${cy - r - snap.tailPx * 0.55} ${cx} ${cy - r - snap.tailPx}
                 Q ${cx + 1.5} ${cy - r - snap.tailPx * 0.55} ${cx + r * 0.34} ${cy - r * 0.55} Z`}
-              fill="url(#dropGradient)"
+              fill={`url(#${palette.gradientId})`}
             />
           ) : null}
           <circle
             cx={cx}
             cy={cy}
             r={r}
-            fill="url(#dropGradient)"
-            stroke="url(#rimHighlight)"
+            fill={`url(#${palette.gradientId})`}
+            stroke={palette.edgeStroke}
             strokeWidth={0.65}
           />
           {/* 左上方弧形镜面高光 */}
@@ -928,6 +1004,8 @@ export interface WaterDropPullToRefreshProps {
   children: ReactNode;
   /** 抽屉/详情弹层打开等状态时禁止触发下拉刷新 */
   disabled?: boolean;
+  /** 显式覆盖材质：Web 默认 glacier，Android Native 默认 glass */
+  variant?: WaterDropVariant;
   className?: string;
 }
 
@@ -954,6 +1032,7 @@ export function WaterDropPullToRefresh({
   onRefresh,
   children,
   disabled = false,
+  variant,
   className = '',
 }: WaterDropPullToRefreshProps) {
   const dark = useMediaPreference('dark', prefersDarkMode);
@@ -1107,7 +1186,8 @@ export function WaterDropPullToRefresh({
     controllerRef.current?.endGesture();
   };
 
-  const palette = dark ? DARK_WATER_DROP_PALETTE : LIGHT_WATER_DROP_PALETTE;
+  const resolvedVariant = variant ?? detectWaterDropVariant();
+  const palette = resolveWaterDropPalette(resolvedVariant, dark);
   const statusText = waterDropStatusText(locale, snapshot.phase);
   const visible =
     snapshot.phase !== 'idle' && snapshot.pull > 0.01;
@@ -1125,6 +1205,7 @@ export function WaterDropPullToRefresh({
       ref={rootRef}
       className={`relative ${className}`}
       data-waterdrop-root="true"
+      data-waterdrop-variant={resolvedVariant}
       data-waterdrop-phase={snapshot.phase}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}

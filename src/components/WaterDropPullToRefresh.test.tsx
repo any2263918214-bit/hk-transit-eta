@@ -1,9 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CLOSE_DURATION_MS,
+  DARK_GLASS_WATER_DROP_PALETTE,
   DARK_WATER_DROP_PALETTE,
   DONE_HOLD_MS,
+  LIGHT_GLASS_WATER_DROP_PALETTE,
   LIGHT_WATER_DROP_PALETTE,
   MAX_PULL,
   REST_PULL,
@@ -22,6 +24,8 @@ import {
   type WaterDropControllerOptions,
   type WaterDropSnapshot,
 } from './WaterDropPullToRefresh';
+import { NearbyPage } from '../pages/NearbyPage';
+import { FavoritesPage } from '../pages/FavoritesPage';
 
 class ManualScheduler implements FrameScheduler {
   time = 0;
@@ -102,6 +106,10 @@ async function flushMicrotasks(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('WaterDropPullToRefresh 物理参数与视觉规范', () => {
   it('物理常量与阻尼公式严格符合约定', () => {
@@ -195,6 +203,167 @@ describe('WaterDropPullToRefresh 物理参数与视觉规范', () => {
       expect(serialized).not.toContain('#0a84ff');
       expect(serialized).not.toContain('#007aff');
     }
+  });
+
+  it('Android 冰透琉璃浅/深色调色板精确匹配透明度、阴影、图标与 accent', () => {
+    expect(LIGHT_GLASS_WATER_DROP_PALETTE.gradientId).toBe('glassDropGradient');
+    expect(LIGHT_GLASS_WATER_DROP_PALETTE.gradient).toEqual({
+      cx: '36%',
+      cy: '28%',
+      r: '78%',
+      stops: [
+        ['0%', '#ffffff', 0.98],
+        ['44%', '#c9e2ff', 0.72],
+        ['78%', '#4e8fe0', 0.76],
+        ['100%', '#1e4fa3', 0.88],
+      ],
+    });
+    expect(LIGHT_GLASS_WATER_DROP_PALETTE.shadow).toBe(
+      'drop-shadow(0 8px 16px rgba(30,79,163,0.22))',
+    );
+    expect(LIGHT_GLASS_WATER_DROP_PALETTE.icon).toBe('#ffffff');
+    expect(LIGHT_GLASS_WATER_DROP_PALETTE.track).toBe('rgba(255,255,255,0.34)');
+    expect(LIGHT_GLASS_WATER_DROP_PALETTE.accent).toBe('#214d8d');
+    expect(LIGHT_GLASS_WATER_DROP_PALETTE.edgeStroke).toBe('rgba(255,255,255,0.75)');
+
+    expect(DARK_GLASS_WATER_DROP_PALETTE.gradientId).toBe('glassDropGradient');
+    expect(DARK_GLASS_WATER_DROP_PALETTE.gradient).toEqual({
+      cx: '36%',
+      cy: '26%',
+      r: '78%',
+      stops: [
+        ['0%', '#f0f7ff', 0.95],
+        ['42%', '#8ec5ff', 0.74],
+        ['80%', '#2f70d6', 0.82],
+        ['100%', '#143a7a', 0.92],
+      ],
+    });
+    expect(DARK_GLASS_WATER_DROP_PALETTE.shadow).toBe(
+      'drop-shadow(0 8px 18px rgba(47,112,214,0.38))',
+    );
+    expect(DARK_GLASS_WATER_DROP_PALETTE.icon).toBe('#ffffff');
+    expect(DARK_GLASS_WATER_DROP_PALETTE.track).toBe('rgba(255,255,255,0.34)');
+    expect(DARK_GLASS_WATER_DROP_PALETTE.accent).toBe('#7daef2');
+    expect(DARK_GLASS_WATER_DROP_PALETTE.edgeStroke).toBe('rgba(255,255,255,0.75)');
+  });
+
+  it('冰透琉璃 SSR：渐变透明停靠、直接白色折射描边、镜面高光与 accent 正确渲染', () => {
+    const lightHtml = renderToStaticMarkup(
+      <WaterDropIndicator
+        snapshot={{
+          ...createIdleWaterDropSnapshot(),
+          phase: 'pulling',
+          pull: 60,
+          progress: 60 / SNAP_PULL,
+        }}
+        palette={LIGHT_GLASS_WATER_DROP_PALETTE}
+      />,
+    );
+    expect(lightHtml).toContain('id="glassDropGradient"');
+    expect(lightHtml).toContain('url(#glassDropGradient)');
+    expect(lightHtml).toContain('cx="36%"');
+    expect(lightHtml).toContain('cy="28%"');
+    expect(lightHtml).toContain('r="78%"');
+    expect(lightHtml).toContain('stop-color="#ffffff" stop-opacity="0.98"');
+    expect(lightHtml).toContain('stop-color="#c9e2ff" stop-opacity="0.72"');
+    expect(lightHtml).toContain('stop-color="#4e8fe0" stop-opacity="0.76"');
+    expect(lightHtml).toContain('stop-color="#1e4fa3" stop-opacity="0.88"');
+    expect(lightHtml).toContain('drop-shadow(0 8px 16px rgba(30,79,163,0.22))');
+    expect(lightHtml).toContain('stroke="rgba(255,255,255,0.75)"');
+    expect(lightHtml).toContain('stroke-width="0.65"');
+    expect(lightHtml).toContain('#214d8d');
+    expect(lightHtml).toContain('data-waterdrop-glint="true"');
+
+    const darkHtml = renderToStaticMarkup(
+      <WaterDropIndicator
+        snapshot={{
+          ...createIdleWaterDropSnapshot(),
+          phase: 'pulling',
+          pull: 60,
+          progress: 60 / SNAP_PULL,
+        }}
+        palette={DARK_GLASS_WATER_DROP_PALETTE}
+      />,
+    );
+    expect(darkHtml).toContain('cy="26%"');
+    expect(darkHtml).toContain('stop-color="#f0f7ff" stop-opacity="0.95"');
+    expect(darkHtml).toContain('stop-color="#8ec5ff" stop-opacity="0.74"');
+    expect(darkHtml).toContain('stop-color="#2f70d6" stop-opacity="0.82"');
+    expect(darkHtml).toContain('stop-color="#143a7a" stop-opacity="0.92"');
+    expect(darkHtml).toContain('drop-shadow(0 8px 18px rgba(47,112,214,0.38))');
+    expect(darkHtml).toContain('#7daef2');
+  });
+
+  it('运行环境自动切换：非原生默认 glacier，Native 默认 glass，显式 variant 优先', () => {
+    vi.stubGlobal('window', {});
+    const webHtml = renderToStaticMarkup(
+      <WaterDropPullToRefresh locale="zh-HK" onRefresh={() => undefined}>
+        <div>列表</div>
+      </WaterDropPullToRefresh>,
+    );
+    expect(webHtml).toContain('data-waterdrop-variant="glacier"');
+    expect(webHtml).toContain('id="dropGradient"');
+    expect(webHtml).toContain('#eef5fc');
+    expect(webHtml).not.toContain('glassDropGradient');
+
+    vi.stubGlobal('window', {
+      Capacitor: { isNativePlatform: () => true },
+    });
+    const nativeHtml = renderToStaticMarkup(
+      <WaterDropPullToRefresh locale="zh-HK" onRefresh={() => undefined}>
+        <div>列表</div>
+      </WaterDropPullToRefresh>,
+    );
+    expect(nativeHtml).toContain('data-waterdrop-variant="glass"');
+    expect(nativeHtml).toContain('id="glassDropGradient"');
+    expect(nativeHtml).toContain('#c9e2ff');
+    expect(nativeHtml).not.toContain('id="dropGradient"');
+
+    // Web 环境显式 glass 优先于环境探测
+    vi.stubGlobal('window', {});
+    const forcedGlass = renderToStaticMarkup(
+      <WaterDropPullToRefresh locale="zh-HK" onRefresh={() => undefined} variant="glass">
+        <div>列表</div>
+      </WaterDropPullToRefresh>,
+    );
+    expect(forcedGlass).toContain('data-waterdrop-variant="glass"');
+    expect(forcedGlass).toContain('id="glassDropGradient"');
+
+    // Native 环境显式 glacier 优先于环境探测
+    vi.stubGlobal('window', {
+      Capacitor: { isNativePlatform: () => true },
+    });
+    const forcedGlacier = renderToStaticMarkup(
+      <WaterDropPullToRefresh locale="zh-HK" onRefresh={() => undefined} variant="glacier">
+        <div>列表</div>
+      </WaterDropPullToRefresh>,
+    );
+    expect(forcedGlacier).toContain('data-waterdrop-variant="glacier"');
+    expect(forcedGlacier).toContain('id="dropGradient"');
+    expect(forcedGlacier).not.toContain('glassDropGradient');
+  });
+
+  it('Nearby / Favorites 已接入下拉刷新，移除手动刷新按钮并保留定位、语言与备份按钮', () => {
+    vi.stubGlobal('window', {});
+    const geo = {
+      status: 'granted' as const,
+      coords: { lat: 22.3193, lng: 114.1694, accuracy: 18 },
+      errorMessage: null,
+      requestLocation: () => undefined,
+    };
+    const nearby = renderToStaticMarkup(<NearbyPage geo={geo} />);
+    const nearbyHeader = nearby.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
+    expect(nearby).toContain('data-waterdrop-root="true"');
+    expect(nearbyHeader).toContain('aria-label="重新定位"');
+    expect(nearbyHeader).toContain('aria-label="語言切換"');
+    expect(nearby).not.toContain('aria-label="重新整理"');
+
+    const favorites = renderToStaticMarkup(<FavoritesPage />);
+    const favoritesHeader = favorites.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
+    expect(favorites).toContain('data-waterdrop-root="true"');
+    expect(favoritesHeader).toContain('aria-label="收藏備份"');
+    expect(favoritesHeader).not.toContain('aria-label="全部重新整理"');
+    expect(favorites).not.toContain('aria-label="全部重新整理"');
   });
 
   it('SSR 渲染包含冰川雾蓝 radialGradient、rimHighlight 0.65 描边与 translate3d 内容层', () => {

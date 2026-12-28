@@ -207,7 +207,7 @@ describe('TopBar / BottomTabBar', () => {
     const favoritesHeader = favorites.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
     expect(favoritesHeader).toContain('收藏');
     expect(favoritesHeader).toContain('0 項 · 更新於 --:--');
-    expect(favoritesHeader).toContain('aria-label="全部重新整理"');
+    expect(favoritesHeader).not.toContain('aria-label="全部重新整理"');
     expect(favoritesHeader).toContain('aria-label="收藏備份"');
     expect(favoritesHeader).toContain('h-10 w-10');
     expect(favoritesHeader).toContain('liquid-glass');
