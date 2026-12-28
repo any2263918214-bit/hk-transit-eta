@@ -406,9 +406,9 @@ describe('下车提醒 UI 与三语文案', () => {
     expect(html).toContain('全屏通知权限未开启');
     expect(html).toContain('data-alight-fullscreen-oem-hint="true"');
     expect(html).toContain('允许「锁屏显示」');
-    expect(html).toContain('定位权限未开启');
+    expect(html).toContain('定位服务或定位权限未开启');
     expect(html).toContain('后台定位权限未开启');
-    expect(html).toContain('开启定位权限');
+    expect(html).toContain('打开定位设置');
     expect(html).toContain('允许后台定位');
     expect(html).toContain('忽略电池优化');
     expect(html).not.toContain('alert(');
