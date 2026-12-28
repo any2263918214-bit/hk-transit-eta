@@ -1,0 +1,452 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import {
+  CLOSE_DURATION_MS,
+  DARK_WATER_DROP_PALETTE,
+  DONE_HOLD_MS,
+  LIGHT_WATER_DROP_PALETTE,
+  MAX_PULL,
+  REST_PULL,
+  SNAP_DURATION_MS,
+  SNAP_PULL,
+  SNAP_RELEASE_TRIGGER,
+  WaterDropIndicator,
+  WaterDropPullToRefresh,
+  WaterDropRefreshController,
+  computeSnapMotion,
+  computeStretchGeometry,
+  createIdleWaterDropSnapshot,
+  dampedPull,
+  waterDropStatusText,
+  type FrameScheduler,
+  type WaterDropControllerOptions,
+  type WaterDropSnapshot,
+} from './WaterDropPullToRefresh';
+
+class ManualScheduler implements FrameScheduler {
+  time = 0;
+  private nextId = 1;
+  private readonly frames = new Map<number, (time: number) => void>();
+
+  now = (): number => this.time;
+
+  requestFrame = (callback: (time: number) => void): number => {
+    const id = this.nextId++;
+    this.frames.set(id, callback);
+    return id;
+  };
+
+  cancelFrame = (handle: number): void => {
+    this.frames.delete(handle);
+  };
+
+  get pending(): number {
+    return this.frames.size;
+  }
+
+  step(ms: number): void {
+    this.time += ms;
+    const callbacks = Array.from(this.frames.values());
+    this.frames.clear();
+    for (const callback of callbacks) callback(this.time);
+  }
+}
+
+interface Harness {
+  controller: WaterDropRefreshController;
+  scheduler: ManualScheduler;
+  refreshCount: number;
+  hapticCount: number;
+  updates: WaterDropSnapshot[];
+  resolveRefresh: () => void;
+  rejectRefresh: () => void;
+}
+
+function createHarness(
+  overrides: Partial<WaterDropControllerOptions> = {},
+): Harness {
+  const scheduler = new ManualScheduler();
+  let resolveFn: () => void = () => undefined;
+  let rejectFn: () => void = () => undefined;
+  const pending = new Promise<void>((resolve, reject) => {
+    resolveFn = resolve;
+    rejectFn = () => reject(new Error('refresh failed'));
+  });
+  const harness: Harness = {
+    controller: null as unknown as WaterDropRefreshController,
+    scheduler,
+    refreshCount: 0,
+    hapticCount: 0,
+    updates: [],
+    resolveRefresh: resolveFn,
+    rejectRefresh: rejectFn,
+  };
+  harness.controller = new WaterDropRefreshController({
+    onRefresh: () => {
+      harness.refreshCount += 1;
+      return pending;
+    },
+    onHaptic: () => {
+      harness.hapticCount += 1;
+    },
+    onUpdate: (next) => {
+      harness.updates.push(next);
+    },
+    scheduler,
+    ...overrides,
+  });
+  return harness;
+}
+
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+describe('WaterDropPullToRefresh 物理参数与视觉规范', () => {
+  it('物理常量与阻尼公式严格符合约定', () => {
+    expect(SNAP_PULL).toBe(88);
+    expect(MAX_PULL).toBe(126);
+    expect(REST_PULL).toBe(66);
+    expect(SNAP_RELEASE_TRIGGER).toBeCloseTo(80.96, 5);
+    expect(dampedPull(0)).toBe(0);
+    expect(dampedPull(-30)).toBe(0);
+    expect(dampedPull(165)).toBeCloseTo(126 * (1 - Math.exp(-1)), 6);
+    expect(dampedPull(1000)).toBeLessThanOrEqual(MAX_PULL);
+  });
+
+  it('拉丝几何：t=1 时 baseHalf / r / cy / neckHalf 收敛到规范值', () => {
+    const atSnap = computeStretchGeometry(SNAP_PULL);
+    expect(atSnap.t).toBe(1);
+    expect(atSnap.baseHalf).toBeCloseTo(43.68, 5);
+    expect(atSnap.r).toBeCloseTo(16.4, 5);
+    expect(atSnap.cy).toBeCloseTo(88 - 16.4 - 8, 5);
+    expect(atSnap.neckHalf).toBeCloseTo(0.72, 5);
+
+    const early = computeStretchGeometry(10);
+    expect(early.t).toBeCloseTo(10 / SNAP_PULL, 6);
+    expect(early.neckHalf).toBeCloseTo(early.r * 0.94, 6);
+    expect(computeStretchGeometry(999).t).toBe(1);
+  });
+
+  it('断开动画：体积守恒晃动公式与卫星/尖尾收拢趋势正确', () => {
+    const start = computeSnapMotion(0);
+    expect(start.osc).toBeCloseTo(1, 6);
+    expect(start.sy).toBeCloseTo(1, 6);
+    expect(start.sx).toBeCloseTo(1, 6);
+    expect(start.tailPx).toBeCloseTo(22, 5);
+    expect(start.satelliteK).toBe(0);
+
+    const mid = computeSnapMotion(0.3);
+    expect(mid.sx).toBeCloseTo(1 / mid.sy, 8);
+    expect(yShape(0.3)).toBeGreaterThan(-0.18);
+    expect(yShape(0.3)).toBeLessThan(0.18);
+    expect(mid.tailPx).toBeLessThan(22);
+    expect(mid.satelliteK).toBeGreaterThan(0);
+    expect(mid.satelliteK).toBeLessThanOrEqual(1);
+
+    const end = computeSnapMotion(1);
+    expect(Math.abs(end.osc)).toBeLessThan(0.01);
+    expect(end.sy).toBeCloseTo(1, 2);
+    expect(end.tailPx).toBeCloseTo(0, 5);
+    expect(end.satelliteK).toBeGreaterThan(1);
+  });
+
+  it('浅/深色冰川雾蓝调色板严格使用指定色值与阴影，禁止亮蓝', () => {
+    expect(LIGHT_WATER_DROP_PALETTE.gradient).toEqual({
+      cx: '38%',
+      cy: '28%',
+      r: '76%',
+      stops: [
+        ['0%', '#eef5fc'],
+        ['34%', '#9cb7d1'],
+        ['70%', '#537291'],
+        ['100%', '#283d54'],
+      ],
+    });
+    expect(LIGHT_WATER_DROP_PALETTE.shadow).toBe(
+      'drop-shadow(0 8px 15px rgba(40,61,84,0.20))',
+    );
+    expect(LIGHT_WATER_DROP_PALETTE.icon).toBe('#ffffff');
+    expect(LIGHT_WATER_DROP_PALETTE.track).toBe('rgba(255,255,255,0.34)');
+    expect(LIGHT_WATER_DROP_PALETTE.accent).toBe('#3a5775');
+
+    expect(DARK_WATER_DROP_PALETTE.gradient).toEqual({
+      cx: '36%',
+      cy: '26%',
+      r: '78%',
+      stops: [
+        ['0%', '#f6f9fd'],
+        ['36%', '#b5cce3'],
+        ['72%', '#6888a8'],
+        ['100%', '#314761'],
+      ],
+    });
+    expect(DARK_WATER_DROP_PALETTE.shadow).toBe(
+      'drop-shadow(0 9px 18px rgba(48,76,108,0.42))',
+    );
+    expect(DARK_WATER_DROP_PALETTE.icon).toBe('#1a2838');
+    expect(DARK_WATER_DROP_PALETTE.track).toBe('rgba(26,40,56,0.22)');
+    expect(DARK_WATER_DROP_PALETTE.accent).toBe('#9eb8d2');
+
+    for (const palette of [LIGHT_WATER_DROP_PALETTE, DARK_WATER_DROP_PALETTE]) {
+      const serialized = JSON.stringify(palette).toLowerCase();
+      expect(serialized).not.toContain('#0071ec');
+      expect(serialized).not.toContain('#0a84ff');
+      expect(serialized).not.toContain('#007aff');
+    }
+  });
+
+  it('SSR 渲染包含冰川雾蓝 radialGradient、rimHighlight 0.65 描边与 translate3d 内容层', () => {
+    const wrapperHtml = renderToStaticMarkup(
+      <WaterDropPullToRefresh locale="zh-HK" onRefresh={() => undefined}>
+        <div data-child="true">列表内容</div>
+      </WaterDropPullToRefresh>,
+    );
+    const html =
+      wrapperHtml +
+      renderToStaticMarkup(
+        <WaterDropIndicator
+          snapshot={{
+            ...createIdleWaterDropSnapshot(),
+            phase: 'pulling',
+            pull: 60,
+            progress: 60 / SNAP_PULL,
+          }}
+          palette={LIGHT_WATER_DROP_PALETTE}
+        />,
+      );
+    expect(wrapperHtml).toContain('data-child="true"');
+    expect(wrapperHtml).toContain('translate3d(0, 0px, 0)');
+    expect(html).toContain('cx="38%"');
+    expect(html).toContain('cy="28%"');
+    expect(html).toContain('r="76%"');
+    expect(html).toContain('#eef5fc');
+    expect(html).toContain('#9cb7d1');
+    expect(html).toContain('#537291');
+    expect(html).toContain('#283d54');
+    expect(html).toContain('drop-shadow(0 8px 15px rgba(40,61,84,0.20))');
+    expect(html).toContain('url(#rimHighlight)');
+    expect(html).toContain('stroke-width="0.65"');
+    expect(html).toContain('rgba(255,255,255,0.72)');
+    expect(html).toContain('rgba(255,255,255,0.12)');
+    expect(html).toContain('rgba(255,255,255,0.28)');
+    expect(html).toContain('dropGlint');
+  });
+
+  it('深色与 reduced-motion 静态渲染：深色渐变生效，减动效只渲染简洁旋转刷新', () => {
+    const darkHtml = renderToStaticMarkup(
+      <WaterDropIndicator
+        snapshot={{ ...createIdleWaterDropSnapshot(), phase: 'refreshing', pull: REST_PULL }}
+        palette={DARK_WATER_DROP_PALETTE}
+      />,
+    );
+    expect(darkHtml).toContain('cx="36%"');
+    expect(darkHtml).toContain('cy="26%"');
+    expect(darkHtml).toContain('r="78%"');
+    expect(darkHtml).toContain('#f6f9fd');
+    expect(darkHtml).toContain('rgba(26,40,56,0.22)');
+    expect(darkHtml).toContain('#1a2838');
+
+    const reducedHtml = renderToStaticMarkup(
+      <WaterDropIndicator
+        snapshot={{
+          ...createIdleWaterDropSnapshot(true),
+          phase: 'refreshing',
+          pull: REST_PULL,
+        }}
+        palette={LIGHT_WATER_DROP_PALETTE}
+      />,
+    );
+    expect(reducedHtml).toContain('data-waterdrop-reduced="true"');
+    expect(reducedHtml).toContain('data-waterdrop-icon="spinner"');
+    expect(reducedHtml).not.toContain('data-waterdrop-neck');
+    expect(reducedHtml).not.toContain('data-waterdrop-glint');
+  });
+
+  it('三语状态文案准确，下拉过程不渲染多余提示', () => {
+    expect(waterDropStatusText('zh-HK', 'refreshing')).toBe('正在同步');
+    expect(waterDropStatusText('zh-HK', 'done')).toBe('已更新');
+    expect(waterDropStatusText('zh-CN', 'refreshing')).toBe('正在同步');
+    expect(waterDropStatusText('zh-CN', 'done')).toBe('已更新');
+    expect(waterDropStatusText('en', 'refreshing')).toBe('Syncing');
+    expect(waterDropStatusText('en', 'done')).toBe('Updated');
+    expect(waterDropStatusText('zh-HK', 'idle')).toBeNull();
+    expect(waterDropStatusText('zh-HK', 'pulling')).toBeNull();
+    expect(waterDropStatusText('zh-HK', 'snapping')).toBeNull();
+    expect(waterDropStatusText('zh-HK', 'closing')).toBeNull();
+  });
+});
+
+function yShape(k: number): number {
+  return 0.17 * Math.exp(-5.4 * k) * Math.sin(15.5 * k);
+}
+
+describe('WaterDropPullToRefresh 手势与刷新生命周期', () => {
+  it('未到阈值松手：280ms 弹性回缩且绝不触发 onRefresh', () => {
+    const harness = createHarness();
+    const { controller, scheduler } = harness;
+    expect(controller.beginGesture({ scrollTop: 0, x: 100, y: 100 })).toBe(true);
+    expect(controller.moveGesture(100, 160, 0)).toBe(true);
+    expect(controller.getSnapshot().phase).toBe('pulling');
+    expect(controller.getSnapshot().pull).toBeCloseTo(dampedPull(60), 6);
+    expect(harness.refreshCount).toBe(0);
+
+    controller.endGesture();
+    expect(controller.getSnapshot().phase).toBe('releasing');
+    scheduler.step(140);
+    expect(controller.getSnapshot().phase).toBe('releasing');
+    expect(controller.getSnapshot().progress).toBeCloseTo(0.5, 6);
+    scheduler.step(140);
+    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(controller.getSnapshot().pull).toBe(0);
+    expect(scheduler.pending).toBe(0);
+    expect(harness.refreshCount).toBe(0);
+    expect(harness.hapticCount).toBe(0);
+  });
+
+  it('下拉达到 SNAP_PULL 立即实时断开触发 onRefresh（无需等待松手）并轻触觉反馈', () => {
+    const harness = createHarness();
+    const { controller } = harness;
+    controller.beginGesture({ scrollTop: 0, x: 100, y: 100 });
+    const claimed = controller.moveGesture(100, 340, 0);
+    expect(claimed).toBe(true);
+    expect(harness.refreshCount).toBe(1);
+    expect(harness.hapticCount).toBe(1);
+    expect(controller.getSnapshot().phase).toBe('snapping');
+    expect(controller.getSnapshot().pull).toBeGreaterThanOrEqual(SNAP_PULL);
+
+    // 断开已发生后再松手不会重复触发
+    controller.endGesture();
+    expect(harness.refreshCount).toBe(1);
+    expect(harness.hapticCount).toBe(1);
+  });
+
+  it('松手时达到 SNAP_PULL * 0.92 也触发断开刷新', () => {
+    const harness = createHarness();
+    const { controller } = harness;
+    controller.beginGesture({ scrollTop: 0, x: 100, y: 100 });
+    // dy=174 → pull ≈ 82.1，落在 [80.96, 88)
+    controller.moveGesture(100, 274, 0);
+    expect(controller.getSnapshot().pull).toBeGreaterThanOrEqual(SNAP_RELEASE_TRIGGER);
+    expect(controller.getSnapshot().pull).toBeLessThan(SNAP_PULL);
+    expect(harness.refreshCount).toBe(0);
+    controller.endGesture();
+    expect(harness.refreshCount).toBe(1);
+    expect(controller.getSnapshot().phase).toBe('snapping');
+  });
+
+  it('刷新 Promise 完成后对勾停留 550ms、缩隐 340ms 并复位 pull=0', async () => {
+    const harness = createHarness();
+    const { controller, scheduler } = harness;
+    controller.beginGesture({ scrollTop: 0, x: 100, y: 100 });
+    controller.moveGesture(100, 340, 0);
+    expect(controller.getSnapshot().phase).toBe('snapping');
+
+    // 520ms 断开动画结束，Promise 尚未 resolve → refreshing 旋转态
+    scheduler.step(SNAP_DURATION_MS);
+    expect(controller.getSnapshot().phase).toBe('refreshing');
+    expect(controller.getSnapshot().pull).toBe(REST_PULL);
+    const spinBefore = controller.getSnapshot().spin;
+    scheduler.step(16);
+    expect(controller.getSnapshot().spin).toBeGreaterThan(spinBefore);
+    expect(scheduler.pending).toBe(1);
+
+    harness.resolveRefresh();
+    await flushMicrotasks();
+    expect(controller.getSnapshot().phase).toBe('done');
+    expect(controller.getSnapshot().pull).toBe(REST_PULL);
+
+    scheduler.step(DONE_HOLD_MS);
+    expect(controller.getSnapshot().phase).toBe('closing');
+
+    scheduler.step(CLOSE_DURATION_MS);
+    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(controller.getSnapshot().pull).toBe(0);
+    expect(controller.getSnapshot().progress).toBe(0);
+    expect(scheduler.pending).toBe(0);
+    expect(harness.refreshCount).toBe(1);
+  });
+
+  it('刷新 Promise 在断开动画期间提前完成：等 520ms 动画结束后再进入 done', async () => {
+    const harness = createHarness();
+    const { controller, scheduler } = harness;
+    controller.beginGesture({ scrollTop: 0, x: 100, y: 100 });
+    controller.moveGesture(100, 340, 0);
+    harness.resolveRefresh();
+    await flushMicrotasks();
+    expect(controller.getSnapshot().phase).toBe('snapping');
+    scheduler.step(SNAP_DURATION_MS);
+    expect(controller.getSnapshot().phase).toBe('done');
+  });
+
+  it('横向滑动、非顶部滚动、向上拖拽与 disabled 状态均不接管、不触发刷新', () => {
+    const harness = createHarness();
+    const { controller } = harness;
+
+    // 横向滑动（收藏左滑）→ 锁定忽略
+    expect(controller.beginGesture({ scrollTop: 0, x: 100, y: 100 })).toBe(true);
+    expect(controller.moveGesture(160, 120, 0)).toBe(false);
+    expect(controller.moveGesture(200, 400, 0)).toBe(false);
+    expect(controller.getSnapshot().phase).toBe('idle');
+    controller.endGesture();
+    expect(harness.refreshCount).toBe(0);
+
+    // 非顶部滚动 → 直接不开始
+    expect(controller.beginGesture({ scrollTop: 24, x: 100, y: 100 })).toBe(false);
+    expect(controller.moveGesture(100, 340, 24)).toBe(false);
+    expect(controller.getSnapshot().phase).toBe('idle');
+
+    // 向上拖拽（dy < 0）→ 不接管
+    expect(controller.beginGesture({ scrollTop: 0, x: 100, y: 200 })).toBe(true);
+    expect(controller.moveGesture(100, 140, 0)).toBe(false);
+    expect(controller.getSnapshot().phase).toBe('idle');
+    controller.endGesture();
+
+    // 抽屉打开 disabled → 不开始
+    expect(
+      controller.beginGesture({ scrollTop: 0, x: 100, y: 100, disabled: true }),
+    ).toBe(false);
+    expect(controller.moveGesture(100, 400, 0)).toBe(false);
+    expect(harness.refreshCount).toBe(0);
+  });
+
+  it('reduced-motion：跳过 520ms 断开/晃动阶段，直接进入简洁旋转刷新并可正常复位', async () => {
+    const harness = createHarness({ reducedMotion: true });
+    const { controller, scheduler } = harness;
+    controller.beginGesture({ scrollTop: 0, x: 100, y: 100 });
+    controller.moveGesture(100, 340, 0);
+    expect(harness.refreshCount).toBe(1);
+    expect(controller.getSnapshot().phase).toBe('refreshing');
+    expect(controller.getSnapshot().reducedMotion).toBe(true);
+    expect(controller.getSnapshot().pull).toBe(REST_PULL);
+    scheduler.step(16);
+    expect(controller.getSnapshot().spin).toBeGreaterThan(0);
+
+    harness.resolveRefresh();
+    await flushMicrotasks();
+    expect(controller.getSnapshot().phase).toBe('done');
+    scheduler.step(DONE_HOLD_MS);
+    expect(controller.getSnapshot().phase).toBe('closing');
+    scheduler.step(CLOSE_DURATION_MS);
+    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(controller.getSnapshot().pull).toBe(0);
+  });
+
+  it('dispose 取消 rAF、作废在途 Promise 回调并复位状态，无残留位移', async () => {
+    const harness = createHarness();
+    const { controller, scheduler } = harness;
+    controller.beginGesture({ scrollTop: 0, x: 100, y: 100 });
+    controller.moveGesture(100, 340, 0);
+    expect(scheduler.pending).toBe(1);
+    controller.dispose();
+    expect(scheduler.pending).toBe(0);
+    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(controller.getSnapshot().pull).toBe(0);
+
+    harness.resolveRefresh();
+    await flushMicrotasks();
+    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(harness.updates.some((s) => s.phase === 'done')).toBe(false);
+  });
+});

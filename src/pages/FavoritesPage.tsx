@@ -22,6 +22,7 @@ import { RouteBadge } from '../components/RouteBadge';
 import { RouteDetailSheet, type RouteDetailTarget } from '../components/RouteDetailSheet';
 import { StopDetailSheet } from '../components/StopDetailSheet';
 import { TopBar, topBarIconButtonClass } from '../components/TopBar';
+import { WaterDropPullToRefresh } from '../components/WaterDropPullToRefresh';
 import { EmptyState } from '../components/StatusViews';
 import type { ArrivalEtaEntry } from '../components/TransitArrivalRow';
 import { loadOperatorRoutes } from '../data/loader';
@@ -1020,14 +1021,16 @@ export function FavoritesPage() {
     }
   };
 
-  const handleRefreshAll = async (): Promise<void> => {
-    if (refreshingAll) return;
+  const refreshAllPromiseRef = useRef<Promise<void> | null>(null);
+  const handleRefreshAll = (): Promise<void> => {
+    if (refreshAllPromiseRef.current) return refreshAllPromiseRef.current;
     setRefreshingAll(true);
-    try {
-      await refreshAll(true);
-    } finally {
+    const task = refreshAll(true).finally(() => {
+      refreshAllPromiseRef.current = null;
       setRefreshingAll(false);
-    }
+    });
+    refreshAllPromiseRef.current = task;
+    return task;
   };
 
   const handlePin = useCallback(
@@ -1181,6 +1184,16 @@ export function FavoritesPage() {
           </>
         }
       />
+      <WaterDropPullToRefresh
+        locale={locale}
+        onRefresh={handleRefreshAll}
+        disabled={
+          backupOpen ||
+          activeId !== null ||
+          selectedStop !== null ||
+          selectedRoute !== null
+        }
+      >
       <section aria-label={translate(locale, 'nav.favorites')} className="space-y-3 px-4 pt-2">
         {favorites.length === 0 ? (
           <EmptyState
@@ -1435,6 +1448,7 @@ export function FavoritesPage() {
           />
         ) : null}
       </section>
+      </WaterDropPullToRefresh>
     </>
   );
 }

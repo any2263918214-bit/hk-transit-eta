@@ -197,6 +197,8 @@ export const en = {
   'reminders.nativeTestStarted': 'Test started. Check the lock-screen alert, sound and vibration within 10 seconds.',
   'reminders.errorNativeTest': 'Could not start the test alarm. Please try again.',
   'reminders.errorSettings': 'Could not open Settings. Please open it manually.',
+  'waterdrop.syncing': 'Syncing',
+  'waterdrop.updated': 'Updated',
   'errorBoundary.title': 'Something went wrong',
   'errorBoundary.description': 'Try reloading. If the problem persists, clear the cache and reset.',
   'errorBoundary.reload': 'Reload',

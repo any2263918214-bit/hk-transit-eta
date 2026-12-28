@@ -5,6 +5,7 @@ import { fetchEta } from '../adapters/registry';
 import { LocateIcon, RefreshIcon } from '../components/icons';
 import { ModeSegmentedControl } from '../components/ModeSegmentedControl';
 import { TopBar, topBarIconButtonClass } from '../components/TopBar';
+import { WaterDropPullToRefresh } from '../components/WaterDropPullToRefresh';
 import {
   NearbyStopCard,
   type CardRouteRow,
@@ -516,11 +517,17 @@ export function NearbyPage({ geo }: NearbyPageProps) {
     enabled: hasLoadedCards,
   });
 
-  const handleRefreshLive = (): void => {
-    if (refreshingLive) return;
+  const refreshLivePromiseRef = useRef<Promise<void> | null>(null);
+  const handleRefreshLive = (): Promise<void> => {
+    if (refreshLivePromiseRef.current) return refreshLivePromiseRef.current;
     setRefreshingLive(true);
     clearEtaCache();
-    void refreshLoadedCards(true).finally(() => setRefreshingLive(false));
+    const task = refreshLoadedCards(true).finally(() => {
+      refreshLivePromiseRef.current = null;
+      setRefreshingLive(false);
+    });
+    refreshLivePromiseRef.current = task;
+    return task;
   };
 
   const handleOpenStop = useCallback((stop: StopRef): void => {
@@ -582,6 +589,11 @@ export function NearbyPage({ geo }: NearbyPageProps) {
           </button>
         }
       />
+      <WaterDropPullToRefresh
+        locale={locale}
+        onRefresh={handleRefreshLive}
+        disabled={selectedStop !== null || selectedRoute !== null}
+      >
       <section aria-label={translate(locale, 'nav.nearby')} className="space-y-3 px-4 pt-2">
         <ModeSegmentedControl value={nearbyMode} onChange={setNearbyMode} locale={locale} />
 
@@ -630,7 +642,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
               aria-label={translate(locale, 'common.refresh')}
               title={translate(locale, 'common.refresh')}
               aria-busy={refreshingLive}
-              onClick={handleRefreshLive}
+              onClick={() => { void handleRefreshLive(); }}
               disabled={refreshingLive}
               className="tap-44 pressable flex h-9 w-9 items-center justify-center rounded-full text-[var(--color-text-muted)] disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -767,6 +779,7 @@ export function NearbyPage({ geo }: NearbyPageProps) {
         />
       ) : null}
       </section>
+      </WaterDropPullToRefresh>
     </>
   );
 }
