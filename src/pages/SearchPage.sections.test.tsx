@@ -2,8 +2,9 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Locale, LocalizedText } from '../types/transit';
-import type { SearchHistoryEntry } from '../stores/searchHistoryStore';
-import { SearchHistoryCard, SearchIdleState } from './SearchPage';
+import { useLocaleStore } from '../stores/localeStore';
+import { useSearchHistoryStore, type SearchHistoryEntry } from '../stores/searchHistoryStore';
+import { SearchHistoryCard, SearchIdleState, SearchPage } from './SearchPage';
 
 type HostElement = ReactElement<Record<string, unknown>>;
 
@@ -27,6 +28,20 @@ const stopEntry: SearchHistoryEntry = {
 };
 
 const legacyEntry: SearchHistoryEntry = '86M';
+
+const expectedHint: Record<Locale, string> = {
+  'zh-CN': '输入路线号或站名，如 930、86M、荃湾西',
+  'zh-HK': '輸入路線號或站名，如 930、86M、荃灣西',
+  en: 'Try a route number or stop name, e.g. 930, 86M, Tsuen Wan West',
+};
+
+const dirtyEntriesForPage = [
+  '',
+  '  ',
+  {},
+  null,
+  { kind: 'route' },
+] as unknown as SearchHistoryEntry[];
 
 function walk(node: ReactNode, visit: (element: HostElement) => void): void {
   if (Array.isArray(node)) {
@@ -70,6 +85,60 @@ describe('SearchPage 空闲态 / 最近搜索', () => {
     expect(html).not.toContain('热门直达');
     expect(html).not.toContain('熱門直達');
     expect(html).not.toContain('<button');
+    expect(html).not.toContain('rounded-[24px]');
+    expect(html).not.toContain('<ul');
+  });
+
+  it('搜索历史含空串/空对象/残缺项时全部清洗，有效条数为 0 时绝不渲染空卡片或空边框', () => {
+    const dirtyEntries = [
+      '',
+      '   ',
+      {},
+      null,
+      { kind: 'route' },
+      { kind: 'stop', id: 'broken' },
+      { kind: 'route', id: 'broken-route', routeNumber: '', dest: {} },
+    ] as unknown as SearchHistoryEntry[];
+
+    for (const locale of ['zh-CN', 'zh-HK', 'en'] as const) {
+      const idleHtml = renderToStaticMarkup(
+        <SearchIdleState
+          entries={dirtyEntries}
+          locale={locale}
+          onSelectEntry={vi.fn()}
+          onRemoveEntry={vi.fn()}
+          onClearHistory={vi.fn()}
+        />,
+      );
+      expect(idleHtml).toContain(expectedHint[locale]);
+      expect(idleHtml).not.toContain('<section');
+      expect(idleHtml).not.toContain('<ul');
+      expect(idleHtml).not.toContain('rounded-[24px]');
+      expect(idleHtml).not.toContain('<button');
+    }
+
+    const cardHtml = renderToStaticMarkup(
+      <SearchHistoryCard
+        entries={dirtyEntries}
+        locale="zh-HK"
+        onSelectEntry={vi.fn()}
+        onRemoveEntry={vi.fn()}
+        onClearHistory={vi.fn()}
+      />,
+    );
+    expect(cardHtml).toBe('');
+  });
+
+  it('搜索页空输入且无有效历史时，即使在数据加载初始态也只渲染轻量提示，不渲染骨架/空卡片', () => {
+    useLocaleStore.setState({ locale: 'zh-HK' });
+    useSearchHistoryStore.setState({ queries: dirtyEntriesForPage });
+    const html = renderToStaticMarkup(<SearchPage />);
+    expect(html).toContain('輸入路線號或站名，如 930、86M、荃灣西');
+    expect(html).not.toContain('aria-busy="true"');
+    expect(html).not.toContain('animate-pulse');
+    expect(html).not.toContain('rounded-[24px]');
+    expect(html).not.toContain('search-history');
+    expect(html).not.toContain('<ul');
   });
 
   it('有历史时渲染最近搜索卡片、清空按钮与路线徽章 / 站点图标 / 旧字符串降级', () => {

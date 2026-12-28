@@ -206,8 +206,8 @@ export function TopBar({
 }: TopBarProps) {
   const hasRightContent = Boolean(actions) || showLanguageSwitcher;
   return (
-    <header className="topbar-backdrop sticky top-0 z-30">
-      <div className="mx-auto flex min-h-[64px] max-w-lg items-center justify-between gap-3 px-5">
+    <header className="topbar-backdrop sticky top-0 z-30 pt-[env(safe-area-inset-top)]">
+      <div className="mx-auto flex min-h-[64px] max-w-lg items-start justify-between gap-3 px-5 pt-3">
         <div className="min-w-0 flex-1">
           <h1
             className="text-large-title truncate text-[var(--color-text)]"

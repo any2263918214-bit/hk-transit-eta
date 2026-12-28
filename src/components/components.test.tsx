@@ -161,7 +161,10 @@ describe('TopBar / BottomTabBar', () => {
   it('TopBar 默认不渲染语言切换，统一 64px 高顶栏 + 33px Large Title + 可选副标题', () => {
     const html = renderToStaticMarkup(<TopBar title="收藏" subtitle="2 項 · 更新於 08:30" locale="zh-HK" />);
     expect(html).toContain('topbar-backdrop');
+    expect(html).toContain('pt-[env(safe-area-inset-top)]');
     expect(html).toContain('min-h-[64px]');
+    expect(html).toContain('items-start');
+    expect(html).toContain('px-5 pt-3');
     expect(html).toContain('gap-3');
     expect(html).toContain('px-5');
     expect(html).toContain('text-large-title');
@@ -218,6 +221,23 @@ describe('TopBar / BottomTabBar', () => {
     expect(searchHeader).not.toContain('語言切換');
     expect(searchHeader).not.toContain('重新定位');
     expect(searchHeader).not.toContain('收藏備份');
+  });
+  it('附近/收藏/搜索三页顶栏与内容区顶部间距完全一致，标题位置不受副标题影响', () => {
+    const geo = { status: 'idle' as const, coords: null, errorMessage: null, requestLocation: () => undefined };
+    const pages = [
+      renderToStaticMarkup(<NearbyPage geo={geo} />),
+      renderToStaticMarkup(<FavoritesPage />),
+      renderToStaticMarkup(<SearchPage />),
+    ];
+    const expectedInnerClass =
+      'mx-auto flex min-h-[64px] max-w-lg items-start justify-between gap-3 px-5 pt-3';
+    for (const html of pages) {
+      const header = html.match(/<header[\s\S]*?<\/header>/)?.[0] ?? '';
+      expect(header).toContain('class="topbar-backdrop sticky top-0 z-30 pt-[env(safe-area-inset-top)]"');
+      expect(header).not.toContain('mx-auto flex min-h-[64px] max-w-lg items-center');
+      expect(header).toContain(`class="${expectedInnerClass}"`);
+      expect(html).toContain('class="space-y-3 px-4 pt-2"');
+    }
   });
   it('BottomTabBar 严格只有 3 个 Tab，顺序固定为 附近 / 收藏 / 搜索', () => {
     const html = renderToStaticMarkup(<BottomTabBar activeTab="search" locale="zh-HK" />);

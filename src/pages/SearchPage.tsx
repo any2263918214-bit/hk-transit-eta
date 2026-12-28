@@ -35,6 +35,7 @@ import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
 import { useFilterStore } from '../stores/filterStore';
 import { useLocaleStore } from '../stores/localeStore';
 import {
+  sanitizeSearchHistory,
   searchHistoryEntryKey,
   useSearchHistoryStore,
   type SearchHistoryEntry,
@@ -147,6 +148,8 @@ export function SearchHistoryCard({
   onRemoveEntry,
   onClearHistory,
 }: SearchHistoryCardProps) {
+  const validEntries = sanitizeSearchHistory(entries);
+  if (validEntries.length === 0) return null;
   return (
     <section aria-label={translate(locale, 'search.history')} className="search-history space-y-2">
       <div className="flex min-h-11 items-center justify-between pl-1">
@@ -164,7 +167,7 @@ export function SearchHistoryCard({
       </div>
 
       <ul className="overflow-hidden rounded-[24px] border border-[var(--color-border)] bg-[var(--color-surface)] [box-shadow:var(--color-card-shadow)]">
-        {entries.map((entry) => {
+        {validEntries.map((entry) => {
           const historyKind = typeof entry === 'string' ? 'legacy' : entry.kind;
           const title = getSearchHistoryEntryTitle(entry, locale);
           const operatorLabel =
@@ -279,10 +282,11 @@ export function SearchIdleState({
   onRemoveEntry,
   onClearHistory,
 }: SearchIdleStateProps) {
-  if (entries.length === 0) return <SearchEmptyHint locale={locale} />;
+  const validEntries = sanitizeSearchHistory(entries);
+  if (validEntries.length === 0) return <SearchEmptyHint locale={locale} />;
   return (
     <SearchHistoryCard
-      entries={entries}
+      entries={validEntries}
       locale={locale}
       onSelectEntry={onSelectEntry}
       onRemoveEntry={onRemoveEntry}
@@ -295,7 +299,8 @@ export function SearchPage() {
   const locale = useLocaleStore((state) => state.locale);
   const searchMode = useFilterStore((state) => state.searchMode);
   const setSearchMode = useFilterStore((state) => state.setSearchMode);
-  const queries = useSearchHistoryStore((state) => state.queries);
+  const rawQueries = useSearchHistoryStore((state) => state.queries);
+  const queries = useMemo(() => sanitizeSearchHistory(rawQueries), [rawQueries]);
   const addQuery = useSearchHistoryStore((state) => state.addQuery);
   const addHistoryEntry = useSearchHistoryStore((state) => state.addHistoryEntry);
   const removeEntry = useSearchHistoryStore((state) => state.removeEntry);
@@ -431,7 +436,15 @@ export function SearchPage() {
 
         <ModeFilterPills value={searchMode} onChange={setSearchMode} locale={locale} />
 
-        {loadState === 'loading' ? (
+        {!hasInput ? (
+          <SearchIdleState
+            entries={queries}
+            locale={locale}
+            onSelectEntry={handleSelectHistoryEntry}
+            onRemoveEntry={handleRemoveHistoryEntry}
+            onClearHistory={handleClearHistory}
+          />
+        ) : loadState === 'loading' ? (
           <LoadingSkeleton locale={locale} rows={3} />
         ) : loadState === 'error' ? (
           <ErrorState locale={locale} onRetry={() => setReloadToken((value) => value + 1)} />
@@ -529,14 +542,6 @@ export function SearchPage() {
               ) : null}
             </div>
           )
-        ) : !hasInput ? (
-          <SearchIdleState
-            entries={queries}
-            locale={locale}
-            onSelectEntry={handleSelectHistoryEntry}
-            onRemoveEntry={handleRemoveHistoryEntry}
-            onClearHistory={handleClearHistory}
-          />
         ) : null}
 
         {skippedOperators.length > 0 ? (
