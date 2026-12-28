@@ -1308,83 +1308,6 @@ export function FavoritesPage() {
           />
         ) : null}
 
-        <BottomSheet
-          open={backupOpen}
-          onClose={() => setBackupOpen(false)}
-          title={translate(locale, 'favorites.backupTitle')}
-          locale={locale}
-        >
-          <div className="space-y-3">
-            <section className="rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4">
-              <h3 className="text-[14px] font-bold text-[var(--color-text)]">
-                {translate(locale, 'favorites.export')}
-              </h3>
-              <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
-                {translate(locale, 'favorites.exportHint')}
-              </p>
-              <textarea
-                readOnly
-                rows={6}
-                value={exportText}
-                aria-label={translate(locale, 'favorites.export')}
-                className="mt-2 w-full resize-none rounded-2xl border border-[var(--color-divider)] bg-[var(--color-bg)] p-3 font-mono text-xs text-[var(--color-text)]"
-              />
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleCopy()}
-                  className="pressable min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
-                >
-                  {translate(locale, copied ? 'common.copied' : 'common.copy')}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  className="pressable min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
-                >
-                  {translate(locale, 'common.download')}
-                </button>
-              </div>
-            </section>
-            <section className="rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4">
-              <h3 className="text-[14px] font-bold text-[var(--color-text)]">
-                {translate(locale, 'favorites.import')}
-              </h3>
-              <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
-                {translate(locale, 'favorites.importHint')}
-              </p>
-              <label className="mt-2 inline-flex min-h-11 cursor-pointer items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]">
-                {translate(locale, 'favorites.chooseFile')}
-                <input type="file" accept="application/json,.json" onChange={handleFileChange} className="sr-only" />
-              </label>
-              <textarea
-                rows={5}
-                value={importText}
-                maxLength={MAX_FAVORITES_IMPORT_BYTES}
-                onChange={(event) => setImportText(event.target.value)}
-                placeholder={translate(locale, 'favorites.importPlaceholder')}
-                aria-label={translate(locale, 'favorites.import')}
-                className="mt-2 w-full resize-none rounded-2xl border border-[var(--color-divider)] bg-[var(--color-bg)] p-3 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]"
-              />
-              <button
-                type="button"
-                onClick={handleImport}
-                className="pressable mt-2 min-h-11 rounded-full bg-[var(--color-segment-active)] px-5 text-sm font-semibold text-[var(--color-surface)]"
-              >
-                {translate(locale, 'favorites.importButton')}
-              </button>
-              {backupMessage ? (
-                <p
-                  role={backupMessage.tone === 'error' ? 'alert' : 'status'}
-                  className={`mt-2 text-sm ${backupMessage.tone === 'error' ? 'text-danger' : 'text-[var(--color-accent-teal)]'}`}
-                >
-                  {backupMessage.text}
-                </p>
-              ) : null}
-            </section>
-          </div>
-        </BottomSheet>
-
         <FavoriteActionsSheet
           item={activeItem}
           etaResult={activeEtaResult}
@@ -1433,6 +1356,82 @@ export function FavoritesPage() {
         ) : null}
       </section>
       </WaterDropPullToRefresh>
+      <BottomSheet
+        open={backupOpen}
+        onClose={() => setBackupOpen(false)}
+        title={translate(locale, 'favorites.backupTitle')}
+        locale={locale}
+      >
+        <div className="space-y-3">
+          <section className="rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4">
+            <h3 className="text-[14px] font-bold text-[var(--color-text)]">
+              {translate(locale, 'favorites.export')}
+            </h3>
+            <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
+              {translate(locale, 'favorites.exportHint')}
+            </p>
+            <textarea
+              readOnly
+              rows={6}
+              value={exportText}
+              aria-label={translate(locale, 'favorites.export')}
+              className="mt-2 w-full resize-none rounded-2xl border border-[var(--color-divider)] bg-[var(--color-bg)] p-3 font-mono text-xs text-[var(--color-text)]"
+            />
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void handleCopy()}
+                className="pressable min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
+              >
+                {translate(locale, copied ? 'common.copied' : 'common.copy')}
+              </button>
+              <button
+                type="button"
+                onClick={handleDownload}
+                className="pressable min-h-11 rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]"
+              >
+                {translate(locale, 'common.download')}
+              </button>
+            </div>
+          </section>
+          <section className="rounded-[20px] border border-black/[0.03] bg-[var(--color-surface)] p-4">
+            <h3 className="text-[14px] font-bold text-[var(--color-text)]">
+              {translate(locale, 'favorites.import')}
+            </h3>
+            <p className="mt-1 text-[12px] text-[var(--color-text-muted)]">
+              {translate(locale, 'favorites.importHint')}
+            </p>
+            <label className="mt-2 inline-flex min-h-11 cursor-pointer items-center rounded-full border border-[var(--color-divider)] bg-[var(--color-surface)] px-4 text-sm font-semibold text-[var(--color-text)]">
+              {translate(locale, 'favorites.chooseFile')}
+              <input type="file" accept="application/json,.json" onChange={handleFileChange} className="sr-only" />
+            </label>
+            <textarea
+              rows={5}
+              value={importText}
+              maxLength={MAX_FAVORITES_IMPORT_BYTES}
+              onChange={(event) => setImportText(event.target.value)}
+              placeholder={translate(locale, 'favorites.importPlaceholder')}
+              aria-label={translate(locale, 'favorites.import')}
+              className="mt-2 w-full resize-none rounded-2xl border border-[var(--color-divider)] bg-[var(--color-bg)] p-3 font-mono text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]"
+            />
+            <button
+              type="button"
+              onClick={handleImport}
+              className="pressable mt-2 min-h-11 rounded-full bg-[var(--color-segment-active)] px-5 text-sm font-semibold text-[var(--color-surface)]"
+            >
+              {translate(locale, 'favorites.importButton')}
+            </button>
+            {backupMessage ? (
+              <p
+                role={backupMessage.tone === 'error' ? 'alert' : 'status'}
+                className={`mt-2 text-sm ${backupMessage.tone === 'error' ? 'text-danger' : 'text-[var(--color-accent-teal)]'}`}
+              >
+                {backupMessage.text}
+              </p>
+            ) : null}
+          </section>
+        </div>
+      </BottomSheet>
     </>
   );
 }

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -341,6 +343,35 @@ describe('WaterDropPullToRefresh 物理参数与视觉规范', () => {
     expect(forcedGlacier).toContain('data-waterdrop-variant="glacier"');
     expect(forcedGlacier).toContain('id="dropGradient"');
     expect(forcedGlacier).not.toContain('glassDropGradient');
+  });
+
+  it('内容容器不写死高度/overflow 裁切，收藏页备份 BottomSheet 位于 WaterDrop 外层 sibling', () => {
+    const html = renderToStaticMarkup(
+      <WaterDropPullToRefresh locale="zh-HK" onRefresh={() => undefined}>
+        <div style={{ height: 1234 }}>动态展开内容</div>
+      </WaterDropPullToRefresh>,
+    );
+    const rootTag = html.match(/<div[^>]*data-waterdrop-root="true"[^>]*>/)?.[0] ?? '';
+    const contentTag = html.match(/<div[^>]*data-waterdrop-content="true"[^>]*>/)?.[0] ?? '';
+    expect(rootTag).not.toContain('overflow-hidden');
+    expect(rootTag).not.toContain('max-h-');
+    expect(rootTag).not.toContain('height:');
+    expect(contentTag).not.toContain('overflow-hidden');
+    expect(contentTag).not.toContain('max-h-');
+    expect(contentTag).not.toContain('height:');
+    expect(contentTag).toContain('translate3d(0, 0px, 0)');
+
+    const favoritesSource = readFileSync(
+      resolve(process.cwd(), 'src/pages/FavoritesPage.tsx'),
+      'utf8',
+    );
+    const waterDropStart = favoritesSource.indexOf('<WaterDropPullToRefresh');
+    const waterDropEnd = favoritesSource.indexOf('</WaterDropPullToRefresh>', waterDropStart);
+    const backupSheetStart = favoritesSource.indexOf('<BottomSheet\n        open={backupOpen}');
+    expect(waterDropStart).toBeGreaterThan(0);
+    expect(waterDropEnd).toBeGreaterThan(waterDropStart);
+    expect(backupSheetStart).toBeGreaterThan(waterDropEnd);
+    expect(favoritesSource).toContain('backupOpen ||');
   });
 
   it('Nearby / Favorites 已接入下拉刷新，移除手动刷新按钮并保留定位、语言与备份按钮', () => {
