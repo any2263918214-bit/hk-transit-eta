@@ -34,6 +34,53 @@ export interface NativeReminderStartOptions extends NativeReminderCore {
   includeScheduled: true;
 }
 
+/** 下车提醒仅支持巴士 / 小巴运营商 */
+export const ALIGHT_REMINDER_OPERATORS = [
+  'KMB',
+  'LWB',
+  'CTB',
+  'NLB',
+  'MTR_BUS',
+  'GMB',
+] as const;
+
+export type AlightReminderOperator = (typeof ALIGHT_REMINDER_OPERATORS)[number];
+
+export function isAlightReminderOperator(
+  operator: OperatorCode,
+): operator is AlightReminderOperator {
+  return (ALIGHT_REMINDER_OPERATORS as readonly string[]).includes(operator);
+}
+
+export interface NativeAlightStartOptions {
+  operator: AlightReminderOperator;
+  routeId: string;
+  routeNumber: string;
+  destLabel: string;
+  stopId: string;
+  stopName: string;
+  targetLat: number;
+  targetLng: number;
+  prevStopId?: string;
+  prevStopName?: string;
+  prevLat?: number;
+  prevLng?: number;
+}
+
+export interface NativeAlightStartResult {
+  started: boolean;
+  status?: string;
+}
+
+export interface NativeAlightCancelResult {
+  cancelled: boolean;
+}
+
+export interface NativeActiveAlightReminder extends NativeAlightStartOptions {
+  status: string;
+  startedAtMs?: number;
+}
+
 export interface NativeStartReminderResult {
   started: boolean;
   status?: string;
@@ -57,12 +104,16 @@ export interface NativePermissionStatus {
   notifications: boolean;
   fullScreenIntent: boolean;
   batteryOptimizationIgnored: boolean;
+  locationFine: boolean;
+  locationBackground: boolean;
 }
 
 export type NativePermissionTarget =
   | 'notifications'
   | 'fullScreenIntent'
-  | 'batteryOptimization';
+  | 'batteryOptimization'
+  | 'locationFine'
+  | 'locationBackground';
 
 export interface NativeOpenSettingsResult {
   opened: boolean;
@@ -75,6 +126,14 @@ export interface NativeTransitAlarmPlugin {
   getPermissionStatus(): Promise<NativePermissionStatus>;
   openPermissionSettings(options: { target: NativePermissionTarget }): Promise<NativeOpenSettingsResult>;
 }
+
+interface NativeAlightPluginMethods {
+  startAlightReminder(options: NativeAlightStartOptions): Promise<NativeAlightStartResult>;
+  cancelAlightReminder(): Promise<NativeAlightCancelResult>;
+  getActiveAlightReminder(): Promise<NativeActiveAlightReminder | null>;
+}
+
+type NativeAlightCapablePlugin = NativeTransitAlarmPlugin & NativeAlightPluginMethods;
 
 export type NativeAlarmErrorCode =
   | 'unavailable'
@@ -126,7 +185,7 @@ function isOperatorCode(value: unknown): value is OperatorCode {
   return typeof value === 'string' && (OPERATOR_CODES as readonly string[]).includes(value);
 }
 
-function getNativePlugin(): NativeTransitAlarmPlugin | null {
+function getNativePluginRecord(): Record<string, unknown> | null {
   if (typeof window === 'undefined') return null;
   const capacitor = window.Capacitor;
   if (!capacitor || typeof capacitor.isNativePlatform !== 'function') return null;
@@ -136,7 +195,19 @@ function getNativePlugin(): NativeTransitAlarmPlugin | null {
     return null;
   }
   const candidate = capacitor.Plugins?.TransitAlarm;
-  if (!isRecord(candidate)) return null;
+  return isRecord(candidate) ? candidate : null;
+}
+
+function hasPluginMethods(
+  candidate: Record<string, unknown>,
+  methods: readonly string[],
+): boolean {
+  return methods.every((method) => typeof candidate[method] === 'function');
+}
+
+function getNativePlugin(): NativeTransitAlarmPlugin | null {
+  const candidate = getNativePluginRecord();
+  if (!candidate) return null;
   const methods: readonly (keyof NativeTransitAlarmPlugin)[] = [
     'startReminder',
     'cancelReminder',
@@ -144,10 +215,25 @@ function getNativePlugin(): NativeTransitAlarmPlugin | null {
     'getPermissionStatus',
     'openPermissionSettings',
   ];
-  for (const method of methods) {
-    if (typeof candidate[method] !== 'function') return null;
-  }
+  if (!hasPluginMethods(candidate, methods)) return null;
   return candidate as unknown as NativeTransitAlarmPlugin;
+}
+
+function getNativeAlightPlugin(): NativeAlightCapablePlugin | null {
+  const candidate = getNativePluginRecord();
+  if (!candidate) return null;
+  const methods: readonly (keyof NativeAlightCapablePlugin)[] = [
+    'startReminder',
+    'cancelReminder',
+    'getActiveReminder',
+    'getPermissionStatus',
+    'openPermissionSettings',
+    'startAlightReminder',
+    'cancelAlightReminder',
+    'getActiveAlightReminder',
+  ];
+  if (!hasPluginMethods(candidate, methods)) return null;
+  return candidate as unknown as NativeAlightCapablePlugin;
 }
 
 function requireNativePlugin(): NativeTransitAlarmPlugin {
@@ -156,8 +242,18 @@ function requireNativePlugin(): NativeTransitAlarmPlugin {
   return plugin;
 }
 
+function requireNativeAlightPlugin(): NativeAlightCapablePlugin {
+  const plugin = getNativeAlightPlugin();
+  if (!plugin) throw new NativeAlarmError('unavailable', 'TransitAlarm alight methods unavailable');
+  return plugin;
+}
+
 export function isNativeTransitAlarmAvailable(): boolean {
   return getNativePlugin() !== null;
+}
+
+export function isNativeAlightReminderAvailable(): boolean {
+  return getNativeAlightPlugin() !== null;
 }
 
 /** 复用 pushReminders 中唯一的运营商字段映射，仅做插件契约的驼峰字段转换 */
@@ -270,6 +366,94 @@ export async function getNativeActiveReminder(): Promise<NativeActiveReminder | 
   };
 }
 
+export async function startNativeAlightReminder(
+  options: NativeAlightStartOptions,
+): Promise<NativeAlightStartResult> {
+  const plugin = requireNativeAlightPlugin();
+  const result = await plugin.startAlightReminder(options);
+  if (!isRecord(result) || result.started !== true) {
+    throw new NativeAlarmError('invalid_response', 'startAlightReminder failed');
+  }
+  return {
+    started: true,
+    ...(typeof result.status === 'string' ? { status: result.status } : {}),
+  };
+}
+
+export async function cancelNativeAlightReminder(): Promise<NativeAlightCancelResult> {
+  const plugin = requireNativeAlightPlugin();
+  const result = await plugin.cancelAlightReminder();
+  if (!isRecord(result) || result.cancelled !== true) {
+    throw new NativeAlarmError('invalid_response', 'cancelAlightReminder failed');
+  }
+  return { cancelled: true };
+}
+
+export async function getNativeActiveAlightReminder(): Promise<NativeActiveAlightReminder | null> {
+  const plugin = requireNativeAlightPlugin();
+  const raw = await plugin.getActiveAlightReminder();
+  if (!isRecord(raw)) return null;
+  if (
+    !isOperatorCode(raw.operator) ||
+    !isAlightReminderOperator(raw.operator) ||
+    typeof raw.routeId !== 'string' ||
+    typeof raw.stopId !== 'string' ||
+    typeof raw.stopName !== 'string'
+  ) {
+    return null;
+  }
+  const targetLat = raw.targetLat;
+  const targetLng = raw.targetLng;
+  if (
+    typeof targetLat !== 'number' ||
+    !Number.isFinite(targetLat) ||
+    typeof targetLng !== 'number' ||
+    !Number.isFinite(targetLng)
+  ) {
+    return null;
+  }
+  const routeNumber =
+    typeof raw.routeNumber === 'string' && raw.routeNumber ? raw.routeNumber : raw.routeId;
+  const prevLat = raw.prevLat;
+  const prevLng = raw.prevLng;
+  let prevFields: Pick<
+    NativeActiveAlightReminder,
+    'prevLat' | 'prevLng' | 'prevStopId' | 'prevStopName'
+  > | null = null;
+  if (
+    typeof prevLat === 'number' &&
+    Number.isFinite(prevLat) &&
+    typeof prevLng === 'number' &&
+    Number.isFinite(prevLng)
+  ) {
+    prevFields = {
+      prevLat,
+      prevLng,
+      ...(typeof raw.prevStopId === 'string' && raw.prevStopId
+        ? { prevStopId: raw.prevStopId }
+        : {}),
+      ...(typeof raw.prevStopName === 'string' && raw.prevStopName
+        ? { prevStopName: raw.prevStopName }
+        : {}),
+    };
+  }
+  return {
+    operator: raw.operator,
+    routeId: raw.routeId,
+    routeNumber,
+    destLabel: typeof raw.destLabel === 'string' ? raw.destLabel : '',
+    stopId: raw.stopId,
+    stopName: raw.stopName,
+    targetLat,
+    targetLng,
+    ...(prevFields ?? {}),
+    status: typeof raw.status === 'string' ? raw.status : 'monitoring',
+    ...(typeof raw.startedAtMs === 'number' && Number.isFinite(raw.startedAtMs)
+      ? { startedAtMs: raw.startedAtMs }
+      : {}),
+  };
+}
+
 export async function getNativePermissionStatus(): Promise<NativePermissionStatus> {
   const plugin = requireNativePlugin();
   const raw = await plugin.getPermissionStatus();
@@ -280,6 +464,8 @@ export async function getNativePermissionStatus(): Promise<NativePermissionStatu
     notifications: raw.notifications === true,
     fullScreenIntent: raw.fullScreenIntent === true,
     batteryOptimizationIgnored: raw.batteryOptimizationIgnored === true,
+    locationFine: raw.locationFine === true,
+    locationBackground: raw.locationBackground === true,
   };
 }
 
@@ -289,6 +475,19 @@ export function getMissingNativePermissions(
   const missing: NativePermissionTarget[] = [];
   if (!status.notifications) missing.push('notifications');
   if (!status.fullScreenIntent) missing.push('fullScreenIntent');
+  if (!status.batteryOptimizationIgnored) missing.push('batteryOptimization');
+  return missing;
+}
+
+/** 下车提醒额外需要精准定位与后台定位权限，其余与上车闹钟提醒一致 */
+export function getMissingNativeAlightPermissions(
+  status: NativePermissionStatus,
+): NativePermissionTarget[] {
+  const missing: NativePermissionTarget[] = [];
+  if (!status.notifications) missing.push('notifications');
+  if (!status.fullScreenIntent) missing.push('fullScreenIntent');
+  if (!status.locationFine) missing.push('locationFine');
+  if (!status.locationBackground) missing.push('locationBackground');
   if (!status.batteryOptimizationIgnored) missing.push('batteryOptimization');
   return missing;
 }
@@ -344,4 +543,19 @@ export async function enableNativeReminder(
   if (!payload) throw new NativeAlarmError('invalid_route', 'Invalid favorite route');
   const started = await startNativeReminder(payload);
   return { status: 'started', thresholdMin: started.thresholdMin };
+}
+
+export type NativeAlightEnableResult =
+  | { status: 'started'; monitorStatus: string }
+  | { status: 'permissions_missing'; missing: NativePermissionTarget[] };
+
+/** 下车提醒开启流程：权限齐全后启动原生定位前台服务 */
+export async function enableNativeAlightReminder(
+  options: NativeAlightStartOptions,
+): Promise<NativeAlightEnableResult> {
+  const status = await getNativePermissionStatus();
+  const missing = getMissingNativeAlightPermissions(status);
+  if (missing.length > 0) return { status: 'permissions_missing', missing };
+  const started = await startNativeAlightReminder(options);
+  return { status: 'started', monitorStatus: started.status ?? 'monitoring' };
 }

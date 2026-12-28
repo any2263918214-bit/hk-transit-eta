@@ -167,17 +167,25 @@ function installNativePlugin() {
       notifications: true,
       fullScreenIntent: true,
       batteryOptimizationIgnored: true,
+      locationFine: true,
+      locationBackground: true,
     }),
   );
   const openPermissionSettings = vi.fn(
     async (): Promise<NativeOpenSettingsResult> => ({ opened: true }),
   );
+  const startAlightReminder = vi.fn(async () => ({ started: true, status: 'monitoring' }));
+  const cancelAlightReminder = vi.fn(async () => ({ cancelled: true }));
+  const getActiveAlightReminder = vi.fn(async () => null);
   const plugin = {
     startReminder,
     cancelReminder,
     getActiveReminder,
     getPermissionStatus,
     openPermissionSettings,
+    startAlightReminder,
+    cancelAlightReminder,
+    getActiveAlightReminder,
   };
   vi.stubGlobal('window', {
     Capacitor: {
@@ -297,6 +305,8 @@ describe('nativeAlarm 权限、取消与恢复', () => {
       notifications: false,
       fullScreenIntent: true,
       batteryOptimizationIgnored: false,
+      locationFine: true,
+      locationBackground: true,
     });
 
     const result = await enableNativeReminder(kmbFavorite, 'zh-CN');
@@ -310,6 +320,8 @@ describe('nativeAlarm 权限、取消与恢复', () => {
         notifications: true,
         fullScreenIntent: true,
         batteryOptimizationIgnored: true,
+        locationFine: true,
+        locationBackground: true,
       }),
     ).toEqual([]);
 
@@ -333,11 +345,15 @@ describe('nativeAlarm 权限、取消与恢复', () => {
       notifications: true,
       fullScreenIntent: false,
       batteryOptimizationIgnored: true,
+      locationFine: true,
+      locationBackground: false,
     });
     await expect(getNativePermissionStatus()).resolves.toEqual({
       notifications: true,
       fullScreenIntent: false,
       batteryOptimizationIgnored: true,
+      locationFine: true,
+      locationBackground: false,
     });
   });
 

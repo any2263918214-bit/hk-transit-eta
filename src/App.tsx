@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AlightStatusBar } from './components/AlightReminderControls';
 import { BottomTabBar } from './components/BottomTabBar';
 import { OfflineBanner } from './components/StatusViews';
 import { useGeolocation, type GeolocationState } from './hooks/useGeolocation';
@@ -97,6 +98,7 @@ export default function App() {
   return (
     <div className="flex min-h-dvh w-full flex-col overflow-x-hidden bg-bg text-ink">
       {!isOnline ? <OfflineBanner locale={locale} /> : null}
+      <AlightStatusBar locale={locale} />
 
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col [overflow-anchor:none]">
         {renderTab(tab, geo)}

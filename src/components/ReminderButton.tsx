@@ -1,5 +1,5 @@
 import { useEffect, useState, type SVGProps } from 'react';
-import { translate, type TranslationKey } from '../i18n';
+import { translate } from '../i18n';
 import type { FavoriteRouteStop, Locale } from '../types/transit';
 import {
   cancelNativeReminder,
@@ -9,6 +9,7 @@ import {
   resolveNativeActiveState,
   type NativePermissionTarget,
 } from '../utils/nativeAlarm';
+import { NATIVE_PERMISSION_COPY } from '../utils/nativePermissionCopy';
 import {
   PushReminderError,
   cancelReminder,
@@ -122,24 +123,6 @@ export interface NativeReminderControlProps {
   onToggle: () => void;
   onOpenPermission: (target: NativePermissionTarget) => void;
 }
-
-const NATIVE_PERMISSION_COPY: Record<
-  NativePermissionTarget,
-  { labelKey: TranslationKey; actionKey: TranslationKey }
-> = {
-  notifications: {
-    labelKey: 'reminders.nativePermissionNotifications',
-    actionKey: 'reminders.nativeOpenNotifications',
-  },
-  fullScreenIntent: {
-    labelKey: 'reminders.nativePermissionFullScreen',
-    actionKey: 'reminders.nativeOpenFullScreen',
-  },
-  batteryOptimization: {
-    labelKey: 'reminders.nativePermissionBattery',
-    actionKey: 'reminders.nativeOpenBattery',
-  },
-};
 
 /** APK 原生闹钟模式的纯展示层：与 Web 端 ReminderControl 分离，确保网页端渲染零变化 */
 export function NativeReminderControl({

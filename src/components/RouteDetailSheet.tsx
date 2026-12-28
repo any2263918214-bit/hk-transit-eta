@@ -12,6 +12,7 @@ import { loadOperatorRoutes, loadOperatorStops } from '../data/loader';
 import { loadMtrStopLookup } from '../data/mtrStops';
 import { usePolling } from '../hooks/usePolling';
 import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
+import { useAlightReminderStore } from '../stores/alightReminderStore';
 import { useFavoritesStore } from '../stores/favoritesStore';
 import type {
   EtaFetchResult,
@@ -22,7 +23,20 @@ import type {
   OperatorCode,
 } from '../types/transit';
 import { localizeMtrEtaResult, type MtrStopLookup } from '../utils/mtrDestination';
+import {
+  buildNativeAlightStartOptions,
+  hasValidStopCoordinates,
+  shouldOfferAlightReminder,
+} from '../utils/alightReminder';
 import { mergeEtaResultWithFallback, staleNoticeText } from '../utils/etaFallback';
+import {
+  enableNativeAlightReminder,
+  getNativeActiveAlightReminder,
+  isAlightReminderOperator,
+  isNativeAlightReminderAvailable,
+  openNativePermissionSettings,
+  type NativePermissionTarget,
+} from '../utils/nativeAlarm';
 import {
   buildRouteVariantLabels,
   collectRouteVariants,
@@ -34,6 +48,11 @@ import {
   shouldShowDirectionSwitch,
 } from '../utils/routeDetail';
 import { formatHkClock, formatHkClockFromMs, pickLocalized } from '../utils/timeFormat';
+import {
+  AlightInlineNotice,
+  AlightStopButton,
+  type AlightNoticeKey,
+} from './AlightReminderControls';
 import { BottomSheet } from './BottomSheet';
 import type { EtaCountdownState } from './EtaCountdown';
 import { FavoriteStarButton } from './FavoriteStarButton';
@@ -392,6 +411,16 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
   const [etaByStop, setEtaByStop] = useState<Record<string, EtaEntry>>({});
   const [mtrLookup, setMtrLookup] = useState<MtrStopLookup | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [alightNotice, setAlightNotice] = useState<{
+    stopId: string;
+    noticeKey: AlightNoticeKey | null;
+    permissionIssues: NativePermissionTarget[];
+  } | null>(null);
+  const [alightBusyStopId, setAlightBusyStopId] = useState<string | null>(null);
+  const activeAlight = useAlightReminderStore((state) => state.active);
+  const refreshAlight = useAlightReminderStore((state) => state.refresh);
+  const setAlightActive = useAlightReminderStore((state) => state.setActive);
+  const cancelAlight = useAlightReminderStore((state) => state.cancel);
 
   const generationRef = useRef(0);
   const pendingRef = useRef<Set<string>>(new Set());
@@ -454,6 +483,8 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
     resetEtaState();
     setExpandedStopId(null);
     setEtaByStop({});
+    setAlightNotice(null);
+    setAlightBusyStopId(null);
     return () => {
       resetEtaState();
     };
@@ -478,6 +509,17 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
     () => (variants ? buildRouteVariantLabels(variants, locale) : null),
     [variants, locale],
   );
+
+  useEffect(() => {
+    if (
+      !activeRoute ||
+      !isNativeAlightReminderAvailable() ||
+      !isAlightReminderOperator(activeRoute.operator)
+    ) {
+      return;
+    }
+    void refreshAlight();
+  }, [activeRoute, refreshAlight]);
 
   const showEtaDestination = useMemo(() => {
     if (!activeRoute) return false;
@@ -661,6 +703,73 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
     }
   };
 
+  const handleOpenAlightPermission = async (permissionTarget: NativePermissionTarget): Promise<void> => {
+    try {
+      await openNativePermissionSettings(permissionTarget);
+    } catch {
+      setAlightNotice((previous) => ({
+        stopId: previous?.stopId ?? '',
+        noticeKey: 'reminders.errorSettings',
+        permissionIssues: [],
+      }));
+    }
+  };
+
+  const handleAlightToggle = async (
+    route: NormalizedRoute,
+    index: number,
+    stopId: string,
+    normalizedStop: NormalizedStop | undefined,
+  ): Promise<void> => {
+    const alreadyActive =
+      activeAlight !== null &&
+      activeAlight.routeId === route.id &&
+      activeAlight.stopId === stopId;
+    setAlightNotice(null);
+    setAlightBusyStopId(stopId);
+    try {
+      if (alreadyActive) {
+        await cancelAlight();
+        setAlightNotice({
+          stopId,
+          noticeKey: 'alight.cancelledNotice',
+          permissionIssues: [],
+        });
+        return;
+      }
+      if (index === 0 || !normalizedStop) return;
+      const prevStop = stopsById?.get(route.stopIds[index - 1] ?? '');
+      const options = buildNativeAlightStartOptions(route, normalizedStop, prevStop, locale);
+      if (!options) return;
+      const result = await enableNativeAlightReminder(options);
+      if (result.status === 'permissions_missing') {
+        setAlightNotice({ stopId, noticeKey: null, permissionIssues: result.missing });
+        return;
+      }
+      const activeNow = await getNativeActiveAlightReminder();
+      setAlightActive(
+        activeNow ?? {
+          ...options,
+          status: result.monitorStatus,
+          startedAtMs: Date.now(),
+        },
+      );
+      setAlightNotice({
+        stopId,
+        noticeKey: 'alight.enabledNotice',
+        permissionIssues: [],
+      });
+    } catch {
+      setAlightNotice({
+        stopId,
+        noticeKey: alreadyActive ? 'alight.errorCancel' : 'alight.errorGeneric',
+        permissionIssues: [],
+      });
+    } finally {
+      setAlightBusyStopId(null);
+    }
+  };
+
   const headerStopId =
     activeRoute && target.highlightedStopId && activeRoute.stopIds.includes(target.highlightedStopId)
       ? target.highlightedStopId
@@ -789,17 +898,39 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
           description={translate(locale, 'search.noResults')}
         />
       ) : (
-        <ol className="overflow-hidden rounded-[24px] bg-[var(--color-surface)] p-2 shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
-          {activeRoute.stopIds.map((stopId, index) => {
-            const stopRef = stopRefFor(activeRoute, stopId);
-            const highlighted = target.highlightedStopId === stopId;
-            const expanded = expandedStopId === stopId;
-            const eta = etaByStop[stopId];
-            const favoriteId = routeStopFavoriteId(activeRoute.id, stopRef.id);
-            const favoriteActive = favorites.some((item) => item.id === favoriteId);
-            const isFirst = index === 0;
-            const isLast = index === activeRoute.stopIds.length - 1;
-            return (
+        <>
+          {alightNotice ? (
+            <AlightInlineNotice
+              noticeKey={alightNotice.noticeKey}
+              permissionIssues={alightNotice.permissionIssues}
+              locale={locale}
+              onOpenPermission={(permissionTarget) => {
+                void handleOpenAlightPermission(permissionTarget);
+              }}
+            />
+          ) : null}
+          <ol className="overflow-hidden rounded-[24px] bg-[var(--color-surface)] p-2 shadow-[0_1px_3px_rgba(17,24,39,0.04)]">
+            {activeRoute.stopIds.map((stopId, index) => {
+              const stopRef = stopRefFor(activeRoute, stopId);
+              const normalizedStop = stopsById.get(stopId);
+              const highlighted = target.highlightedStopId === stopId;
+              const expanded = expandedStopId === stopId;
+              const eta = etaByStop[stopId];
+              const favoriteId = routeStopFavoriteId(activeRoute.id, stopRef.id);
+              const favoriteActive = favorites.some((item) => item.id === favoriteId);
+              const isFirst = index === 0;
+              const isLast = index === activeRoute.stopIds.length - 1;
+              const nativeAlightAvailable = isNativeAlightReminderAvailable();
+              const offerAlight = shouldOfferAlightReminder(
+                activeRoute.operator,
+                hasValidStopCoordinates(normalizedStop),
+                nativeAlightAvailable,
+              );
+              const stopAlightActive =
+                activeAlight !== null &&
+                activeAlight.routeId === activeRoute.id &&
+                activeAlight.stopId === stopId;
+              return (
               <li
                 key={`${activeRoute.id}-${stopId}`}
                 data-stop-id={stopId}
@@ -864,6 +995,17 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                       />
                     </span>
                   </button>
+                  {offerAlight ? (
+                    <AlightStopButton
+                      active={stopAlightActive}
+                      disabled={isFirst}
+                      busy={alightBusyStopId === stopId}
+                      locale={locale}
+                      onClick={() => {
+                        void handleAlightToggle(activeRoute, index, stopId, normalizedStop);
+                      }}
+                    />
+                  ) : null}
                 </div>
                 {expanded ? (
                   <div className="py-2 pr-2 pl-7">
@@ -891,8 +1033,9 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
                 ) : null}
               </li>
             );
-          })}
-        </ol>
+            })}
+          </ol>
+        </>
       )}
     </BottomSheet>
   );
