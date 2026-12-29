@@ -9,6 +9,14 @@ import {
   type StopRef,
 } from '../data/query';
 import { loadOperatorRoutes, loadOperatorStops } from '../data/loader';
+import {
+  formatAdultFullFareSubtitle,
+  formatFareFootnote,
+  getRouteAdultFullFare,
+  isAdultFullFareEligible,
+  loadFares,
+  type FaresPayload,
+} from '../data/fares';
 import { loadMtrStopLookup } from '../data/mtrStops';
 import { usePolling } from '../hooks/usePolling';
 import { OPERATOR_LABEL_KEYS, translate } from '../i18n';
@@ -392,6 +400,42 @@ export interface RouteDetailSheetProps {
   onClose: () => void;
 }
 
+export interface RouteFareTextProps {
+  route: NormalizedRoute | null;
+  locale: Locale;
+  fares: FaresPayload | null;
+}
+
+/** 副标题旁的轻量成人全程票价；仅当前方向有唯一匹配票价时渲染。 */
+export function RouteFareSubtitle({ route, locale, fares }: RouteFareTextProps) {
+  const fare = getRouteAdultFullFare(route, fares?.data);
+  const text = formatAdultFullFareSubtitle(fare, locale);
+  if (!text) return null;
+  return (
+    <span
+      data-route-fare-subtitle="true"
+      className="shrink-0 text-[12px] leading-5 font-normal whitespace-nowrap text-[var(--color-text-muted)] opacity-80"
+    >
+      {text}
+    </span>
+  );
+}
+
+/** 抽屉底部成人参考票价脚注；仅当前方向有唯一匹配票价时渲染，日期来自 meta.asOf。 */
+export function RouteFareFootnote({ route, locale, fares }: RouteFareTextProps) {
+  const fare = getRouteAdultFullFare(route, fares?.data);
+  const asOf = fares?.meta.asOf.trim() ?? '';
+  if (fare === null || !asOf) return null;
+  return (
+    <p
+      data-route-fare-footnote="true"
+      className="mt-3 text-center text-[10.5px] leading-4 text-[var(--color-text-muted)] opacity-70"
+    >
+      {formatFareFootnote(asOf, locale)}
+    </p>
+  );
+}
+
 function fallbackStopRef(route: NormalizedRoute, stopId: string): StopRef {
   return {
     id: stopId,
@@ -417,6 +461,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
   const [expandedStopId, setExpandedStopId] = useState<string | null>(null);
   const [etaByStop, setEtaByStop] = useState<Record<string, EtaEntry>>({});
   const [mtrLookup, setMtrLookup] = useState<MtrStopLookup | null>(null);
+  const [fares, setFares] = useState<FaresPayload | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [alightNotice, setAlightNotice] = useState<{
     stopId: string;
@@ -516,6 +561,18 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
     () => (variants ? buildRouteVariantLabels(variants, locale) : null),
     [variants, locale],
   );
+
+  // 首次打开可覆盖运营商的路线详情时懒加载票价表；MTR / LRT 不发起票价请求。
+  useEffect(() => {
+    if (!activeRoute || !isAdultFullFareEligible(activeRoute) || fares !== null) return;
+    let cancelled = false;
+    void loadFares().then((payload) => {
+      if (!cancelled) setFares(payload);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRoute, fares]);
 
   useEffect(() => {
     if (
@@ -884,6 +941,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
               ? `${translate(locale, 'route.circular')} / ${pickLocalized(activeRoute.origin, locale) || pickLocalized(activeRoute.dest, locale)}`
               : `${pickLocalized(activeRoute.origin, locale)} ⇄ ${pickLocalized(activeRoute.dest, locale)}`}
           </span>
+          <RouteFareSubtitle route={activeRoute} locale={locale} fares={fares} />
         </p>
         {variants && shouldShowDirectionSwitch(variants) ? (
           <div
@@ -1088,6 +1146,7 @@ export function RouteDetailSheet({ target, locale, onClose }: RouteDetailSheetPr
             );
             })}
           </ol>
+          <RouteFareFootnote route={activeRoute} locale={locale} fares={fares} />
         </>
       )}
     </BottomSheet>

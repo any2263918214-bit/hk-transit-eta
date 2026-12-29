@@ -139,6 +139,8 @@ export const zhHK = {
   'route.viewStops': '查看沿途各站',
   'route.circular': '循環線',
   'route.minutesShort': '{n} 分',
+  'fare.adultFull': '成人全程',
+  'fare.footnote': '成人參考票價 · 資料更新至 {date}',
 
   'nearby.recentBadge': '最近',
   'nearby.stationCount': '最近的 {n} 個車站',

@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { dictionaries, LOCALE_LABEL_KEYS, translate, LOCALES } from '../i18n';
+import type { FaresPayload } from '../data/fares';
+import type { NormalizedRoute } from '../types/transit';
 import { FavoriteDrawerEtaCard, FavoritesPage, FavoriteRouteStopRow } from '../pages/FavoritesPage';
 import { NearbyPage } from '../pages/NearbyPage';
 import { SearchPage } from '../pages/SearchPage';
@@ -14,7 +16,7 @@ import { ModeBadge } from './ModeBadge';
 import { ModeFilterPills } from './ModeFilterPills';
 import { ModeSegmentedControl } from './ModeSegmentedControl';
 import { RouteBadge } from './RouteBadge';
-import { RouteStopSummary, StopEtaCard } from './RouteDetailSheet';
+import { RouteFareFootnote, RouteFareSubtitle, RouteStopSummary, StopEtaCard } from './RouteDetailSheet';
 import { etaCardColumnsClass } from '../utils/routeDetail';
 import { TransitArrivalRow, type ArrivalEtaEntry } from './TransitArrivalRow';
 import { EmptyState, ErrorState, LoadingSkeleton, LocationDeniedView, OfflineBanner, StaleBanner, SuccessState } from './StatusViews';
@@ -744,5 +746,173 @@ describe('EtaCountdown 全站四态统一规格', () => {
     expect(none).toContain('items-center justify-center text-center');
     expect(none).toContain('text-eta-none');
     expect(none).toContain('>無班次<');
+  });
+});
+
+describe('RouteDetailSheet 成人全程票价展示（5 种状态）', () => {
+  const fareRoute = (overrides: Partial<NormalizedRoute> = {}): NormalizedRoute => ({
+    id: 'KMB:101:O:2',
+    operator: 'KMB',
+    mode: 'bus',
+    routeNumber: '101',
+    bound: 'O',
+    serviceType: '2',
+    origin: { zhHant: '觀塘裕民坊', zhHans: '观塘裕民坊', en: 'Kwun Tong Yue Man Square' },
+    dest: { zhHant: '中環德輔道中', zhHans: '中环德辅道中', en: 'Central Des Voeux Road' },
+    stopIds: [],
+    dataClass: 'B_STATIC',
+    ...overrides,
+  });
+  const farePayload = (data: Record<string, number>): FaresPayload => ({
+    meta: {
+      asOf: '2026-12-21',
+      source: 'data.gov.hk hk-td-tis_14-routes-fares-xml: ROUTE_BUS.xml + ROUTE_GMB.xml',
+      currency: 'HKD',
+      fareType: 'FULL_FARE',
+      schemaVersion: 1,
+    },
+    data,
+  });
+
+  it('有票价：副标题追加成人全程票价，底部显示三语动态日期脚注', () => {
+    const route = fareRoute();
+    const fares = farePayload({ 'KMB:101:O:2': 12.9 });
+
+    const zhHkSubtitle = renderToStaticMarkup(
+      <RouteFareSubtitle route={route} locale="zh-HK" fares={fares} />,
+    );
+    expect(zhHkSubtitle).toContain('data-route-fare-subtitle="true"');
+    expect(zhHkSubtitle).toContain('· 成人全程 $12.9');
+
+    const zhCnSubtitle = renderToStaticMarkup(
+      <RouteFareSubtitle route={route} locale="zh-CN" fares={fares} />,
+    );
+    expect(zhCnSubtitle).toContain('· 成人全程 $12.9');
+    const enSubtitle = renderToStaticMarkup(
+      <RouteFareSubtitle route={route} locale="en" fares={fares} />,
+    );
+    expect(enSubtitle).toContain('· Adult Full $12.9');
+
+    expect(
+      renderToStaticMarkup(<RouteFareFootnote route={route} locale="zh-HK" fares={fares} />),
+    ).toContain('成人參考票價 · 資料更新至 2026-12-21');
+    expect(
+      renderToStaticMarkup(<RouteFareFootnote route={route} locale="zh-CN" fares={fares} />),
+    ).toContain('成人参考票价 · 数据更新至 2026-12-21');
+    expect(
+      renderToStaticMarkup(<RouteFareFootnote route={route} locale="en" fares={fares} />),
+    ).toContain('Adult reference fare · Updated 2026-12-21');
+  });
+
+  it('0 票价：GMB 官方免费班次显示免费 / 免費 / Free，不被当作缺失隐藏', () => {
+    const route = fareRoute({
+      id: 'GMB:2006612:O',
+      operator: 'GMB',
+      mode: 'minibus',
+      routeNumber: '15A',
+      serviceType: '2006612',
+    });
+    const fares = farePayload({ 'GMB:2006612:O': 0 });
+
+    expect(
+      renderToStaticMarkup(<RouteFareSubtitle route={route} locale="zh-CN" fares={fares} />),
+    ).toContain('· 成人全程 免费');
+    expect(
+      renderToStaticMarkup(<RouteFareSubtitle route={route} locale="zh-HK" fares={fares} />),
+    ).toContain('· 成人全程 免費');
+    expect(
+      renderToStaticMarkup(<RouteFareSubtitle route={route} locale="en" fares={fares} />),
+    ).toContain('· Adult Full Free');
+    expect(
+      renderToStaticMarkup(<RouteFareFootnote route={route} locale="zh-HK" fares={fares} />),
+    ).toContain('成人參考票價 · 資料更新至 2026-12-21');
+  });
+
+  it('切换方向 O ↔ I：严格按当前 NormalizedRoute.id 读取，不残留上一方向票价', () => {
+    const outward = fareRoute({ id: 'KMB:101:O:2', bound: 'O' });
+    const inward = fareRoute({ id: 'KMB:101:I:2', bound: 'I' });
+    const fares = farePayload({ 'KMB:101:O:2': 12.9, 'KMB:101:I:2': 11.8 });
+
+    const outHtml = renderToStaticMarkup(
+      <RouteFareSubtitle route={outward} locale="zh-HK" fares={fares} />,
+    );
+    expect(outHtml).toContain('$12.9');
+    expect(outHtml).not.toContain('$11.8');
+
+    const inHtml = renderToStaticMarkup(
+      <RouteFareSubtitle route={inward} locale="zh-HK" fares={fares} />,
+    );
+    expect(inHtml).toContain('$11.8');
+    expect(inHtml).not.toContain('$12.9');
+
+    const missingDirection = renderToStaticMarkup(
+      <>
+        <RouteFareSubtitle
+          route={inward}
+          locale="zh-HK"
+          fares={farePayload({ 'KMB:101:O:2': 12.9 })}
+        />
+        <RouteFareFootnote
+          route={inward}
+          locale="zh-HK"
+          fares={farePayload({ 'KMB:101:O:2': 12.9 })}
+        />
+      </>,
+    );
+    expect(missingDirection).toBe('');
+  });
+
+  it('MTR / LRT：即使伪造 key 也不显示副标题与脚注', () => {
+    const forgedFares = farePayload({
+      'MTR:TWL:DOWN:DT': 99,
+      'LRT:505:UP:1': 88,
+    });
+    const mtr = fareRoute({
+      id: 'MTR:TWL:DOWN:DT',
+      operator: 'MTR',
+      mode: 'mtr',
+      routeNumber: 'TWL',
+    });
+    const lrt = fareRoute({
+      id: 'LRT:505:UP:1',
+      operator: 'LRT',
+      mode: 'lrt',
+      routeNumber: '505',
+    });
+
+    for (const route of [mtr, lrt]) {
+      const html = renderToStaticMarkup(
+        <>
+          <RouteFareSubtitle route={route} locale="zh-HK" fares={forgedFares} />
+          <RouteFareFootnote route={route} locale="zh-HK" fares={forgedFares} />
+        </>,
+      );
+      expect(html).toBe('');
+      expect(html).not.toContain('成人全程');
+      expect(html).not.toContain('成人參考票價');
+    }
+  });
+
+  it('未匹配 / ambiguous 缺失 key：静默隐藏副标题与脚注，不展示任何票价文案', () => {
+    const route = fareRoute({ id: 'KMB:MISSING:O:85', routeNumber: 'MISSING' });
+    const fares = farePayload({ 'KMB:101:O:2': 12.9 });
+
+    for (const locale of LOCALES) {
+      const html = renderToStaticMarkup(
+        <>
+          <RouteFareSubtitle route={route} locale={locale} fares={fares} />
+          <RouteFareFootnote route={route} locale={locale} fares={fares} />
+        </>,
+      );
+      expect(html).toBe('');
+    }
+
+    const loading = renderToStaticMarkup(
+      <>
+        <RouteFareSubtitle route={fareRoute()} locale="zh-HK" fares={null} />
+        <RouteFareFootnote route={fareRoute()} locale="zh-HK" fares={null} />
+      </>,
+    );
+    expect(loading).toBe('');
   });
 });

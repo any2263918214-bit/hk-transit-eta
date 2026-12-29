@@ -139,6 +139,8 @@ export const zhCN = {
   'route.viewStops': '查看沿途各站',
   'route.circular': '循环线',
   'route.minutesShort': '{n} 分',
+  'fare.adultFull': '成人全程',
+  'fare.footnote': '成人参考票价 · 数据更新至 {date}',
 
   'nearby.recentBadge': '最近',
   'nearby.stationCount': '最近的 {n} 个车站',

@@ -139,6 +139,8 @@ export const en = {
   'route.viewStops': 'View stops',
   'route.circular': 'Circular',
   'route.minutesShort': '{n} min',
+  'fare.adultFull': 'Adult Full',
+  'fare.footnote': 'Adult reference fare · Updated {date}',
 
   'nearby.recentBadge': 'Nearest',
   'nearby.stationCount': '{n} stops nearby',

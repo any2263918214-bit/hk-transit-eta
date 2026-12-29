@@ -54,3 +54,17 @@ export {
 } from './stopRoutes';
 
 export { clearMtrStopLookupCache, loadMtrStopLookup } from './mtrStops';
+
+export {
+  EMPTY_FARES,
+  buildFaresUrl,
+  clearFaresCache,
+  formatAdultFullFare,
+  formatAdultFullFareSubtitle,
+  formatFareFootnote,
+  getRouteAdultFullFare,
+  isAdultFullFareEligible,
+  loadFares,
+  parseFaresPayload,
+} from './fares';
+export type { FareMeta, FaresMap, FaresPayload, LoadFaresOptions } from './fares';
