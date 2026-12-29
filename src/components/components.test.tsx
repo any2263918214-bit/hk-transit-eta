@@ -429,6 +429,30 @@ describe('StopEtaCard（沿途站展开面板：全宽 3 列 ETA 卡 + 底栏收
     expect(html).toContain('aria-pressed="false"');
     expect(html).not.toContain('最後更新 22:00');
   });
+  it('有精确到站时间戳时显示 HH:mm · 實時，无时间戳（轻铁 LRT）时隐藏 --:-- 占位仅保留绿点与 實時', () => {
+    const withClock = renderToStaticMarkup(
+      <StopEtaCard eta={result({ items: [prediction()] })} locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />,
+    );
+    expect(withClock).toContain('22:05 · 實時');
+    expect(withClock).toContain('bg-[#10B981]');
+
+    const lrtWithoutClock = renderToStaticMarkup(
+      <StopEtaCard
+        eta={result({
+          items: [prediction({ etaTimestamp: null, minutesLeft: 4, dataClass: 'A_REALTIME' })],
+        })}
+        locale="zh-HK"
+        favoriteActive={false}
+        onToggleFavorite={noop}
+        onRetry={noop}
+      />,
+    );
+    expect(lrtWithoutClock).toContain('data-eta-time="true"');
+    expect(lrtWithoutClock).toContain('bg-[#10B981]');
+    expect(lrtWithoutClock).toContain('>實時<');
+    expect(lrtWithoutClock).not.toContain('--:--');
+    expect(lrtWithoutClock).not.toContain(' · 實時');
+  });
   it('2 班 / 1 班 边界：列数随之收缩，空班次不补造', () => {
     const two = renderToStaticMarkup(<StopEtaCard eta={result({ items: [prediction(), prediction({ seq: 2, minutesLeft: 20 })] })} locale="zh-HK" favoriteActive={false} onToggleFavorite={noop} onRetry={noop} />);
     expect(two).toContain('grid-cols-2');

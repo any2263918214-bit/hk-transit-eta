@@ -96,6 +96,11 @@ function EtaCell({
   const statusLabel = departed
     ? null
     : translate(locale, item.isScheduled ? 'eta.scheduledShort' : 'eta.liveBadge');
+  const etaClock = formatHkClock(item.etaTimestamp);
+  const timeLabel =
+    etaClock === '--:--'
+      ? (statusLabel ?? '')
+      : `${etaClock}${statusLabel ? ` · ${statusLabel}` : ''}`;
 
   return (
     <div
@@ -114,8 +119,7 @@ function EtaCell({
           />
         ) : null}
         <span className="tabular-nums text-[11px] leading-5 font-medium whitespace-nowrap text-[var(--color-text-muted)]">
-          {formatHkClock(item.etaTimestamp)}
-          {statusLabel ? ` · ${statusLabel}` : ''}
+          {timeLabel}
         </span>
       </div>
       {/* 第 2 行：大号倒计时数字 / 状态（固定 30px 槽位） */}
