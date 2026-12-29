@@ -10,6 +10,8 @@ import { FavoritesPage } from './pages/FavoritesPage';
 import { NearbyPage } from './pages/NearbyPage';
 import { SearchPage } from './pages/SearchPage';
 import { useLocaleStore } from './stores/localeStore';
+import { useFavoritesStore } from './stores/favoritesStore';
+import { syncNativeWidgetFavorites } from './utils/nativeAlarm';
 import { parseTabFromHash, type AppTab } from './utils/hashRoute';
 import { tabScrollMemory } from './utils/tabScrollMemory';
 
@@ -51,6 +53,18 @@ export default function App() {
     return () => {
       window.history.scrollRestoration = previousRestoration;
     };
+  }, []);
+
+  useEffect(() => {
+    const syncWidgetFavorites = (favorites: Parameters<typeof syncNativeWidgetFavorites>[0]) => {
+      void syncNativeWidgetFavorites(favorites).catch(() => undefined);
+    };
+    syncWidgetFavorites(useFavoritesStore.getState().favorites);
+    return useFavoritesStore.subscribe((state, previousState) => {
+      if (state.favorites !== previousState.favorites) {
+        syncWidgetFavorites(state.favorites);
+      }
+    });
   }, []);
 
   useEffect(() => {

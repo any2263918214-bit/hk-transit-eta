@@ -23,6 +23,7 @@ import {
   openNativePermissionSettings,
   resolveNativeActiveState,
   startNativeReminder,
+  syncNativeWidgetFavorites,
   type NativeActiveReminder,
   type NativeCancelReminderResult,
   type NativeOpenSettingsResult,
@@ -177,6 +178,7 @@ function installNativePlugin() {
   const startAlightReminder = vi.fn(async () => ({ started: true, status: 'monitoring' }));
   const cancelAlightReminder = vi.fn(async () => ({ cancelled: true }));
   const getActiveAlightReminder = vi.fn(async () => null);
+  const syncWidgetFavorites = vi.fn(async () => ({ synced: true, count: 0 }));
   const plugin = {
     startReminder,
     cancelReminder,
@@ -186,6 +188,7 @@ function installNativePlugin() {
     startAlightReminder,
     cancelAlightReminder,
     getActiveAlightReminder,
+    syncWidgetFavorites,
   };
   vi.stubGlobal('window', {
     Capacitor: {
@@ -295,6 +298,66 @@ describe('nativeAlarm 复用 8 家运营商映射（重点 GMB）', () => {
         includeScheduled: true,
       }),
     );
+  });
+});
+
+describe('原生桌面小组件收藏同步', () => {
+  it('Web 环境静默跳过，不调用原生插件也不加载路线', async () => {
+    vi.stubGlobal('window', {});
+    await expect(
+      syncNativeWidgetFavorites([kmbFavorite, gmbFavoriteOutbound]),
+    ).resolves.toEqual({ synced: false, count: 0 });
+    expect(loadOperatorRoutesMock).not.toHaveBeenCalled();
+  });
+
+  it('Native 环境严格仅推送置顶顺序前 2 条，并复用统一字段映射', async () => {
+    const plugin = installNativePlugin();
+    loadOperatorRoutesMock.mockResolvedValue(gmbRoutes);
+    const thirdFavorite = makeFavorite('KMB', {
+      routeNumber: '1A',
+      stopId: 'KMB:D3F5C9E9A3B1D2E4',
+      serviceType: '1',
+      bound: 'I',
+      dest: text('秀茂坪', '秀茂坪', 'Sau Mau Ping'),
+      stopName: text('尖沙咀碼頭', '尖沙咀码头', 'Tsim Sha Tsui Pier'),
+    });
+
+    await expect(
+      syncNativeWidgetFavorites([kmbFavorite, gmbFavoriteOutbound, thirdFavorite]),
+    ).resolves.toEqual({ synced: true, count: 2 });
+    expect(plugin.syncWidgetFavorites).toHaveBeenCalledTimes(1);
+    expect(plugin.syncWidgetFavorites).toHaveBeenCalledWith({
+      favorites: [
+        {
+          operator: 'KMB',
+          routeId: '33A',
+          routeNumber: '33A',
+          destLabel: '如心廣場',
+          stopId: 'D580682442940BB2',
+          stopName: '如心廣場巴士總站',
+          serviceType: '1',
+          bound: 'O',
+        },
+        {
+          operator: 'GMB',
+          routeId: '2000410',
+          routeNumber: '69',
+          destLabel: '鰂魚涌',
+          stopId: '3',
+          stopName: '數碼港三座',
+          serviceType: '1',
+          bound: 'O',
+          routeSeq: '1',
+          stopSeq: '3',
+        },
+      ],
+    });
+  });
+
+  it('Native 空收藏仍推送空数组以清空桌面小组件', async () => {
+    const plugin = installNativePlugin();
+    await expect(syncNativeWidgetFavorites([])).resolves.toEqual({ synced: true, count: 0 });
+    expect(plugin.syncWidgetFavorites).toHaveBeenCalledWith({ favorites: [] });
   });
 });
 

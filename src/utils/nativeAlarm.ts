@@ -1,4 +1,4 @@
-import type { FavoriteRouteStop, Locale, OperatorCode } from '../types/transit';
+import type { FavoriteItem, FavoriteRouteStop, Locale, OperatorCode } from '../types/transit';
 import {
   REMINDER_THRESHOLD_MIN,
   buildReminderFields,
@@ -81,6 +81,18 @@ export interface NativeActiveAlightReminder extends NativeAlightStartOptions {
   startedAtMs?: number;
 }
 
+export interface NativeWidgetFavorite extends NativeReminderCore {
+  /** GMB 路线方向序号（routeSeq 1/2） */
+  routeSeq?: string;
+  /** GMB 站点序号（stopSeq） */
+  stopSeq?: string;
+}
+
+export interface NativeWidgetSyncResult {
+  synced: boolean;
+  count: number;
+}
+
 export interface NativeStartReminderResult {
   started: boolean;
   status?: string;
@@ -131,6 +143,10 @@ interface NativeAlightPluginMethods {
   startAlightReminder(options: NativeAlightStartOptions): Promise<NativeAlightStartResult>;
   cancelAlightReminder(): Promise<NativeAlightCancelResult>;
   getActiveAlightReminder(): Promise<NativeActiveAlightReminder | null>;
+}
+
+interface NativeWidgetPluginMethods {
+  syncWidgetFavorites(options: { favorites: NativeWidgetFavorite[] }): Promise<unknown>;
 }
 
 type NativeAlightCapablePlugin = NativeTransitAlarmPlugin & NativeAlightPluginMethods;
@@ -236,6 +252,12 @@ function getNativeAlightPlugin(): NativeAlightCapablePlugin | null {
   return candidate as unknown as NativeAlightCapablePlugin;
 }
 
+function getNativeWidgetPlugin(): NativeWidgetPluginMethods | null {
+  const candidate = getNativePluginRecord();
+  if (!candidate || typeof candidate.syncWidgetFavorites !== 'function') return null;
+  return candidate as unknown as NativeWidgetPluginMethods;
+}
+
 function requireNativePlugin(): NativeTransitAlarmPlugin {
   const plugin = getNativePlugin();
   if (!plugin) throw new NativeAlarmError('unavailable', 'TransitAlarm plugin unavailable');
@@ -254,6 +276,42 @@ export function isNativeTransitAlarmAvailable(): boolean {
 
 export function isNativeAlightReminderAvailable(): boolean {
   return getNativeAlightPlugin() !== null;
+}
+
+export function isNativeWidgetSyncAvailable(): boolean {
+  return getNativeWidgetPlugin() !== null;
+}
+
+async function resolveWidgetFavorite(
+  favorite: FavoriteItem,
+): Promise<NativeWidgetFavorite | null> {
+  if (favorite.kind !== 'route_stop') return null;
+  const fields = await resolveReminderFields(favorite, 'zh-HK');
+  if (!fields) return null;
+  const payload = nativePayloadFromFields(fields);
+  return {
+    ...payload,
+    ...(fields.operator === 'GMB' && fields.service_type !== null
+      ? { routeSeq: fields.service_type }
+      : {}),
+    ...(fields.operator === 'GMB' ? { stopSeq: fields.stop_id } : {}),
+  };
+}
+
+/**
+ * 原生桌面小组件收藏同步：Web / 无插件环境静默跳过；
+ * 仅推送按当前顺序（置顶优先）截取的前 2 条，字段复用统一提醒映射。
+ */
+export async function syncNativeWidgetFavorites(
+  favorites: readonly FavoriteItem[],
+): Promise<NativeWidgetSyncResult> {
+  const plugin = getNativeWidgetPlugin();
+  if (!plugin) return { synced: false, count: 0 };
+  const selected = favorites.slice(0, 2);
+  const resolved = await Promise.all(selected.map((favorite) => resolveWidgetFavorite(favorite)));
+  const payload = resolved.filter((item): item is NativeWidgetFavorite => item !== null);
+  await plugin.syncWidgetFavorites({ favorites: payload });
+  return { synced: true, count: payload.length };
 }
 
 /** 复用 pushReminders 中唯一的运营商字段映射，仅做插件契约的驼峰字段转换 */
