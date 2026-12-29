@@ -15,6 +15,7 @@ import type {
 import {
   buildNativeReminderPayload,
   cancelNativeReminder,
+  consumePendingWidgetOpen,
   enableNativeReminder,
   getNativeActiveReminder,
   getNativePermissionStatus,
@@ -22,7 +23,9 @@ import {
   isNativeTransitAlarmAvailable,
   openNativePermissionSettings,
   resolveNativeActiveState,
+  resolveWidgetOpenNavigation,
   startNativeReminder,
+  subscribeNativeWidgetOpen,
   syncNativeWidgetFavorites,
   type NativeActiveReminder,
   type NativeCancelReminderResult,
@@ -179,6 +182,15 @@ function installNativePlugin() {
   const cancelAlightReminder = vi.fn(async () => ({ cancelled: true }));
   const getActiveAlightReminder = vi.fn(async () => null);
   const syncWidgetFavorites = vi.fn(async () => ({ synced: true, count: 0 }));
+  const consumePendingWidgetOpen = vi.fn(async () => ({ favoriteId: null as string | null }));
+  const removeWidgetOpenListener = vi.fn();
+  const addListener = vi.fn(
+    (eventName: string, listener: (payload: unknown) => void) => {
+      void eventName;
+      void listener;
+      return { remove: removeWidgetOpenListener };
+    },
+  );
   const plugin = {
     startReminder,
     cancelReminder,
@@ -189,6 +201,8 @@ function installNativePlugin() {
     cancelAlightReminder,
     getActiveAlightReminder,
     syncWidgetFavorites,
+    consumePendingWidgetOpen,
+    addListener,
   };
   vi.stubGlobal('window', {
     Capacitor: {
@@ -329,6 +343,7 @@ describe('原生桌面小组件收藏同步', () => {
     expect(plugin.syncWidgetFavorites).toHaveBeenCalledWith({
       favorites: [
         {
+          favoriteId: kmbFavorite.id,
           operator: 'KMB',
           routeId: '33A',
           routeNumber: '33A',
@@ -339,6 +354,7 @@ describe('原生桌面小组件收藏同步', () => {
           bound: 'O',
         },
         {
+          favoriteId: gmbFavoriteOutbound.id,
           operator: 'GMB',
           routeId: '2000410',
           routeNumber: '69',
@@ -358,6 +374,48 @@ describe('原生桌面小组件收藏同步', () => {
     const plugin = installNativePlugin();
     await expect(syncNativeWidgetFavorites([])).resolves.toEqual({ synced: true, count: 0 });
     expect(plugin.syncWidgetFavorites).toHaveBeenCalledWith({ favorites: [] });
+  });
+});
+
+describe('桌面小组件点击直达收藏详情', () => {
+  it('Web 环境静默跳过 consume 与事件监听', async () => {
+    vi.stubGlobal('window', {});
+    await expect(consumePendingWidgetOpen()).resolves.toEqual({ favoriteId: null });
+    expect(() => subscribeNativeWidgetOpen(vi.fn())).not.toThrow();
+  });
+
+  it('Native 环境只消费一次待打开 favoriteId，事件监听收到 ID 并可清理', async () => {
+    const plugin = installNativePlugin();
+    plugin.consumePendingWidgetOpen
+      .mockResolvedValueOnce({ favoriteId: ' route_stop:KMB:31@stop-1 ' })
+      .mockResolvedValueOnce({ favoriteId: null });
+
+    await expect(consumePendingWidgetOpen()).resolves.toEqual({
+      favoriteId: 'route_stop:KMB:31@stop-1',
+    });
+    await expect(consumePendingWidgetOpen()).resolves.toEqual({ favoriteId: null });
+    expect(plugin.consumePendingWidgetOpen).toHaveBeenCalledTimes(2);
+
+    const listener = vi.fn();
+    const unsubscribe = subscribeNativeWidgetOpen(listener);
+    expect(plugin.addListener).toHaveBeenCalledWith('widgetOpenFavorite', expect.any(Function));
+    const nativeListener = plugin.addListener.mock.calls[0]?.[1] as (payload: unknown) => void;
+    nativeListener({ favoriteId: 'route_stop:KMB:17@stop-2' });
+    expect(listener).toHaveBeenCalledWith('route_stop:KMB:17@stop-2');
+    unsubscribe();
+  });
+
+  it('命中有效 ID 时切收藏 Tab 并打开详情；ID 不存在时安全降级停留在收藏页', () => {
+    const favorites = [kmbFavorite, gmbFavoriteOutbound];
+    expect(resolveWidgetOpenNavigation(kmbFavorite.id, favorites)).toEqual({
+      tab: 'favorites',
+      activeFavoriteId: kmbFavorite.id,
+    });
+    expect(resolveWidgetOpenNavigation('route_stop:deleted@stop-x', favorites)).toEqual({
+      tab: 'favorites',
+      activeFavoriteId: null,
+    });
+    expect(resolveWidgetOpenNavigation(null, favorites)).toBeNull();
   });
 });
 

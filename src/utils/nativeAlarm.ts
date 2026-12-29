@@ -82,6 +82,8 @@ export interface NativeActiveAlightReminder extends NativeAlightStartOptions {
 }
 
 export interface NativeWidgetFavorite extends NativeReminderCore {
+  /** 主站收藏的稳定唯一 ID，点击小组件班次行时回传 */
+  favoriteId: string;
   /** GMB 路线方向序号（routeSeq 1/2） */
   routeSeq?: string;
   /** GMB 站点序号（stopSeq） */
@@ -91,6 +93,15 @@ export interface NativeWidgetFavorite extends NativeReminderCore {
 export interface NativeWidgetSyncResult {
   synced: boolean;
   count: number;
+}
+
+export interface NativeWidgetOpenResult {
+  favoriteId: string | null;
+}
+
+export interface NativeWidgetOpenNavigation {
+  tab: 'favorites';
+  activeFavoriteId: string | null;
 }
 
 export interface NativeStartReminderResult {
@@ -145,8 +156,15 @@ interface NativeAlightPluginMethods {
   getActiveAlightReminder(): Promise<NativeActiveAlightReminder | null>;
 }
 
+type NativeListenerHandle = { remove?: () => Promise<void> | void } | void;
+
 interface NativeWidgetPluginMethods {
   syncWidgetFavorites(options: { favorites: NativeWidgetFavorite[] }): Promise<unknown>;
+  consumePendingWidgetOpen?(): Promise<unknown>;
+  addListener?(
+    eventName: string,
+    listener: (payload: unknown) => void,
+  ): Promise<NativeListenerHandle> | NativeListenerHandle;
 }
 
 type NativeAlightCapablePlugin = NativeTransitAlarmPlugin & NativeAlightPluginMethods;
@@ -258,6 +276,16 @@ function getNativeWidgetPlugin(): NativeWidgetPluginMethods | null {
   return candidate as unknown as NativeWidgetPluginMethods;
 }
 
+function getNativeWidgetOpenPlugin(): NativeWidgetOpenPluginMethods | null {
+  const candidate = getNativePluginRecord();
+  if (!candidate || typeof candidate.consumePendingWidgetOpen !== 'function') return null;
+  return candidate as unknown as NativeWidgetOpenPluginMethods;
+}
+
+interface NativeWidgetOpenPluginMethods {
+  consumePendingWidgetOpen(): Promise<unknown>;
+}
+
 function requireNativePlugin(): NativeTransitAlarmPlugin {
   const plugin = getNativePlugin();
   if (!plugin) throw new NativeAlarmError('unavailable', 'TransitAlarm plugin unavailable');
@@ -282,20 +310,24 @@ export function isNativeWidgetSyncAvailable(): boolean {
   return getNativeWidgetPlugin() !== null;
 }
 
-async function resolveWidgetFavorite(
+function resolveWidgetFavorite(
   favorite: FavoriteItem,
-): Promise<NativeWidgetFavorite | null> {
+): Promise<NativeWidgetFavorite | null> | NativeWidgetFavorite | null {
   if (favorite.kind !== 'route_stop') return null;
-  const fields = await resolveReminderFields(favorite, 'zh-HK');
-  if (!fields) return null;
-  const payload = nativePayloadFromFields(fields);
-  return {
-    ...payload,
-    ...(fields.operator === 'GMB' && fields.service_type !== null
-      ? { routeSeq: fields.service_type }
-      : {}),
-    ...(fields.operator === 'GMB' ? { stopSeq: fields.stop_id } : {}),
-  };
+  const favoriteId = favorite.id;
+  return (async () => {
+    const fields = await resolveReminderFields(favorite, 'zh-HK');
+    if (!fields) return null;
+    const payload = nativePayloadFromFields(fields);
+    return {
+      favoriteId,
+      ...payload,
+      ...(fields.operator === 'GMB' && fields.service_type !== null
+        ? { routeSeq: fields.service_type }
+        : {}),
+      ...(fields.operator === 'GMB' ? { stopSeq: fields.stop_id } : {}),
+    };
+  })();
 }
 
 /**
@@ -312,6 +344,92 @@ export async function syncNativeWidgetFavorites(
   const payload = resolved.filter((item): item is NativeWidgetFavorite => item !== null);
   await plugin.syncWidgetFavorites({ favorites: payload });
   return { synced: true, count: payload.length };
+}
+
+function normalizeWidgetFavoriteId(raw: unknown): string | null {
+  if (!isRecord(raw)) return null;
+  const favoriteId = raw.favoriteId;
+  return typeof favoriteId === 'string' && favoriteId.trim() ? favoriteId.trim() : null;
+}
+
+/** 读取并清空原生 MainActivity 记录的小组件点击待消费收藏 ID；Web / 无插件环境返回 null */
+export async function consumePendingWidgetOpen(): Promise<NativeWidgetOpenResult> {
+  const plugin = getNativeWidgetOpenPlugin();
+  if (!plugin) return { favoriteId: null };
+  try {
+    const raw = await plugin.consumePendingWidgetOpen();
+    return { favoriteId: normalizeWidgetFavoriteId(raw) };
+  } catch {
+    return { favoriteId: null };
+  }
+}
+
+/**
+ * 小组件点击后的纯路由决策：只要有有效 favoriteId，就切换到收藏 Tab；
+ * favoriteId 已删除/不存在时仍停留收藏页，但 activeFavoriteId 为 null（静默降级）。
+ */
+export function resolveWidgetOpenNavigation(
+  favoriteId: string | null | undefined,
+  favorites: readonly Pick<FavoriteItem, 'id'>[],
+): NativeWidgetOpenNavigation | null {
+  const normalized = typeof favoriteId === 'string' ? favoriteId.trim() : '';
+  if (!normalized) return null;
+  return {
+    tab: 'favorites',
+    activeFavoriteId: favorites.some((favorite) => favorite.id === normalized)
+      ? normalized
+      : null,
+  };
+}
+
+/**
+ * 监听原生热唤醒事件 widgetOpenFavorite。
+ * Web / 插件不支持事件时返回空操作清理函数，绝不抛错。
+ */
+export function subscribeNativeWidgetOpen(
+  listener: (favoriteId: string) => void,
+): () => void {
+  const candidate = getNativePluginRecord();
+  if (!candidate || typeof candidate.addListener !== 'function') return () => undefined;
+  let disposed = false;
+  let handle: NativeListenerHandle = undefined;
+  try {
+    const maybePromise = candidate.addListener(
+      'widgetOpenFavorite',
+      (payload: unknown) => {
+        if (disposed) return;
+        const favoriteId = normalizeWidgetFavoriteId(payload);
+        if (favoriteId) listener(favoriteId);
+      },
+    ) as Promise<NativeListenerHandle> | NativeListenerHandle;
+    if (maybePromise && typeof (maybePromise as Promise<NativeListenerHandle>).then === 'function') {
+      void (maybePromise as Promise<NativeListenerHandle>)
+        .then((resolved) => {
+          if (disposed) {
+            try {
+              void resolved?.remove?.();
+            } catch {
+              // 忽略卸载时的清理异常
+            }
+          } else {
+            handle = resolved;
+          }
+        })
+        .catch(() => undefined);
+    } else {
+      handle = maybePromise as NativeListenerHandle;
+    }
+  } catch {
+    return () => undefined;
+  }
+  return () => {
+    disposed = true;
+    try {
+      void handle?.remove?.();
+    } catch {
+      // 忽略卸载时的清理异常
+    }
+  };
 }
 
 /** 复用 pushReminders 中唯一的运营商字段映射，仅做插件契约的驼峰字段转换 */

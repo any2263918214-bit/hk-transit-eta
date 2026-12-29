@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlightStatusBar } from './components/AlightReminderControls';
 import { BottomTabBar } from './components/BottomTabBar';
 import { OfflineBanner } from './components/StatusViews';
@@ -11,8 +11,13 @@ import { NearbyPage } from './pages/NearbyPage';
 import { SearchPage } from './pages/SearchPage';
 import { useLocaleStore } from './stores/localeStore';
 import { useFavoritesStore } from './stores/favoritesStore';
-import { syncNativeWidgetFavorites } from './utils/nativeAlarm';
-import { parseTabFromHash, type AppTab } from './utils/hashRoute';
+import {
+  consumePendingWidgetOpen,
+  resolveWidgetOpenNavigation,
+  subscribeNativeWidgetOpen,
+  syncNativeWidgetFavorites,
+} from './utils/nativeAlarm';
+import { parseTabFromHash, toTabHash, type AppTab } from './utils/hashRoute';
 import { tabScrollMemory } from './utils/tabScrollMemory';
 
 /**
@@ -20,12 +25,27 @@ import { tabScrollMemory } from './utils/tabScrollMemory';
  * 严格锁定 3 个 Tab，底栏顺序：附近 / 收藏 / 搜索；不提供第 4 个入口或侧边抽屉菜单。
  * 各页面自持 TopBar（标题 / 副标题 / 操作区 / 语言切换归属页面），外壳只负责 Tab 路由与底栏。
  */
-function renderTab(tab: AppTab, geo: GeolocationState) {
+interface WidgetOpenRequest {
+  favoriteId: string;
+  nonce: number;
+}
+
+function renderTab(
+  tab: AppTab,
+  geo: GeolocationState,
+  widgetOpenRequest: WidgetOpenRequest | null,
+  onWidgetFavoriteConsumed: (favoriteId: string) => void,
+) {
   switch (tab) {
     case 'nearby':
       return <NearbyPage geo={geo} />;
     case 'favorites':
-      return <FavoritesPage />;
+      return (
+        <FavoritesPage
+          openFavoriteId={widgetOpenRequest?.favoriteId ?? null}
+          onOpenFavoriteConsumed={onWidgetFavoriteConsumed}
+        />
+      );
     case 'search':
       return <SearchPage />;
   }
@@ -35,6 +55,7 @@ export default function App() {
   const [tab, setTab] = useState<AppTab>(() => parseTabFromHash(window.location.hash));
   const tabRef = useRef(tab);
   const pendingScrollRef = useRef<{ tab: AppTab; y: number } | null>(null);
+  const [widgetOpenRequest, setWidgetOpenRequest] = useState<WidgetOpenRequest | null>(null);
   const locale = useLocaleStore((state) => state.locale);
   const isOnline = useOnlineStatus();
   const geo = useGeolocation();
@@ -66,6 +87,67 @@ export default function App() {
       }
     });
   }, []);
+
+  const openFavoriteFromWidget = useCallback((favoriteId: string) => {
+    const navigation = resolveWidgetOpenNavigation(
+      favoriteId,
+      useFavoritesStore.getState().favorites,
+    );
+    if (!navigation) return;
+    if (tabRef.current !== 'favorites') {
+      const previous = tabRef.current;
+      tabScrollMemory.set(previous, window.scrollY);
+      pendingScrollRef.current = { tab: 'favorites', y: tabScrollMemory.get('favorites') };
+      tabRef.current = 'favorites';
+      setTab('favorites');
+      const nextHash = toTabHash('favorites');
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(null, '', nextHash);
+      }
+    }
+    const activeFavoriteId = navigation.activeFavoriteId;
+    if (activeFavoriteId) {
+      setWidgetOpenRequest((previous) => ({
+        favoriteId: activeFavoriteId,
+        nonce: (previous?.nonce ?? 0) + 1,
+      }));
+    }
+  }, []);
+
+  const handleWidgetFavoriteConsumed = useCallback((favoriteId: string) => {
+    setWidgetOpenRequest((previous) =>
+      previous && previous.favoriteId === favoriteId ? null : previous,
+    );
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
+    const consumeAndOpen = async () => {
+      try {
+        const result = await consumePendingWidgetOpen();
+        if (!disposed && result.favoriteId) openFavoriteFromWidget(result.favoriteId);
+      } catch {
+        // 静默忽略原生桥接异常，不影响页面
+      }
+    };
+    void consumeAndOpen();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') void consumeAndOpen();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleVisibility);
+    const unsubscribe = subscribeNativeWidgetOpen((favoriteId) => {
+      if (disposed) return;
+      void consumePendingWidgetOpen().catch(() => undefined);
+      openFavoriteFromWidget(favoriteId);
+    });
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleVisibility);
+      unsubscribe();
+    };
+  }, [openFavoriteFromWidget]);
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -115,7 +197,7 @@ export default function App() {
       <AlightStatusBar locale={locale} />
 
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col [overflow-anchor:none]">
-        {renderTab(tab, geo)}
+        {renderTab(tab, geo, widgetOpenRequest, handleWidgetFavoriteConsumed)}
       </main>
 
       <BottomTabBar activeTab={tab} locale={locale} hidden={keyboardOpen} />

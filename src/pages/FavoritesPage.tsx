@@ -736,7 +736,16 @@ export function FavoriteActionsSheet({
   );
 }
 
-export function FavoritesPage() {
+export interface FavoritesPageProps {
+  /** 由 App 传入的小组件点击目标收藏 ID */
+  openFavoriteId?: string | null;
+  onOpenFavoriteConsumed?: (favoriteId: string) => void;
+}
+
+export function FavoritesPage({
+  openFavoriteId = null,
+  onOpenFavoriteConsumed,
+}: FavoritesPageProps = {}) {
   const locale = useLocaleStore((state) => state.locale);
   const favorites = useFavoritesStore((state) => state.favorites);
   const removeFavorite = useFavoritesStore((state) => state.removeFavorite);
@@ -981,6 +990,24 @@ export function FavoritesPage() {
     setActiveId(item.id);
     setOpenSwipeId(null);
   };
+
+  useEffect(() => {
+    if (!openFavoriteId) return;
+    const target = favorites.find((item) => item.id === openFavoriteId);
+    if (target) {
+      drawerRefreshSeqRef.current += 1;
+      if (drawerRefreshedTimerRef.current !== null) {
+        window.clearTimeout(drawerRefreshedTimerRef.current);
+        drawerRefreshedTimerRef.current = null;
+      }
+      setDrawerRefreshing(false);
+      setDrawerRefreshed(false);
+      setActiveId(target.id);
+      setOpenSwipeId(null);
+    }
+    // 无论目标是否存在都标记为已消费；不存在时静默停留在收藏页，不报错
+    onOpenFavoriteConsumed?.(openFavoriteId);
+  }, [openFavoriteId, favorites, onOpenFavoriteConsumed]);
 
   const closeActions = (): void => {
     resetDrawerRefreshState();
